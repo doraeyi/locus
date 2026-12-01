@@ -1375,3 +1375,10 @@ vars:
   bad_name: "变量名只能含字母、数字与 _。"
   bad_command: "不是有效的命令：%{line}"
   done: "变量：此标签页已定义 %{n} 个。"
+
+rename:
+  menu: "重命名…"
+  act: "重命名选中的数据表或视图"
+  unsupported: "此数据库引擎无法用单条语句重命名这种对象。"
+  select_first: "请先在 Schema 面板选中一个数据表。"
+  failed: "重命名失败：%{msg}"

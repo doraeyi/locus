@@ -5,4 +5,5 @@ pub mod list;
 pub mod meta;
 pub mod objects;
 pub mod ops;
+pub mod rename;
 pub mod ssh;

@@ -1374,3 +1374,10 @@ vars:
   bad_name: "A variable name has letters, digits and _ only."
   bad_command: "Not a valid command: %{line}"
   done: "Variables: %{n} defined for this tab."
+
+rename:
+  menu: "Rename…"
+  act: "Rename the selected table or view"
+  unsupported: "This engine cannot rename this kind of object with one statement."
+  select_first: "Select a table in the Schema panel first."
+  failed: "Rename failed: %{msg}"

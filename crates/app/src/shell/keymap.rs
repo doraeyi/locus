@@ -118,6 +118,7 @@ commands!(
     SaveQuery,
     OpenSaved,
     ShowVariables,
+    RenameObject,
 );
 
 fn space_action(i: usize) -> Box<dyn Action> {

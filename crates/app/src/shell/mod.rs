@@ -255,7 +255,7 @@ impl Locus {
         let updates = crate::update::init(store.persists(), matches!(store, Store::Disk), cx);
         subs.push(cx.observe(&updates, |_, _, cx| cx.notify()));
 
-        let objects = cx.new(|_| crate::connections::objects::ObjectTree::new());
+        let objects = cx.new(crate::connections::objects::ObjectTree::new);
         subs.push(cx.subscribe_in(
             &objects,
             window,
@@ -492,6 +492,9 @@ impl Locus {
                 schema,
                 table,
             } => this.open_relations(conn_id.clone(), schema.clone(), table.clone(), window, cx),
+            crate::connections::objects::ObjectsEvent::Rename(req) => {
+                this.rename_object(req.clone(), window, cx)
+            }
             crate::connections::objects::ObjectsEvent::OpenConnDiagram(id) => {
                 this.open_conn_diagram(id.clone(), window, cx)
             }

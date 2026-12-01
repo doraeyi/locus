@@ -42,6 +42,7 @@ The file has the same shape as Zed's keymap:
 | `Grid` | a results grid (gpui-kit's table inside it is `DataTable`) |
 | `CellEdit` | a grid cell being edited |
 | `Palette` | the command palette (a dialog: shell commands do not run there) |
+| `ObjectTree` | the Schema panel's tree (focused by clicking a table or view) |
 
 Esc runs `locus::Escape`, which goes in this order: close a rename, in a
 relationship diagram close its table search, the JOIN path chooser, the table
@@ -49,6 +50,12 @@ detail panel or the JOIN path highlight, or else clear its selection, stop a
 running query, close the find bar, cancel a cell edit, let the editor have it
 (completion popup), leave a maximised pane; otherwise the focused element gets
 the key.
+
+In the Schema panel, click a table or view to select it (Up / Down move the selection). F2
+(`locus::RenameObject`, bound in `ObjectTree` only, so it never reaches the grid's F2 cell edit)
+turns its name into a text field with the whole name selected: Enter renames, Esc or leaving the
+field cancels, an empty or unchanged name does nothing. "Rename…" in the table's right-click menu
+and the palette command do the same. The statement goes through the Production gate like any DDL.
 
 In a relationship diagram, Ctrl+F (`locus::Find`) opens the table search:
 typing filters the cards, Enter flies to the next hit, selects it and pulses
@@ -113,6 +120,7 @@ Generated from the action list
 | `locus::GridExtendLeft` | `shift-left` | `Grid` |
 | `locus::GridExtendRight` | `shift-right` | `Grid` |
 | `locus::GridEdit` | `f2`, `enter` | `Grid` |
+| `locus::RenameObject` | `f2` | `ObjectTree` |
 | `locus::AcceptCompletion` | `tab` | `Editor > Input` |
 | `locus::PrevSnippetStop` | `shift-tab` | `SnippetMode > Input` |
 | `locus::ExitSnippet` | `escape` | `SnippetMode > Input` |

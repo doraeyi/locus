@@ -93,6 +93,13 @@ pub const GRID_DEFAULTS: &[(&str, &str)] = &[
     ("enter", "GridEdit"),
 ];
 
+/// Context of the schema tree in the right panel (key context of its root element).
+pub const TREE: &str = "ObjectTree";
+
+/// The schema tree's keys, bound in `ObjectTree`: F2 renames the selected table, so it
+/// never reaches the grid's F2 (cell edit).
+pub const TREE_DEFAULTS: &[(&str, &str)] = &[("f2", "RenameObject")];
+
 /// The SQL editor's own key, bound in `Editor > Input` (the editor wrapper around
 /// gpui-kit's input, so a deeper context than the input's own Tab = indent): Tab
 /// accepts the highlighted completion while the popup is open and indents otherwise.
@@ -127,6 +134,9 @@ pub fn default_bindings() -> Vec<(String, String, String)> {
     }
     for (k, a) in GRID_DEFAULTS {
         out.push((GRID.to_string(), k.to_string(), a.to_string()));
+    }
+    for (k, a) in TREE_DEFAULTS {
+        out.push((TREE.to_string(), k.to_string(), a.to_string()));
     }
     for (k, a) in SNIPPET_DEFAULTS {
         out.push((SNIPPET.to_string(), k.to_string(), a.to_string()));
@@ -355,6 +365,7 @@ mod tests {
             d.len(),
             n * (1 + MIRRORED.len())
                 + GRID_DEFAULTS.len()
+                + TREE_DEFAULTS.len()
                 + EDITOR_DEFAULTS.len()
                 + SNIPPET_DEFAULTS.len()
         );

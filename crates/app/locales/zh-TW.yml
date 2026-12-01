@@ -1375,3 +1375,10 @@ vars:
   bad_name: "變數名稱只能含字母、數字與 _。"
   bad_command: "不是有效的指令：%{line}"
   done: "變數：此分頁已定義 %{n} 個。"
+
+rename:
+  menu: "重新命名…"
+  act: "重新命名選取的資料表或檢視表"
+  unsupported: "此資料庫引擎無法用單一陳述式重新命名這種物件。"
+  select_first: "請先在 Schema 面板選取一個資料表。"
+  failed: "重新命名失敗：%{msg}"

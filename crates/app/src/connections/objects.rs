@@ -19,9 +19,12 @@ struct Page {
     busy: bool,
 }
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, Sizable as _, Size, WindowExt as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use locus_core::driver::AnyDriver;
@@ -89,6 +92,37 @@ pub enum ObjectsEvent {
         schema: String,
         table: Option<String>,
     },
+    /// F2 / "Rename…" committed: the shell builds the statement and runs it through the gate.
+    /// It answers with `rename_succeeded` or `rename_failed`.
+    Rename(RenameReq),
+}
+
+/// One rename the user committed in the tree.
+#[derive(Clone, Debug)]
+pub struct RenameReq {
+    pub conn_id: String,
+    pub schema: String,
+    pub kind: ObjectKind,
+    pub old: String,
+    pub new: String,
+}
+
+/// The table or view row that is selected (kept by name, so it survives a rebuild).
+#[derive(Clone, PartialEq, Eq)]
+struct Sel {
+    conn: String,
+    schema: String,
+    name: String,
+    kind: ObjectKind,
+}
+
+/// A row's name being edited in place.
+struct RenameEdit {
+    sel: Sel,
+    input: Entity<InputState>,
+    /// The statement is on its way (gate answered): a blur or a second Enter does nothing.
+    running: bool,
+    _sub: Subscription,
 }
 
 #[derive(Clone)]
@@ -166,6 +200,12 @@ pub struct ObjectTree {
     scroll: UniformListScrollHandle,
     /// Search box of the Schema panel: only loaded rows that match (and their parents) are listed.
     filter: String,
+    /// Keyboard focus of the tree (key context `ObjectTree`).
+    focus: FocusHandle,
+    selected: Option<Sel>,
+    edit: Option<RenameEdit>,
+    /// Scroll the selected row into view once the rows are rebuilt (after a rename).
+    reveal: bool,
     _tasks: Vec<Task<()>>,
 }
 
@@ -176,8 +216,12 @@ fn key(parts: &[&str]) -> String {
 }
 
 impl ObjectTree {
-    pub fn new() -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
+            focus: cx.focus_handle(),
+            selected: None,
+            edit: None,
+            reveal: false,
             conns: Vec::new(),
             expanded: HashSet::new(),
             schemas: HashMap::new(),
@@ -478,6 +522,12 @@ impl ObjectTree {
             rows = filter_rows(rows, &self.filter);
         }
         self.rows = rows;
+        if self.reveal
+            && let Some(ix) = self.selected_ix()
+        {
+            self.reveal = false;
+            self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+        }
     }
 
     /// Rows of one schema: its row and, when open, its category folders.
@@ -951,9 +1001,22 @@ impl ObjectTree {
         else {
             return div().into_any_element();
         };
+        let sel = Sel {
+            conn: conn.clone(),
+            schema: schema.clone(),
+            name: obj.name.clone(),
+            kind: obj.kind,
+        };
+        let selected = self.selected.as_ref() == Some(&sel);
+        let editing = self.edit.as_ref().filter(|e| e.sel == sel);
+        let tk = crate::shell::theme::tokens(cx);
+        let can_rename = self.can_rename(conn, obj.kind);
         base.group(SharedString::from(format!("obj-row-{ix}")))
             .cursor_pointer()
-            .hover(|s| s.bg(theme.background.opacity(0.5)))
+            .when(selected, |r| r.bg(tk.sel))
+            .when(!selected, |r| {
+                r.hover(|s| s.bg(theme.background.opacity(0.5)))
+            })
             .child(
                 div()
                     .id(("obj-chevron", ix))
@@ -973,7 +1036,35 @@ impl ObjectTree {
                 .flex_none()
                 .text_color(theme.muted_foreground),
             )
-            .child(div().flex_1().min_w_0().truncate().child(obj.name.clone()))
+            .child(match editing {
+                // The field sits in the label's own box: same left edge, font and line box, so the
+                // text does not move. The frame is drawn over it and takes no room.
+                Some(e) => div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        Input::new(&e.input)
+                            .bordered(false)
+                            .focus_bordered(false)
+                            .appearance(false)
+                            .p_0()
+                            .h_auto()
+                            .w_full(),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(-2.))
+                            .bottom(px(-2.))
+                            .left(px(-3.))
+                            .right(px(-3.))
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(tk.sel_ring),
+                    ),
+                None => div().flex_1().min_w_0().truncate().child(obj.name.clone()),
+            })
             .child(
                 div()
                     .flex_none()
@@ -1048,29 +1139,25 @@ impl ObjectTree {
                 let tip = t!("objects.open_hint").into_owned();
                 move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
             })
-            .on_click(cx.listener(move |t, e: &ClickEvent, _, cx| {
-                // Single click selects nothing; the chevron expands. Double-click opens only.
-                if e.click_count() >= 2 {
+            .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
+                // A click selects the row and gives the tree the keyboard; the chevron expands.
+                if t.select_row(ix, window, cx) && e.click_count() >= 2 {
                     t.open_table(ix, cx)
                 }
             }))
-            .context_menu(Self::table_menu(
-                cx.entity().downgrade(),
-                conn.clone(),
-                schema.clone(),
-                obj.name.clone(),
-            ))
+            .context_menu(Self::table_menu(cx.entity().downgrade(), sel, can_rename))
             .into_any_element()
     }
 
     /// Right-click menu of a table or view row.
     fn table_menu(
         me: WeakEntity<Self>,
-        c: String,
-        s: String,
-        o: String,
+        sel: Sel,
+        can_rename: bool,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+        let (c, s, o) = (sel.conn.clone(), sel.schema.clone(), sel.name.clone());
         move |menu: PopupMenu, _, _| {
+            let (me6, sel6) = (me.clone(), sel.clone());
             let (me1, me2, me3, me4, me5) =
                 (me.clone(), me.clone(), me.clone(), me.clone(), me.clone());
             let (c5, s5, o5) = (c.clone(), s.clone(), o.clone());
@@ -1144,6 +1231,20 @@ impl ObjectTree {
                     });
                 },
             ))
+            .when(can_rename, |menu| {
+                menu.separator().item(crate::shell::menu::row(
+                    t!("rename.menu").to_string(),
+                    Some("pencil"),
+                    Some("F2"),
+                    false,
+                    move |window, cx| {
+                        let _ = me6.update(cx, |t, cx| {
+                            t.selected = Some(sel6.clone());
+                            t.begin_rename(window, cx);
+                        });
+                    },
+                ))
+            })
         }
     }
 }
@@ -1172,29 +1273,46 @@ impl Render for ObjectTree {
                 chars * 7 + depth * 14
             })
             .map(|(i, _)| i);
-        v_flex().size_full().child(
-            div()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .child(
-                    uniform_list(
-                        "object-tree",
-                        n,
-                        cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                            range.map(|i| this.render_row(i, cx)).collect::<Vec<_>>()
-                        }),
+        v_flex()
+            .size_full()
+            .key_context("ObjectTree")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|t, e: &KeyDownEvent, _, cx| {
+                // Up / Down move the selection (F2 is the `locus::RenameObject` binding).
+                let m = &e.keystroke.modifiers;
+                if t.edit.is_some() || m.control || m.alt || m.shift || m.platform {
+                    return;
+                }
+                match e.keystroke.key.as_str() {
+                    "down" => t.move_selection(true, cx),
+                    "up" => t.move_selection(false, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        uniform_list(
+                            "object-tree",
+                            n,
+                            cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                                range.map(|i| this.render_row(i, cx)).collect::<Vec<_>>()
+                            }),
+                        )
+                        .with_horizontal_sizing_behavior(
+                            gpui_kit::ListHorizontalSizingBehavior::Unconstrained,
+                        )
+                        .with_width_from_item(widest)
+                        .track_scroll(&self.scroll)
+                        .size_full(),
                     )
-                    .with_horizontal_sizing_behavior(
-                        gpui_kit::ListHorizontalSizingBehavior::Unconstrained,
-                    )
-                    .with_width_from_item(widest)
-                    .track_scroll(&self.scroll)
-                    .size_full(),
-                )
-                .vertical_scrollbar(&self.scroll)
-                .horizontal_scrollbar(&self.scroll),
-        )
+                    .vertical_scrollbar(&self.scroll)
+                    .horizontal_scrollbar(&self.scroll),
+            )
     }
 }
 
@@ -1902,4 +2020,271 @@ fn filter_rows(rows: Vec<(usize, Row)>, q: &str) -> Vec<(usize, Row)> {
         out.push((0, Row::Note(t!("shell.no_match").into_owned())));
     }
     out
+}
+
+// ---- selection and rename in place (F2) ---------------------------------------------
+
+fn row_sel(r: &Row) -> Option<Sel> {
+    match r {
+        Row::Object {
+            conn, schema, obj, ..
+        } => Some(Sel {
+            conn: conn.clone(),
+            schema: schema.clone(),
+            name: obj.name.clone(),
+            kind: obj.kind,
+        }),
+        _ => None,
+    }
+}
+
+impl ObjectTree {
+    /// Whether the connection's engine renames this kind of object with one statement.
+    fn can_rename(&self, conn: &str, kind: ObjectKind) -> bool {
+        self.driver(conn).is_some_and(|d| {
+            locus_core::rename::can_rename(crate::results::ui::dialect_of(Some(&d)), kind)
+        })
+    }
+
+    fn selected_ix(&self) -> Option<usize> {
+        let sel = self.selected.as_ref()?;
+        self.rows
+            .iter()
+            .position(|(_, r)| row_sel(r).as_ref() == Some(sel))
+    }
+
+    /// A click on a table or view row: selects it and takes the keyboard.
+    /// Returns false when the click landed in the row's own rename field.
+    fn select_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let sel = self.rows.get(ix).and_then(|(_, r)| row_sel(r));
+        if self
+            .edit
+            .as_ref()
+            .is_some_and(|e| Some(&e.sel) == sel.as_ref())
+        {
+            return false;
+        }
+        self.drop_edit(window, cx);
+        self.selected = sel;
+        self.focus.focus(window, cx);
+        cx.notify();
+        true
+    }
+
+    /// Up / Down: the previous / next table or view row.
+    fn move_selection(&mut self, down: bool, cx: &mut Context<Self>) {
+        let cur = self.selected_ix();
+        let ix = if down {
+            let from = cur.map_or(0, |i| i + 1);
+            (from..self.rows.len()).find(|i| row_sel(&self.rows[*i].1).is_some())
+        } else {
+            let to = cur.unwrap_or(self.rows.len());
+            (0..to).rev().find(|i| row_sel(&self.rows[*i].1).is_some())
+        };
+        if let Some(ix) = ix {
+            self.selected = row_sel(&self.rows[ix].1);
+            self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+            cx.notify();
+        }
+    }
+
+    /// Whether a table or view is selected (and still listed).
+    pub fn has_selection(&self) -> bool {
+        self.selected_ix().is_some()
+    }
+
+    /// F2 / "Rename…": the selected row's name becomes a text field with the whole name
+    /// selected. Returns false when there is nothing to rename.
+    pub fn begin_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.edit.is_some() {
+            return true;
+        }
+        let Some(ix) = self.selected_ix() else {
+            return false;
+        };
+        let Some(sel) = self.selected.clone() else {
+            return false;
+        };
+        if !self.can_rename(&sel.conn, sel.kind) {
+            crate::shell::toast::show(t!("rename.unsupported").to_string(), cx);
+            return true;
+        }
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(sel.name.clone()));
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { .. } => this.commit_rename(window, cx),
+                InputEvent::Blur => this.blur_rename(window, cx),
+                _ => {}
+            },
+        );
+        input.update(cx, |s, cx| {
+            s.focus(window, cx);
+            s.select_all(window, cx);
+        });
+        self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
+        self.edit = Some(RenameEdit {
+            sel,
+            input,
+            running: false,
+            _sub: sub,
+        });
+        cx.notify();
+        true
+    }
+
+    /// Enter: an empty or unchanged name just closes the field; otherwise the shell runs it.
+    fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(e) = self.edit.as_ref() else { return };
+        if e.running {
+            return;
+        }
+        let typed = e.input.read(cx).value().to_string();
+        let Some(new) = locus_core::rename::new_name(&e.sel.name, &typed) else {
+            return self.drop_edit(window, cx);
+        };
+        let req = RenameReq {
+            conn_id: e.sel.conn.clone(),
+            schema: e.sel.schema.clone(),
+            kind: e.sel.kind,
+            old: e.sel.name.clone(),
+            new,
+        };
+        cx.emit(ObjectsEvent::Rename(req));
+    }
+
+    /// The field lost the keyboard: leaving it cancels the rename. A dialog (the Production
+    /// confirmation) takes the focus on purpose, and the field gets it back when the dialog
+    /// closes, so the decision waits a moment and looks again.
+    fn blur_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.edit.as_ref().map(|e| e.input.entity_id()) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(150))
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(e) = this.edit.as_ref() else { return };
+                if e.input.entity_id() == id
+                    && !e.running
+                    && !window.has_active_dialog(cx)
+                    && !e.input.read(cx).focus_handle(cx).is_focused(window)
+                {
+                    this.drop_edit(window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Esc (through the shell): closes the field. False when none was open.
+    pub fn cancel_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.edit.is_none() {
+            return false;
+        }
+        self.drop_edit(window, cx);
+        true
+    }
+
+    /// Closes the field without a rename; the keyboard goes back to the tree.
+    fn drop_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edit.take().is_some() {
+            self.focus.focus(window, cx);
+            cx.notify();
+        }
+    }
+
+    /// The statement was handed to the server: the field stays until the answer.
+    pub fn rename_running(&mut self, cx: &mut Context<Self>) {
+        if let Some(e) = self.edit.as_mut() {
+            e.running = true;
+            cx.notify();
+        }
+    }
+
+    /// The rename failed (the shell shows the error): the field is editable again, text kept.
+    pub fn rename_failed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(e) = self.edit.as_mut() {
+            e.running = false;
+            e.input.update(cx, |s, cx| s.focus(window, cx));
+            cx.notify();
+        }
+    }
+
+    /// The rename went through: the field closes, the schema's node is read again and the
+    /// renamed row stays selected.
+    pub fn rename_succeeded(
+        &mut self,
+        req: &RenameReq,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let was_open = self
+            .expanded
+            .remove(&key(&[&req.conn_id, &req.schema, &req.old]));
+        if was_open {
+            self.expanded
+                .insert(key(&[&req.conn_id, &req.schema, &req.new]));
+        }
+        self.edit = None;
+        self.selected = Some(Sel {
+            conn: req.conn_id.clone(),
+            schema: req.schema.clone(),
+            name: req.new.clone(),
+            kind: req.kind,
+        });
+        self.reveal = true;
+        self.refresh_schema(&req.conn_id, &req.schema, cx);
+        self.focus.focus(window, cx);
+    }
+
+    /// Reads one schema's objects again (its open folders and columns), nothing else.
+    fn refresh_schema(&mut self, conn: &str, schema: &str, cx: &mut Context<Self>) {
+        self.objects.remove(&(conn.to_string(), schema.to_string()));
+        self.columns.retain(|k, _| !(k.0 == conn && k.1 == schema));
+        self.lists.retain(|k, _| !(k.0 == conn && k.1 == schema));
+        self.pages.retain(|k, _| !(k.0 == conn && k.1 == schema));
+        self.found.retain(|k, _| !(k.0 == conn && k.1 == schema));
+        let open: Vec<String> = self
+            .expanded
+            .iter()
+            .filter(|k| {
+                let mut p = k.split('\u{1f}');
+                p.next() == Some(conn) && p.next() == Some(schema)
+            })
+            .cloned()
+            .collect();
+        for k in open {
+            let p: Vec<&str> = k.split('\u{1f}').collect();
+            match p.len() {
+                2 => {
+                    if !self.paged(conn) {
+                        self.load_objects(conn, schema, cx);
+                    }
+                }
+                3 if p[2].starts_with('#') => {
+                    if let Some(kind) = self
+                        .kinds(conn)
+                        .into_iter()
+                        .find(|kind| folder_key(conn, schema, *kind) == k)
+                    {
+                        if !self.is_table_list(conn, kind) {
+                            self.load_list(conn, schema, kind, cx);
+                        } else if !self
+                            .objects
+                            .contains_key(&(conn.to_string(), schema.to_string()))
+                        {
+                            self.load_objects(conn, schema, cx);
+                        }
+                    }
+                }
+                3 => self.load_columns(conn, schema, p[2], cx),
+                _ => {}
+            }
+        }
+        self.rebuild();
+        cx.notify();
+    }
 }
