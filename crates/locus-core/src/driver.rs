@@ -18,6 +18,18 @@ pub enum AnyDriver {
     Sqlite(db_sqlite::SqliteDriver),
 }
 
+impl AnyDriver {
+    /// How this server folds unquoted identifiers (see [`db_core::complete::Fold`]).
+    pub fn ident_fold(&self) -> db_core::complete::Fold {
+        use db_core::complete::Fold;
+        match self {
+            AnyDriver::Oracle(_) => Fold::Upper,
+            AnyDriver::Postgres(_) => Fold::Lower,
+            _ => Fold::Keep,
+        }
+    }
+}
+
 /// Tunnel settings of a connection, with the SSH secret taken from the form
 /// (`ssh.secret`) or Credential Manager. `None` for SQLite and when SSH is off.
 fn tunnel_spec(

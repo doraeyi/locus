@@ -449,6 +449,7 @@ impl Core {
                 let k = match o.kind {
                     ObjectKind::Table => "table",
                     ObjectKind::View => "view",
+                    ObjectKind::Synonym => "synonym",
                 };
                 let keep = match kind.as_str() {
                     "table" | "tables" => k == "table",

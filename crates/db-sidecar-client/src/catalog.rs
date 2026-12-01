@@ -15,6 +15,7 @@
 //!   `FETCH FIRST` keeps it working on 11g.
 
 use crate::Inner;
+use db_core::complete::{ObjectSlice, like_prefix};
 use db_core::dictionary as dd;
 use db_core::{
     Catalog, CatalogFuture, Cell, ColumnInfo, DbError, DbObjectKind, ErrorKind, ForeignKey,
@@ -193,6 +194,120 @@ pub(crate) fn oracle_type(
     }
 }
 
+/// `ALL_OBJECTS.OBJECT_TYPE` / `TABLE_TYPE` as the kind autocomplete and the
+/// tree show: `VIEW`, `SYSTEM VIEW` and `MATERIALIZED VIEW`-like names are views.
+fn object_kind(object_type: &str) -> ObjectKind {
+    if object_type == "SYNONYM" {
+        ObjectKind::Synonym
+    } else if object_type.ends_with("VIEW") {
+        ObjectKind::View
+    } else {
+        ObjectKind::Table
+    }
+}
+
+/// Longest synonym chain `columns` follows (a synonym of a synonym of ...).
+const MAX_SYNONYM_HOPS: usize = 4;
+
+/// Tables, views and synonyms of `owner` whose name starts with `prefix`,
+/// `ROWNUM <= rows` over the sorted names. Indexed on owner and name, so it
+/// answers fast on an owner with a hundred thousand objects.
+fn oracle_prefix_objects(owner: &str, prefix: &str, rows: u32) -> (String, Vec<Param>) {
+    (
+        capped(
+            "SELECT OBJECT_NAME, OBJECT_TYPE FROM ALL_OBJECTS \
+             WHERE OWNER = ? AND OBJECT_TYPE IN ('TABLE', 'VIEW', 'SYNONYM') \
+             AND OBJECT_NAME LIKE ? ESCAPE '\\' AND OBJECT_NAME NOT LIKE 'BIN$%' \
+             ORDER BY OBJECT_NAME",
+        ),
+        vec![
+            Param::Text(owner.to_string()),
+            Param::Text(like_prefix(&prefix.to_uppercase())),
+            Param::Text(rows.to_string()),
+        ],
+    )
+}
+
+/// Columns of an Oracle table or view. A name that has no columns is looked up
+/// as a synonym (the owner's own, then a PUBLIC one) and its target is read
+/// instead; this is how `APPS` reaches the EBS tables.
+async fn oracle_columns(
+    inner: Arc<Inner>,
+    owner: String,
+    name: String,
+) -> Result<Vec<ColumnInfo>, DbError> {
+    let (mut owner, mut name) = (owner, name);
+    for hop in 0..=MAX_SYNONYM_HOPS {
+        let cols = fetch(
+            &inner,
+            capped(
+                "SELECT COLUMN_NAME, DATA_TYPE, DATA_LENGTH, DATA_PRECISION, DATA_SCALE, NULLABLE, CHAR_LENGTH, CHAR_USED \
+                 FROM ALL_TAB_COLUMNS WHERE OWNER = ? AND TABLE_NAME = ? ORDER BY COLUMN_ID",
+            ),
+            vec![
+                Param::Text(owner.clone()),
+                Param::Text(name.clone()),
+                cap(&inner),
+            ],
+        );
+        let pk = fetch(
+            &inner,
+            capped(
+                "SELECT cc.COLUMN_NAME FROM ALL_CONSTRAINTS k \
+                 JOIN ALL_CONS_COLUMNS cc ON cc.OWNER = k.OWNER AND cc.CONSTRAINT_NAME = k.CONSTRAINT_NAME \
+                 WHERE k.OWNER = ? AND k.TABLE_NAME = ? AND k.CONSTRAINT_TYPE = 'P'",
+            ),
+            vec![
+                Param::Text(owner.clone()),
+                Param::Text(name.clone()),
+                cap(&inner),
+            ],
+        );
+        let (cols, pk) = (cols.await?, pk.await?);
+        if !cols.is_empty() || hop == MAX_SYNONYM_HOPS {
+            return Ok(oracle_columns_of(&cols, &pk));
+        }
+        let target = fetch(
+            &inner,
+            capped(
+                "SELECT TABLE_OWNER, TABLE_NAME FROM ALL_SYNONYMS \
+                 WHERE OWNER IN (?, 'PUBLIC') AND SYNONYM_NAME = ? AND DB_LINK IS NULL \
+                 ORDER BY CASE OWNER WHEN 'PUBLIC' THEN 1 ELSE 0 END",
+            ),
+            vec![
+                Param::Text(owner.clone()),
+                Param::Text(name.clone()),
+                cap(&inner),
+            ],
+        )
+        .await?;
+        match target.first().map(|r| (text(&r[0]), text(&r[1]))) {
+            Some((o, n)) if (o.as_str(), n.as_str()) != (owner.as_str(), name.as_str()) => {
+                (owner, name) = (o, n)
+            }
+            _ => return Ok(Vec::new()),
+        }
+    }
+    Ok(Vec::new())
+}
+
+/// Rows of `ALL_TAB_COLUMNS` (see `oracle_columns`) plus the primary key column names.
+fn oracle_columns_of(cols: &Rows, pk: &Rows) -> Vec<ColumnInfo> {
+    let pk: Vec<String> = pk.iter().map(|r| text(&r[0])).collect();
+    cols.iter()
+        .map(|r| {
+            let o = |i: usize| r.get(i).and_then(|v| v.as_deref());
+            let name = text(&r[0]);
+            ColumnInfo {
+                type_name: oracle_type(&text(&r[1]), o(2), o(3), o(4), o(6), o(7)),
+                nullable: o(5) == Some("Y"),
+                primary_key: pk.contains(&name),
+                name,
+            }
+        })
+        .collect()
+}
+
 /// Folds rows `(constraint, table, column, ref_schema, ref_table, ref_column)`
 /// that arrive sorted by table, constraint, position into foreign keys.
 fn fold_foreign_keys(rows: Rows) -> Vec<ForeignKey> {
@@ -328,18 +443,62 @@ impl Catalog for crate::SidecarDriver {
                 .iter()
                 .map(|r| SchemaObject {
                     name: text(&r[0]),
-                    kind: if text(&r[1]).ends_with("VIEW") {
-                        ObjectKind::View
-                    } else {
-                        ObjectKind::Table
-                    },
+                    kind: object_kind(&text(&r[1])),
                 })
                 .collect())
         })
     }
 
+    /// Oracle schemas such as EBS `APPS` hold tens of thousands of tables, views and
+    /// synonyms: autocomplete asks by prefix instead of reading the whole schema.
+    fn prefix_objects(&self) -> bool {
+        matches!(dialect(&self.inner), Ok(Dialect::Oracle))
+    }
+
+    fn objects_by_prefix(
+        &self,
+        schema: &str,
+        prefix: &str,
+        limit: u32,
+    ) -> CatalogFuture<ObjectSlice> {
+        let inner = self.inner.clone();
+        if !matches!(dialect(&inner), Ok(Dialect::Oracle)) {
+            let (all, prefix) = (self.objects(schema), prefix.to_string());
+            return Box::pin(async move {
+                Ok(ObjectSlice::from_all(all.await?, &prefix, limit as usize))
+            });
+        }
+        // One row past the limit tells whether the answer is complete.
+        let rows_wanted = limit
+            .min(
+                inner
+                    .catalog_row_cap
+                    .load(Ordering::Relaxed)
+                    .saturating_sub(1),
+            )
+            .max(1);
+        let (sql, params) = oracle_prefix_objects(schema, prefix, rows_wanted + 1);
+        let rows = fetch(&inner, sql, params);
+        Box::pin(async move {
+            let rows = rows.await?;
+            let complete = rows.len() <= rows_wanted as usize;
+            Ok(ObjectSlice {
+                objects: rows
+                    .iter()
+                    .take(rows_wanted as usize)
+                    .map(|r| SchemaObject {
+                        name: text(&r[0]),
+                        kind: object_kind(&text(&r[1])),
+                    })
+                    .collect(),
+                complete,
+            })
+        })
+    }
+
     fn columns(&self, schema: &str, object: &str) -> CatalogFuture<Vec<ColumnInfo>> {
         let inner = self.inner.clone();
+        let raw = (schema.to_string(), object.to_string());
         let (schema, object) = (
             Param::Text(schema.to_string()),
             Param::Text(object.to_string()),
@@ -366,42 +525,7 @@ impl Catalog for crate::SidecarDriver {
                         .collect())
                 })
             }
-            Ok(Dialect::Oracle) => {
-                let cols = fetch(
-                    &inner,
-                    capped(
-                        "SELECT COLUMN_NAME, DATA_TYPE, DATA_LENGTH, DATA_PRECISION, DATA_SCALE, NULLABLE, CHAR_LENGTH, CHAR_USED \
-                         FROM ALL_TAB_COLUMNS WHERE OWNER = ? AND TABLE_NAME = ? ORDER BY COLUMN_ID",
-                    ),
-                    vec![schema.clone(), object.clone(), cap(&inner)],
-                );
-                let pk = fetch(
-                    &inner,
-                    capped(
-                        "SELECT cc.COLUMN_NAME FROM ALL_CONSTRAINTS k \
-                         JOIN ALL_CONS_COLUMNS cc ON cc.OWNER = k.OWNER AND cc.CONSTRAINT_NAME = k.CONSTRAINT_NAME \
-                         WHERE k.OWNER = ? AND k.TABLE_NAME = ? AND k.CONSTRAINT_TYPE = 'P'",
-                    ),
-                    vec![schema, object, cap(&inner)],
-                );
-                Box::pin(async move {
-                    let (cols, pk) = (cols.await?, pk.await?);
-                    let pk: Vec<String> = pk.iter().map(|r| text(&r[0])).collect();
-                    Ok(cols
-                        .iter()
-                        .map(|r| {
-                            let o = |i: usize| r.get(i).and_then(|v| v.as_deref());
-                            let name = text(&r[0]);
-                            ColumnInfo {
-                                type_name: oracle_type(&text(&r[1]), o(2), o(3), o(4), o(6), o(7)),
-                                nullable: o(5) == Some("Y"),
-                                primary_key: pk.contains(&name),
-                                name,
-                            }
-                        })
-                        .collect())
-                })
-            }
+            Ok(Dialect::Oracle) => Box::pin(oracle_columns(inner, raw.0, raw.1)),
             Ok(Dialect::Mssql) => {
                 let rows = fetch(
                     &inner,
@@ -666,5 +790,61 @@ mod tests {
             let sql = capped("SELECT 1 FROM ALL_OBJECTS WHERE OWNER = ?");
             assert!(sql.contains("ROWNUM <= TO_NUMBER(?)") && sql.contains("OWNER = ?"));
         }
+    }
+
+    #[test]
+    fn synonyms_are_their_own_kind() {
+        assert_eq!(object_kind("SYNONYM"), ObjectKind::Synonym);
+        assert_eq!(object_kind("VIEW"), ObjectKind::View);
+        assert_eq!(object_kind("BASE TABLE"), ObjectKind::Table);
+        assert_eq!(object_kind("TABLE"), ObjectKind::Table);
+    }
+
+    #[test]
+    fn oracle_prefix_read_is_indexed_escaped_and_capped() {
+        let (sql, params) = oracle_prefix_objects("APPS", "fnd_u", 501);
+        assert!(sql.contains("OWNER = ?") && sql.contains(r"OBJECT_NAME LIKE ? ESCAPE '\'"));
+        assert!(sql.contains("'SYNONYM'") && sql.contains("ROWNUM <= TO_NUMBER(?)"));
+        // The prefix is upper-cased (unquoted Oracle names) and `_` is literal.
+        let text = |p: &Param| match p {
+            Param::Text(s) => s.clone(),
+            _ => panic!("text expected"),
+        };
+        assert_eq!(
+            params.iter().map(text).collect::<Vec<_>>(),
+            ["APPS", r"FND\_U%", "501"]
+        );
+    }
+
+    #[test]
+    fn oracle_column_rows_become_columns() {
+        let row = |v: &[Option<&str>]| v.iter().map(|s| s.map(str::to_string)).collect::<Vec<_>>();
+        let cols = vec![
+            row(&[
+                Some("USER_ID"),
+                Some("NUMBER"),
+                Some("22"),
+                Some("15"),
+                Some("0"),
+                Some("N"),
+                None,
+                None,
+            ]),
+            row(&[
+                Some("USER_NAME"),
+                Some("VARCHAR2"),
+                Some("100"),
+                None,
+                None,
+                Some("Y"),
+                Some("100"),
+                Some("B"),
+            ]),
+        ];
+        let got = oracle_columns_of(&cols, &vec![row(&[Some("USER_ID")])]);
+        assert_eq!(got[0].type_name, "NUMBER(15)");
+        assert!(got[0].primary_key && !got[0].nullable);
+        assert_eq!(got[1].type_name, "VARCHAR2(100)");
+        assert!(!got[1].primary_key && got[1].nullable);
     }
 }

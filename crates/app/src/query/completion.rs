@@ -9,6 +9,7 @@
 //! the driver's runtime).
 
 use anyhow::Result;
+use db_core::complete::{Fold, PrefixSlices, fold_ident, resolve_ident};
 use db_core::{ColumnInfo, Driver as _, ObjectKind, SchemaObject};
 use gpui_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
 use gpui_kit::*;
@@ -103,6 +104,9 @@ pub struct ConnCache {
     pub schemas: Option<Vec<String>>,
     pub current: Option<Option<String>>,
     pub objects: HashMap<String, Vec<SchemaObject>>,
+    /// Name lists by typed prefix, for servers whose schemas are too big to read
+    /// whole (Oracle EBS): see `Catalog::prefix_objects`.
+    pub slices: HashMap<String, PrefixSlices>,
     pub columns: HashMap<(String, String), Vec<ColumnInfo>>,
     /// Foreign keys per schema (for JOIN suggestions).
     pub fks: HashMap<String, Vec<db_core::ForeignKey>>,
@@ -161,17 +165,48 @@ fn item(label: String, kind: CompletionItemKind, detail: Option<String>) -> Comp
     }
 }
 
+/// What one completion request asks for.
+#[derive(Clone)]
+struct Ask {
+    /// The `schema.` / `alias.` / `table.` before the word, without quotes.
+    qualifier: Option<String>,
+    /// The qualifier was written in quotes (so it is not folded).
+    quoted: bool,
+    /// The typed part of the word.
+    prefix: String,
+    /// The statement around the cursor.
+    stmt: String,
+    /// The statement up to the cursor.
+    before: String,
+    /// How the server folds unquoted names.
+    fold: Fold,
+    /// Names come by prefix instead of a whole-schema list.
+    by_prefix: bool,
+}
+
+/// Rows one prefix read asks the server for (the popup shows at most 200).
+const PREFIX_ROWS: u32 = 500;
+
 impl SqlCompletions {
-    /// Builds the item list for `prefix` (after `qualifier.` if any) from the
-    /// cache, and says which catalog pieces are missing.
-    fn answer(
-        &self,
-        conn: &str,
-        qualifier: Option<&str>,
-        prefix: &str,
-        stmt: &str,
-        before: &str,
-    ) -> (Vec<CompletionItem>, Vec<Need>) {
+    /// Builds the item list for `ask.prefix` (after `ask.qualifier.` if any)
+    /// from the cache, and says which catalog pieces are missing.
+    fn answer(&self, conn: &str, ask: &Ask) -> (Vec<CompletionItem>, Vec<Need>) {
+        let Ask {
+            qualifier,
+            quoted,
+            prefix,
+            stmt,
+            before,
+            fold,
+            by_prefix,
+        } = ask;
+        let (fold, by_prefix, quoted) = (*fold, *by_prefix, *quoted);
+        let (qualifier, prefix, stmt, before) = (
+            qualifier.as_deref(),
+            prefix.as_str(),
+            stmt.as_str(),
+            before.as_str(),
+        );
         let cache = self.cache.lock();
         let c = cache.get(conn);
         let mut items = Vec::new();
@@ -182,38 +217,82 @@ impl SqlCompletions {
         if c.is_none_or(|c| c.current.is_none()) {
             needs.push(Need::Current);
         }
+        let known: &[String] = c.and_then(|c| c.schemas.as_deref()).unwrap_or(&[]);
         let expect = expect_of(before, prefix);
         let refs = table_refs(stmt);
-        let resolve = |name: &str| -> Option<(String, String)> {
+        // Names of one schema starting with the typed prefix: the whole list, or the
+        // slice for this prefix; asks for it when it is not cached yet.
+        let add_objects = |items: &mut Vec<CompletionItem>, needs: &mut Vec<Need>, schema: &str| {
+            let have: Option<Vec<CompletionItem>> = c.and_then(|c| {
+                if by_prefix {
+                    let objs = c.slices.get(schema)?.lookup(prefix)?;
+                    Some(objs.iter().filter(|o| ok(&o.name)).map(obj_item).collect())
+                } else {
+                    let objs = c.objects.get(schema)?;
+                    Some(objs.iter().filter(|o| ok(&o.name)).map(obj_item).collect())
+                }
+            });
+            match have {
+                Some(v) => items.extend(v),
+                None if by_prefix => needs.push(Need::Prefixed(schema.into(), prefix.into())),
+                None => needs.push(Need::Objects(schema.into())),
+            }
+        };
+        // `(schema, table, table as written)` of an alias or table named in the statement;
+        // the first two are what the catalog knows them by.
+        let resolve = |name: &str| -> Option<(String, String, String)> {
             refs.iter()
                 .find(|(a, _, t)| a.eq_ignore_ascii_case(name) || t.eq_ignore_ascii_case(name))
                 .and_then(|(_, s, t)| {
-                    s.clone()
-                        .or_else(|| current.clone())
-                        .map(|s| (s, t.clone()))
+                    let s = s.clone().or_else(|| current.clone())?;
+                    Some((
+                        resolve_ident(fold, &s, false, known),
+                        fold_ident(fold, t),
+                        t.clone(),
+                    ))
                 })
         };
         match qualifier {
             Some(q) => {
                 // alias / table -> its columns; schema -> its tables.
-                if let Some(key) = resolve(q) {
-                    match c.and_then(|c| c.columns.get(&key)) {
-                        Some(cols) => items.extend(cols.iter().filter(|x| ok(&x.name)).map(|x| {
-                            item(
-                                x.name.clone(),
-                                CompletionItemKind::FIELD,
-                                Some(x.type_name.clone()),
-                            )
-                        })),
-                        None => needs.push(Need::Columns(key.0, key.1)),
-                    }
-                } else {
-                    let s = unquote(q);
-                    match c.and_then(|c| c.objects.get(&s)) {
-                        Some(objs) => {
-                            items.extend(objs.iter().filter(|o| ok(&o.name)).map(obj_item))
+                let columns_of =
+                    |items: &mut Vec<CompletionItem>,
+                     needs: &mut Vec<Need>,
+                     (schema, table, written): (String, String, String)| {
+                        let key = (schema, table);
+                        match c.and_then(|c| c.columns.get(&key)) {
+                            Some(cols) => {
+                                items.extend(cols.iter().filter(|x| ok(&x.name)).map(|x| {
+                                    item(
+                                        x.name.clone(),
+                                        CompletionItemKind::FIELD,
+                                        Some(x.type_name.clone()),
+                                    )
+                                }))
+                            }
+                            None => {
+                                let alt = (written != key.1).then_some(written);
+                                needs.push(Need::Columns(key.0, key.1, alt));
+                            }
                         }
-                        None => needs.push(Need::Objects(s)),
+                    };
+                if let Some(key) = resolve(q) {
+                    columns_of(&mut items, &mut needs, key);
+                } else if c.is_none_or(|c| c.schemas.is_none()) {
+                    // Whether `q` is a schema is known once the list is here.
+                    needs.push(Need::Schemas);
+                } else {
+                    let s = resolve_ident(fold, q, quoted, known);
+                    if known.contains(&s) {
+                        add_objects(&mut items, &mut needs, &s);
+                    } else if let Some(cur) = &current {
+                        // Not a schema: a table of the current schema (`fnd_user.`).
+                        let t = if quoted {
+                            q.to_string()
+                        } else {
+                            fold_ident(fold, q)
+                        };
+                        columns_of(&mut items, &mut needs, (cur.clone(), t, q.to_string()));
                     }
                 }
             }
@@ -222,8 +301,11 @@ impl SqlCompletions {
                 if let Some(ctx) = joinsug::context(before, prefix) {
                     let head = before.strip_suffix(prefix).unwrap_or(before);
                     let jrefs = table_refs(head);
-                    let mut schemas: Vec<String> =
-                        jrefs.iter().filter_map(|(_, s, _)| s.clone()).collect();
+                    let mut schemas: Vec<String> = jrefs
+                        .iter()
+                        .filter_map(|(_, s, _)| s.as_deref())
+                        .map(|s| resolve_ident(fold, s, false, known))
+                        .collect();
                     schemas.extend(current.clone());
                     schemas.sort();
                     schemas.dedup();
@@ -278,16 +360,12 @@ impl SqlCompletions {
                     None => needs.push(Need::Schemas),
                 }
                 if let Some(cur) = &current {
-                    match c.and_then(|c| c.objects.get(cur)) {
-                        Some(objs) => {
-                            items.extend(objs.iter().filter(|o| ok(&o.name)).map(obj_item))
-                        }
-                        None => needs.push(Need::Objects(cur.clone())),
-                    }
+                    add_objects(&mut items, &mut needs, cur);
                 }
                 // Columns of the tables named in this statement.
                 for (alias, _, _) in &refs {
-                    if let Some(key) = resolve(alias) {
+                    if let Some((schema, table, written)) = resolve(alias) {
+                        let key = (schema, table);
                         match c.and_then(|c| c.columns.get(&key)) {
                             Some(cols) => {
                                 items.extend(cols.iter().filter(|x| ok(&x.name)).map(|x| {
@@ -298,7 +376,10 @@ impl SqlCompletions {
                                     )
                                 }))
                             }
-                            None => needs.push(Need::Columns(key.0, key.1)),
+                            None => {
+                                let alt = (written != key.1).then_some(written);
+                                needs.push(Need::Columns(key.0, key.1, alt));
+                            }
                         }
                     }
                 }
@@ -309,6 +390,16 @@ impl SqlCompletions {
             items.sort_by_key(|i| rank(expect, i));
         }
         items.dedup_by(|a, b| a.label == b.label && a.kind == b.kind);
+        // Schemas matching a typed prefix are few: keep them ahead of the cut, or a
+        // large schema's tables (Oracle EBS: hundreds of `MS*` names) push `MSI` out.
+        if !p.is_empty() {
+            let lead = items.iter().take_while(|i| rank(expect, i) == 0).count();
+            let (schemas, rest): (Vec<_>, Vec<_>) = items
+                .drain(lead..)
+                .partition(|i| i.kind == Some(CompletionItemKind::MODULE));
+            items.extend(schemas);
+            items.extend(rest);
+        }
         items.truncate(200);
         (items, needs)
     }
@@ -445,15 +536,20 @@ fn obj_item(o: &SchemaObject) -> CompletionItem {
     } else {
         CompletionItemKind::CLASS
     };
-    item(o.name.clone(), kind, None)
+    let detail = (o.kind == ObjectKind::Synonym).then(|| "SYNONYM".to_string());
+    item(o.name.clone(), kind, detail)
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Need {
     Current,
     Schemas,
+    /// Every table and view of a schema.
     Objects(String),
-    Columns(String, String),
+    /// The names of a schema that start with a prefix.
+    Prefixed(String, String),
+    /// Columns of `(schema, table)`; the second spelling of the table is tried when the first has none.
+    Columns(String, String, Option<String>),
     Fks(String),
 }
 
@@ -503,28 +599,48 @@ async fn fill(cache: Cache, conn: String, driver: Arc<AnyDriver>, needs: Vec<Nee
                         .insert(s, o);
                 }
             }
+            Need::Prefixed(s, p) => {
+                if let Ok(slice) = cat
+                    .objects_by_prefix(&s, &p, PREFIX_ROWS)
+                    .await
+                    .inspect_err(|e| warn_catalog(&conn, "objects by prefix", e))
+                {
+                    cache
+                        .lock()
+                        .entry(conn.clone())
+                        .or_default()
+                        .slices
+                        .entry(s)
+                        .or_default()
+                        .insert(&p, slice);
+                }
+            }
             Need::Fks(s) => {
                 let q = driver
                     .quote_identifier("a")
                     .chars()
                     .next()
                     .filter(|c| !c.is_alphanumeric());
-                let fks = cat
+                // A failed read is not cached: the next keystroke asks again.
+                if let Ok(fks) = cat
                     .foreign_keys(&s)
                     .await
                     .inspect_err(|e| warn_catalog(&conn, "foreign_keys", e))
-                    .unwrap_or_default();
-                let mut g = cache.lock();
-                let e = g.entry(conn.clone()).or_default();
-                e.fks.insert(s, fks);
-                e.quote = q.or(Some('"'));
-            }
-            Need::Columns(s, t) => {
-                if let Ok(c) = cat
-                    .columns(&s, &t)
-                    .await
-                    .inspect_err(|e| warn_catalog(&conn, "columns", e))
                 {
+                    let mut g = cache.lock();
+                    let e = g.entry(conn.clone()).or_default();
+                    e.fks.insert(s, fks);
+                    e.quote = q.or(Some('"'));
+                }
+            }
+            Need::Columns(s, t, alt) => {
+                let mut res = cat.columns(&s, &t).await;
+                if let (Ok(v), Some(alt)) = (&res, &alt)
+                    && v.is_empty()
+                {
+                    res = cat.columns(&s, alt).await;
+                }
+                if let Ok(c) = res.inspect_err(|e| warn_catalog(&conn, "columns", e)) {
                     cache
                         .lock()
                         .entry(conn.clone())
@@ -535,6 +651,34 @@ async fn fill(cache: Cache, conn: String, driver: Arc<AnyDriver>, needs: Vec<Nee
             }
         }
     }
+}
+
+/// Fetches what `needs` lists and answers again. A qualifier can need the schema list
+/// before it knows what to ask for, so this repeats while there is something new to
+/// fetch; a round that brings nothing (a failed read is not cached) ends it, and the
+/// next keystroke asks again.
+async fn settle(
+    me: &SqlCompletions,
+    conn: &str,
+    driver: Arc<AnyDriver>,
+    ask: &Ask,
+    mut needs: Vec<Need>,
+) -> Vec<CompletionItem> {
+    for _ in 0..3 {
+        fill(
+            me.cache.clone(),
+            conn.to_string(),
+            driver.clone(),
+            needs.clone(),
+        )
+        .await;
+        let (items, more) = me.answer(conn, ask);
+        if more.is_empty() || more == needs {
+            return items;
+        }
+        needs = more;
+    }
+    me.answer(conn, ask).0
 }
 
 impl CompletionProvider for SqlCompletions {
@@ -598,6 +742,9 @@ impl CompletionProvider for SqlCompletions {
                 .rev()
                 .collect::<String>()
         });
+        let quoted = qualifier
+            .as_deref()
+            .is_some_and(|q| q.starts_with(is_quote));
         let qualifier = qualifier.map(|q| unquote(&q));
         // What an accepted item replaces (absolute offsets in the document).
         let at = |rel: usize| text.offset_to_position(start + rel);
@@ -685,7 +832,19 @@ impl CompletionProvider for SqlCompletions {
         let Some(conn) = target.conn_id else {
             return Task::ready(Ok(CompletionResponse::Array(with_snippets(Vec::new()))));
         };
-        let (items, needs) = self.answer(&conn, qualifier.as_deref(), &prefix, &stmt, &before_stmt);
+        let ask = Ask {
+            qualifier,
+            quoted,
+            prefix,
+            stmt,
+            before: before_stmt,
+            fold: driver.as_ref().map_or(Fold::Keep, |d| d.ident_fold()),
+            by_prefix: driver
+                .as_ref()
+                .and_then(|d| d.catalog())
+                .is_some_and(|c| c.prefix_objects()),
+        };
+        let (items, needs) = self.answer(&conn, &ask);
         let (Some(driver), false) = (driver, needs.is_empty()) else {
             return Task::ready(Ok(CompletionResponse::Array(with_snippets(items))));
         };
@@ -696,8 +855,7 @@ impl CompletionProvider for SqlCompletions {
             target: self.target.clone(),
         };
         cx.spawn(async move |_| {
-            fill(cache, conn.clone(), driver, needs).await;
-            let (items, _) = me.answer(&conn, qualifier.as_deref(), &prefix, &stmt, &before_stmt);
+            let items = settle(&me, &conn, driver, &ask, needs).await;
             Ok(CompletionResponse::Array(with_snippets(items)))
         })
     }
@@ -846,5 +1004,270 @@ mod accept_tests {
     fn end_of_document_and_blank_cursor() {
         assert_eq!(accept("SELECT\nstu|", "student"), "SELECT\nstudent|");
         assert_eq!(accept("a\n|", "SELECT"), "a\nSELECT|");
+    }
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+    use db_core::complete::ObjectSlice;
+
+    fn obj(n: &str, kind: ObjectKind) -> SchemaObject {
+        SchemaObject {
+            name: n.into(),
+            kind,
+        }
+    }
+
+    /// An Oracle-like cache: current schema APPS, schemas APPS / APPLSYS, the names
+    /// of APPS starting with `F` already fetched (complete).
+    fn provider() -> SqlCompletions {
+        let mut slices = PrefixSlices::default();
+        slices.insert(
+            "f",
+            ObjectSlice {
+                objects: vec![
+                    obj("FND_USER", ObjectKind::Synonym),
+                    obj("FND_V", ObjectKind::View),
+                    obj("FOO", ObjectKind::Table),
+                ],
+                complete: true,
+            },
+        );
+        let c = ConnCache {
+            schemas: Some(vec!["APPLSYS".into(), "APPS".into()]),
+            current: Some(Some("APPS".into())),
+            slices: HashMap::from([("APPS".to_string(), slices)]),
+            ..Default::default()
+        };
+        SqlCompletions {
+            cache: Arc::new(Mutex::new(HashMap::from([("c".to_string(), c)]))),
+            target: Arc::default(),
+        }
+    }
+
+    fn ask(qualifier: Option<&str>, prefix: &str, stmt: &str) -> Ask {
+        Ask {
+            qualifier: qualifier.map(str::to_string),
+            quoted: false,
+            prefix: prefix.into(),
+            stmt: stmt.into(),
+            before: format!("{stmt}{prefix}"),
+            fold: Fold::Upper,
+            by_prefix: true,
+        }
+    }
+
+    fn labels(items: &[CompletionItem]) -> Vec<&str> {
+        items.iter().map(|i| i.label.as_str()).collect()
+    }
+
+    #[::core::prelude::v1::test]
+    fn lowercase_schema_qualifier_finds_the_upper_case_schema() {
+        let p = provider();
+        let (items, needs) = p.answer("c", &ask(Some("apps"), "fnd", ""));
+        assert_eq!(labels(&items), ["FND_USER", "FND_V"]);
+        assert!(needs.is_empty(), "{needs:?}");
+        // A synonym is a table-like item that says what it is.
+        assert_eq!(items[0].detail.as_deref(), Some("SYNONYM"));
+        assert_eq!(items[0].kind, Some(CompletionItemKind::CLASS));
+        assert_eq!(items[1].kind, Some(CompletionItemKind::INTERFACE));
+    }
+
+    #[::core::prelude::v1::test]
+    fn an_uncached_prefix_is_asked_for_by_the_folded_schema() {
+        let p = provider();
+        let (items, needs) = p.answer("c", &ask(Some("applsys"), "fnd_", ""));
+        assert!(items.is_empty());
+        assert_eq!(needs, [Need::Prefixed("APPLSYS".into(), "fnd_".into())]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn schema_list_is_fetched_before_a_qualifier_is_judged() {
+        let p = SqlCompletions {
+            cache: Arc::default(),
+            target: Arc::default(),
+        };
+        let (_, needs) = p.answer("c", &ask(Some("apps"), "", ""));
+        assert_eq!(needs, [Need::Current, Need::Schemas]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn alias_columns_use_the_folded_table_and_try_the_typed_one() {
+        let p = provider();
+        let (_, needs) = p.answer("c", &ask(Some("u"), "", "select * from fnd_user u where "));
+        assert_eq!(
+            needs,
+            [Need::Columns(
+                "APPS".into(),
+                "FND_USER".into(),
+                Some("fnd_user".into())
+            )]
+        );
+        let (_, needs) = p.answer(
+            "c",
+            &ask(Some("u"), "", "select * from applsys.fnd_user u where "),
+        );
+        assert_eq!(
+            needs,
+            [Need::Columns(
+                "APPLSYS".into(),
+                "FND_USER".into(),
+                Some("fnd_user".into())
+            )]
+        );
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_table_name_that_is_not_a_schema_lists_its_columns() {
+        let p = provider();
+        let (_, needs) = p.answer("c", &ask(Some("fnd_user"), "", ""));
+        assert_eq!(
+            needs,
+            [Need::Columns(
+                "APPS".into(),
+                "FND_USER".into(),
+                Some("fnd_user".into())
+            )]
+        );
+    }
+
+    #[::core::prelude::v1::test]
+    fn cached_columns_answer_without_another_fetch() {
+        let p = provider();
+        p.cache.lock().get_mut("c").unwrap().columns.insert(
+            ("APPS".into(), "FND_USER".into()),
+            vec![ColumnInfo {
+                name: "USER_NAME".into(),
+                type_name: "VARCHAR2(100)".into(),
+                nullable: false,
+                primary_key: false,
+            }],
+        );
+        let (items, needs) = p.answer(
+            "c",
+            &ask(Some("u"), "us", "select * from fnd_user u where "),
+        );
+        assert_eq!(labels(&items), ["USER_NAME"]);
+        assert!(needs.is_empty());
+    }
+
+    #[::core::prelude::v1::test]
+    fn whole_schema_servers_keep_their_list() {
+        let p = provider();
+        {
+            let mut g = p.cache.lock();
+            let c = g.get_mut("c").unwrap();
+            c.objects.insert(
+                "APPS".into(),
+                vec![
+                    obj("Orders", ObjectKind::Table),
+                    obj("Items", ObjectKind::Table),
+                ],
+            );
+        }
+        let mut a = ask(Some("apps"), "or", "");
+        a.by_prefix = false;
+        let (items, needs) = p.answer("c", &a);
+        assert_eq!(labels(&items), ["Orders"]);
+        assert!(needs.is_empty());
+        let mut a = ask(Some("apps"), "", "");
+        a.by_prefix = false;
+        a.fold = Fold::Keep;
+        assert_eq!(labels(&p.answer("c", &a).0), ["Orders", "Items"]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_typed_prefix_keeps_the_matching_schema_in_a_long_list() {
+        let p = provider();
+        {
+            let mut g = p.cache.lock();
+            let c = g.get_mut("c").unwrap();
+            c.schemas.as_mut().unwrap().push("MSI".into());
+            let mut s = PrefixSlices::default();
+            s.insert(
+                "ms",
+                ObjectSlice {
+                    objects: (0..300)
+                        .map(|n| obj(&format!("MS_T{n:03}"), ObjectKind::Table))
+                        .collect(),
+                    complete: true,
+                },
+            );
+            c.slices.insert("APPS".into(), s);
+        }
+        let (items, needs) = p.answer("c", &ask(None, "ms", "select * from "));
+        assert!(needs.is_empty(), "{needs:?}");
+        assert_eq!(items.len(), 200);
+        assert_eq!(items[0].label, "MSI");
+        assert_eq!(items[0].kind, Some(CompletionItemKind::MODULE));
+    }
+}
+
+/// Against the local MariaDB of the bench setup: `BENCH_DSN`, read only.
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    #[ignore = "needs the local MariaDB (BENCH_DSN)"]
+    fn mariadb_completion_still_lists_schemas_tables_and_columns() {
+        let dsn = std::env::var("BENCH_DSN").expect("BENCH_DSN");
+        let (conn, password) = locus_core::store::parse_dsn(&dsn).expect("a mysql DSN");
+        let db = conn.database.clone().expect("a database in the DSN");
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async {
+            let driver = Arc::new(
+                AnyDriver::connect(
+                    &tokio::runtime::Handle::current(),
+                    &conn,
+                    password,
+                    Default::default(),
+                )
+                .await
+                .unwrap_or_else(|e| panic!("{:?}", e.kind)),
+            );
+            let me = SqlCompletions {
+                cache: Arc::default(),
+                target: Arc::default(),
+            };
+            let by_prefix = driver.catalog().unwrap().prefix_objects();
+            assert!(!by_prefix, "MySQL reads whole schemas");
+            let ask = |q: Option<&str>, prefix: &str, stmt: &str| Ask {
+                qualifier: q.map(str::to_string),
+                quoted: false,
+                prefix: prefix.into(),
+                stmt: stmt.into(),
+                before: format!("{stmt}{prefix}"),
+                fold: driver.ident_fold(),
+                by_prefix,
+            };
+            // `db.` : the tables of the schema, found through the schema list in two rounds.
+            let a = ask(Some(&db), "", "");
+            let (_, needs) = me.answer("c", &a);
+            let tables = settle(&me, "c", driver.clone(), &a, needs).await;
+            assert!(!tables.is_empty(), "no tables listed after `{db}.`");
+            // `alias.`: the columns of its table.
+            let t = tables[0].label.clone();
+            let stmt = format!("select * from {db}.{t} x where ");
+            let a = ask(Some("x"), "", &stmt);
+            let (_, needs) = me.answer("c", &a);
+            let cols = settle(&me, "c", driver.clone(), &a, needs).await;
+            assert!(!cols.is_empty(), "no columns for {t}");
+            // Unqualified names and schemas after FROM.
+            let a = ask(None, "", "select * from ");
+            let (_, needs) = me.answer("c", &a);
+            let all = settle(&me, "c", driver.clone(), &a, needs).await;
+            assert!(
+                all.iter()
+                    .any(|i| i.kind == Some(CompletionItemKind::MODULE))
+            );
+            println!(
+                "tables={} columns={} unqualified={}",
+                tables.len(),
+                cols.len(),
+                all.len()
+            );
+        });
     }
 }

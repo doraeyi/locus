@@ -11,6 +11,8 @@ pub type CatalogFuture<T> = Pin<Box<dyn Future<Output = Result<T, DbError>> + Se
 pub enum ObjectKind {
     Table,
     View,
+    /// Oracle synonym: reads like a table, its columns are those of its target.
+    Synonym,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +54,33 @@ pub trait Catalog: Send + Sync {
     fn columns(&self, schema: &str, object: &str) -> CatalogFuture<Vec<ColumnInfo>>;
     /// The schema new queries run in, if any (MySQL: `SELECT DATABASE()`).
     fn current_schema(&self) -> CatalogFuture<Option<String>>;
+
+    /// Whether autocomplete should ask [`objects_by_prefix`](Self::objects_by_prefix)
+    /// instead of reading the whole schema with [`objects`](Self::objects)
+    /// (schemas with tens of thousands of tables, views and synonyms).
+    fn prefix_objects(&self) -> bool {
+        false
+    }
+
+    /// Tables, views and (where the server has them) synonyms of `schema`
+    /// whose name starts with `prefix`, ignoring case, sorted by name, at
+    /// most `cap`. Default: filters [`objects`](Self::objects).
+    fn objects_by_prefix(
+        &self,
+        schema: &str,
+        prefix: &str,
+        cap: u32,
+    ) -> CatalogFuture<crate::complete::ObjectSlice> {
+        let fut = self.objects(schema);
+        let prefix = prefix.to_string();
+        Box::pin(async move {
+            Ok(crate::complete::ObjectSlice::from_all(
+                fut.await?,
+                &prefix,
+                cap as usize,
+            ))
+        })
+    }
 
     // ---- additive: more kinds, details, DDL, server level ----
     // Every list takes a row cap (`cap`) and is filtered by schema / owner.

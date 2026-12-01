@@ -16,6 +16,7 @@
 mod batch;
 mod catalog;
 pub mod classify;
+pub mod complete;
 mod error;
 pub mod format;
 pub mod sql;

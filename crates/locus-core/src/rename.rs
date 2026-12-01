@@ -22,6 +22,8 @@ pub fn can_rename(d: Dialect, kind: ObjectKind) -> bool {
     match kind {
         ObjectKind::Table => true,
         ObjectKind::View => matches!(d, Dialect::Mysql | Dialect::Postgres | Dialect::SqlServer),
+        // Synonyms only show in autocomplete, never in the tree.
+        ObjectKind::Synonym => false,
     }
 }
 

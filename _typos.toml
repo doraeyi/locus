@@ -14,3 +14,5 @@ DELET = "DELET" # keyword prefix test in guard.rs
 hel = "hel"     # get_prefix("wb_test:s", 3) of "hello"
 onnection = "onnection" # substring match of "Connection"/"connection" in redis/mod.rs
 iy = "iy"       # y of the table icon in er-diagram
+fnd = "fnd"     # Oracle E-Business Suite table prefix (FND_USER) in completion tests
+FND = "FND"
