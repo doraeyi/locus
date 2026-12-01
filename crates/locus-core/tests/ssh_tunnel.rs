@@ -202,6 +202,7 @@ async fn query_cancel_and_reconnect_through_the_tunnel() {
     let driver = db_mysql::MysqlDriver::connect(
         &rt,
         db_core::ConnectOptions {
+            allow_legacy_certs: false,
             host: "127.0.0.1".into(),
             port: t.local_port(),
             ..opts

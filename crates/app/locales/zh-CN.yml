@@ -209,6 +209,8 @@ conn:
   tls_unverified: 加密但不校验证书
   tls_unverified_warning: "连接会加密，但不会校验服务器的证书。只适合在你信任的网络上连接使用自签名证书的服务器：能拦截连接的人可以冒充服务器。"
   tls_disabled: 禁用（明文）
+  tls_legacy_certs: 接受序号为负数的证书
+  tls_legacy_certs_note: "内网的 SQL Server 有些证书序号为负数，驱动程序默认会拒绝。只有在你信任的网络上连接这类服务器时才开启。"
   tls_warning: "TLS 已禁用。用户名、密码和读取的每一条数据都会以明文在网络上传输，路径上的任何人都能读取。"
   test: 测试连接
   engine: 数据库

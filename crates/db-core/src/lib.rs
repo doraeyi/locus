@@ -89,6 +89,10 @@ pub struct ConnectOptions {
     pub password: String,
     pub database: Option<String>,
     pub tls: TlsMode,
+    /// SQL Server only: accept a server certificate that Go's parser rejects
+    /// because its serial number is negative (common on private networks).
+    /// Chain and host-name checks still follow `tls`.
+    pub allow_legacy_certs: bool,
 }
 
 impl std::fmt::Debug for ConnectOptions {
@@ -100,6 +104,7 @@ impl std::fmt::Debug for ConnectOptions {
             .field("password", &"***")
             .field("database", &self.database)
             .field("tls", &self.tls)
+            .field("allow_legacy_certs", &self.allow_legacy_certs)
             .finish()
     }
 }

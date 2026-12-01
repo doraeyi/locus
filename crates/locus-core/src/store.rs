@@ -84,6 +84,9 @@ pub struct SavedConnection {
     pub database: Option<String>,
     #[serde(default)]
     pub tls: Tls,
+    /// SQL Server only: accept a certificate with a negative serial number.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_legacy_certs: bool,
     /// Accent colour `#rrggbb` used for the badge, tab marker and picker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -114,6 +117,7 @@ impl SavedConnection {
                 Tls::Unverified => TlsMode::RequireUnverified,
                 Tls::Disabled => TlsMode::Disabled,
             },
+            allow_legacy_certs: self.allow_legacy_certs,
         }
     }
 
@@ -318,6 +322,7 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         user: pct_decode(user),
         database: (!db.is_empty()).then(|| pct_decode(db)),
         tls: Tls::Disabled,
+        allow_legacy_certs: false,
         color: None,
         icon: None,
         read_only: false,
@@ -357,6 +362,7 @@ pub fn sqlite_connection(path: &str) -> SavedConnection {
         user: String::new(),
         database: Some(path.to_string()),
         tls: Tls::Disabled,
+        allow_legacy_certs: false,
         color: None,
         icon: None,
         read_only: false,
@@ -446,6 +452,29 @@ mod tests {
 #[cfg(test)]
 mod kind_tests {
     use super::*;
+
+    #[test]
+    fn legacy_certs_default_off_round_trips_and_reaches_options() {
+        let old: SavedConnection =
+            serde_json::from_str(r#"{"id":"a","name":"n","host":"h","port":1433,"user":"u"}"#)
+                .unwrap();
+        assert!(!old.allow_legacy_certs);
+        assert!(!old.options(String::new()).allow_legacy_certs);
+        // Off is not written, so existing files stay as they are.
+        assert!(
+            !serde_json::to_string(&old)
+                .unwrap()
+                .contains("allow_legacy_certs")
+        );
+
+        let mut c = old;
+        c.allow_legacy_certs = true;
+        let s = serde_json::to_string(&c).unwrap();
+        assert!(s.contains(r#""allow_legacy_certs":true"#));
+        let back: SavedConnection = serde_json::from_str(&s).unwrap();
+        assert!(back.allow_legacy_certs);
+        assert!(back.options(String::new()).allow_legacy_certs);
+    }
 
     #[test]
     fn old_files_are_mysql_and_oracle_round_trips() {

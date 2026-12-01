@@ -27,6 +27,7 @@ async fn oracle() -> SidecarDriver {
         _ => TlsMode::Disabled,
     };
     let opts = ConnectOptions {
+        allow_legacy_certs: false,
         host: env("ORACLE_TEST_HOST"),
         port: env("ORACLE_TEST_PORT").parse().expect("ORACLE_TEST_PORT"),
         user: env("ORACLE_TEST_USER"),

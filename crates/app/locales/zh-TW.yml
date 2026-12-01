@@ -209,6 +209,8 @@ conn:
   tls_unverified: 加密但不驗證憑證
   tls_unverified_warning: "連線會加密，但不會檢查伺服器的憑證。只適合在你信任的網路上連到使用自簽憑證的伺服器：能攔截連線的人可以冒充伺服器。"
   tls_disabled: 停用（明文）
+  tls_legacy_certs: 接受序號為負數的憑證
+  tls_legacy_certs_note: "內網的 SQL Server 有些憑證序號為負數，驅動程式預設會拒絕。只有在你信任的網路上連到這類伺服器時才開啟。"
   tls_warning: "TLS 已停用。使用者名稱、密碼和讀取的每一筆資料都會以明文在網路上傳輸，路徑上的任何人都能讀取。"
   test: 測試連線
   engine: 資料庫

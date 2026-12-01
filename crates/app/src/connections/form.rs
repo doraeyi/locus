@@ -130,6 +130,7 @@ pub struct ConnForm {
     pub existing: Vec<SavedConnection>,
     picker: Entity<ColorPickerState>,
     tls: Tls,
+    allow_legacy_certs: bool,
     kind: DbKind,
     env: locus_core::store::Env,
     read_only: bool,
@@ -215,6 +216,7 @@ impl ConnForm {
         }
         Self {
             tls: e.map(|c| c.tls).unwrap_or_default(),
+            allow_legacy_certs: e.is_some_and(|c| c.allow_legacy_certs),
             icon: e.and_then(|c| c.icon.clone()),
             editing: editing.clone(),
             has_password,
@@ -457,6 +459,8 @@ impl ConnForm {
                         "SELECT VERSION FROM PRODUCT_COMPONENT_VERSION WHERE ROWNUM = 1"
                     } else if d.is_sqlite() {
                         "SELECT sqlite_version()"
+                    } else if c.kind == DbKind::SqlServer {
+                        "SELECT @@VERSION"
                     } else {
                         "SELECT VERSION()"
                     };
@@ -467,7 +471,9 @@ impl ConnForm {
                         match ev {
                             db_core::QueryEvent::Batch(b) if b.rows() > 0 => {
                                 if let db_core::Cell::Text(v) = b.cell(0, 0) {
-                                    version = v.to_string();
+                                    // @@VERSION is several lines; the first one names the release.
+                                    version =
+                                        v.lines().next().unwrap_or_default().trim().to_string();
                                 }
                             }
                             db_core::QueryEvent::Finished(db_core::Outcome::Failed(e)) => {
@@ -584,6 +590,7 @@ impl ConnForm {
                 (!db.is_empty()).then_some(db)
             },
             tls: self.tls,
+            allow_legacy_certs: self.kind == DbKind::SqlServer && self.allow_legacy_certs,
             kind: self.kind,
             color: self.color.clone(),
             icon: self.icon.clone(),
@@ -853,6 +860,30 @@ impl ConnForm {
                     .child(Radio::new("tls-disabled").label(t!("conn.tls_disabled").to_string())),
             ))
             .children(warning)
+            .when(
+                self.kind == DbKind::SqlServer && self.tls != Tls::Disabled,
+                |v| {
+                    v.child(
+                        v_flex()
+                            .gap(px(S3))
+                            .child(
+                                gpui_kit::component::checkbox::Checkbox::new("tls-legacy-certs")
+                                    .label(t!("conn.tls_legacy_certs").to_string())
+                                    .checked(self.allow_legacy_certs)
+                                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                        this.allow_legacy_certs = *checked;
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(TX_SM))
+                                    .text_color(crate::shell::theme::tokens(cx).tx3)
+                                    .child(t!("conn.tls_legacy_certs_note").to_string()),
+                            ),
+                    )
+                },
+            )
             .when(self.kind == DbKind::Oracle, |v| {
                 v.child(
                     div()

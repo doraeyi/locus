@@ -209,6 +209,8 @@ conn:
   tls_unverified: Encrypt without verifying the certificate
   tls_unverified_warning: "The connection is encrypted, but the server's certificate is not checked. Use this only for servers with a self-signed certificate on a network you trust: someone who can intercept the connection could pose as the server."
   tls_disabled: Disabled (plain text)
+  tls_legacy_certs: Accept certificates with a negative serial number
+  tls_legacy_certs_note: "Some SQL Server certificates on private networks have a negative serial number, which the driver rejects by default. Turn this on only for such a server on a network you trust."
   tls_warning: "TLS is off. The user name, the password and every row you read travel over the network in plain text, readable by anyone on the path."
   test: Test connection
   engine: Database

@@ -82,6 +82,7 @@ pub async fn connect() -> Option<PgDriver> {
     for db in &dbs {
         for tls in &modes {
             let opts = ConnectOptions {
+                allow_legacy_certs: false,
                 host: env("PG_TEST_HOST", "127.0.0.1"),
                 port: env("PG_TEST_PORT", "5434").parse().unwrap(),
                 user: env("PG_TEST_USER", "blog"),

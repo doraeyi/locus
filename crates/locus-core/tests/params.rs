@@ -106,6 +106,7 @@ async fn sqlite_params() {
     let _ = std::fs::remove_file(&p);
     db_sqlite::create_database(&p).unwrap();
     let c = SavedConnection {
+        allow_legacy_certs: false,
         env: Default::default(),
         kind: DbKind::Sqlite,
         id: "t".into(),

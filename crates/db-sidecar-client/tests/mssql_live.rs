@@ -24,6 +24,7 @@ async fn mssql() -> SidecarDriver {
         _ => TlsMode::RequireUnverified,
     };
     let opts = ConnectOptions {
+        allow_legacy_certs: false,
         host: env("MSSQL_TEST_HOST"),
         port: std::env::var("MSSQL_TEST_PORT")
             .ok()

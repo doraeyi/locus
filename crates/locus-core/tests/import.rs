@@ -55,6 +55,7 @@ fn conn(kind: DbKind, host: &str, port: u16, user: &str, db: Option<String>) -> 
         user: user.into(),
         database: db,
         tls: Tls::Disabled,
+        allow_legacy_certs: false,
         color: None,
         icon: None,
         read_only: false,

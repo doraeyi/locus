@@ -15,6 +15,7 @@ fn env(name: &str) -> String {
 #[ignore]
 async fn structure_of_a_user_table() {
     let opts = ConnectOptions {
+        allow_legacy_certs: false,
         host: env("ORACLE_TEST_HOST"),
         port: env("ORACLE_TEST_PORT").parse().expect("ORACLE_TEST_PORT"),
         user: env("ORACLE_TEST_USER"),

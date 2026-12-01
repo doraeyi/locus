@@ -73,6 +73,21 @@ fn start_error(e: impl std::fmt::Display) -> DbError {
     )
 }
 
+/// The `GODEBUG` value for the sidecar, when it needs one. Go 1.23+ rejects a
+/// server certificate with a negative serial number unless
+/// `x509negativeserial=1` is set; Go reads it when the process starts, so it
+/// has to be an environment variable of the sidecar. Only SQL Server has the
+/// switch, and a `GODEBUG` the user already has is kept.
+fn godebug_for(opts: &ConnectOptions, driver: &str, existing: Option<&str>) -> Option<String> {
+    if !opts.allow_legacy_certs || driver != "mssql" {
+        return None;
+    }
+    Some(match existing {
+        Some(v) if !v.is_empty() => format!("{v},x509negativeserial=1"),
+        _ => "x509negativeserial=1".to_string(),
+    })
+}
+
 /// Starts the sidecar and waits for its ready frame. Credentials travel in
 /// environment variables, never on the command line.
 pub(crate) async fn spawn_proc(
@@ -102,6 +117,9 @@ pub(crate) async fn spawn_proc(
         Some(d) => cmd.env("SIDECAR_DATABASE", d),
         None => cmd.env_remove("SIDECAR_DATABASE"),
     };
+    if let Some(v) = godebug_for(opts, driver, std::env::var("GODEBUG").ok().as_deref()) {
+        cmd.env("GODEBUG", v);
+    }
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     // No kill_on_drop: a sidecar killed with the host would not get to run
@@ -438,5 +456,40 @@ impl Proc {
     pub fn close_stdin(&self) {
         self.closing.store(true, Ordering::SeqCst);
         let _ = self.tx.send(Out::CloseStdin);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(allow: bool) -> ConnectOptions {
+        ConnectOptions {
+            allow_legacy_certs: allow,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn godebug_only_for_mssql_with_the_switch_on() {
+        assert_eq!(godebug_for(&opts(false), "mssql", None), None);
+        assert_eq!(godebug_for(&opts(true), "mysql", None), None);
+        assert_eq!(godebug_for(&opts(true), "oracle", None), None);
+        assert_eq!(
+            godebug_for(&opts(true), "mssql", None).as_deref(),
+            Some("x509negativeserial=1")
+        );
+    }
+
+    #[test]
+    fn godebug_keeps_an_existing_value() {
+        assert_eq!(
+            godebug_for(&opts(true), "mssql", Some("http2debug=1")).as_deref(),
+            Some("http2debug=1,x509negativeserial=1")
+        );
+        assert_eq!(
+            godebug_for(&opts(true), "mssql", Some("")).as_deref(),
+            Some("x509negativeserial=1")
+        );
     }
 }

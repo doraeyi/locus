@@ -49,6 +49,7 @@ pub fn connect_options(tls: TlsMode) -> ConnectOptions {
         "these tests only run against the local throwaway MariaDB, not {host}"
     );
     ConnectOptions {
+        allow_legacy_certs: false,
         host: host.into(),
         port: port.parse().unwrap(),
         user: user.into(),

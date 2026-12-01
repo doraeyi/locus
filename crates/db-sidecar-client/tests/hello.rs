@@ -19,6 +19,7 @@ fn probe_accepts_the_sidecar_built_from_this_checkout() {
 
 fn nowhere() -> db_core::ConnectOptions {
     db_core::ConnectOptions {
+        allow_legacy_certs: false,
         host: "127.0.0.1".into(),
         port: 1, // nothing listens on loopback port 1
         user: "u".into(),
