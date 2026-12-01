@@ -662,6 +662,7 @@ sp:
   d_fmt_case: Keyword case used by Format SQL (Shift+Alt+F).
   d_fmt_indent: Spaces per indent level used by Format SQL.
   cat_production: Production
+  cat_mcp: MCP
   cat_shortcuts: Shortcuts
   cat_about: About
   about_name: Locus
@@ -1378,6 +1379,51 @@ vars:
   bad_name: "A variable name has letters, digits and _ only."
   bad_command: "Not a valid command: %{line}"
   done: "Variables: %{n} defined for this tab."
+mcp:
+  enable: "MCP server"
+  enable_note: "Lets AI tools such as Claude Code or Cursor query your connections through a local URL while Locus is open. Off by default."
+  status: "Status"
+  listening: "Listening on %{url}"
+  "off": "Off"
+  failed: "Not running: %{msg}"
+  port: "Port"
+  port_note: "127.0.0.1 only. If the port is busy, pick another; Locus never switches by itself."
+  port_bad: "Enter a port from 1024 to 65535."
+  apply: "Apply"
+  url: "URL"
+  token: "Token"
+  token_note: "Clients send it as Authorization: Bearer. Kept in Windows Credential Manager. Regenerate to lock out every client."
+  token_none: "Created when the server is first switched on"
+  regenerate: "Regenerate"
+  copy: "Copy"
+  copied: "Copied"
+  snippet_claude: "Claude Code"
+  snippet_json: "Cursor / other clients (JSON)"
+  access_title: "Connection access"
+  access_note: "Off: invisible to MCP. Read-only: writes are refused before anything is sent. Read-write: writes run; on Production Locus asks you first."
+  access_off: "Off"
+  access_ro: "Read-only"
+  access_rw: "Read-write"
+  edit: "Edit"
+  no_conns: "No SQL connections yet."
+  form_page: "MCP"
+  form_label: "MCP access"
+  form_help: "What AI tools connected to the MCP server (Settings › MCP) may do on this connection."
+  default_mark: "%{label} (default)"
+  form_off: "Invisible to MCP clients."
+  form_ro: "Reads only. Any write or DDL is refused before it is sent, and reads run in a read-only transaction."
+  form_rw: "Reads and writes. Writes run at once, without a question."
+  form_rw_prod: "Reads and writes. Every write waits for you to Allow or Deny it in Locus (60 s, then denied)."
+  confirm_title: "MCP write on Production"
+  confirm_body: "Requested by MCP client %{client}: %{n} writing statement(s) (%{kws})."
+  confirm_timeout: "Not answered within %{n} s: denied, nothing is sent."
+  allow: "Allow"
+  deny: "Deny"
+  expired: "The MCP write was not answered in time and was denied."
+  bar_busy: "MCP · %{tool} on %{conn}"
+  bar_busy_tip: "%{client} is using Locus through MCP"
+  bar_idle_tip: "MCP server is on (Settings › MCP)"
+  history_tip: "Sent by MCP client %{client}"
 git:
   set_cat: Git
   act_toggle: Toggle the Git panel

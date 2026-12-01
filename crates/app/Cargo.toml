@@ -18,6 +18,7 @@ locus-git.workspace = true
 # Debounced watch of the Git work tree.
 notify = { version = "=8.2.2", default-features = false }
 locus-core.workspace = true
+locus-mcp.workspace = true
 lsp-types = { version = "=0.97.0", features = ["proposed"] }
 anyhow = "=1.0.104"
 gpui-kit.workspace = true
@@ -33,7 +34,7 @@ simplelog.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 
 [features]
-# Test and bench hooks (LOCUS_KEYLOG, LOCUS_DEMO_ENV, LOCUS_UNLOCK_SECS, bench scenes). Never in release builds.
+# Test and bench hooks (LOCUS_KEYLOG, LOCUS_DEMO_ENV, LOCUS_UNLOCK_SECS, LOCUS_MCP_TOKEN, bench scenes). Never in release builds.
 dev = ["locus-core/dev"]
 
 [build-dependencies]

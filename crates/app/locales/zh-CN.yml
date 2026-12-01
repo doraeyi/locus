@@ -662,6 +662,7 @@ sp:
   d_fmt_case: 格式化 SQL（Shift+Alt+F）时关键字的大小写。
   d_fmt_indent: 格式化 SQL 时每层缩进的空格数。
   cat_production: Production
+  cat_mcp: MCP
   cat_shortcuts: 快捷键
   cat_about: 关于
   about_name: Locus
@@ -1379,6 +1380,51 @@ vars:
   bad_name: "变量名只能含字母、数字与 _。"
   bad_command: "不是有效的命令：%{line}"
   done: "变量：此标签页已定义 %{n} 个。"
+mcp:
+  enable: "MCP 服务器"
+  enable_note: "Locus 打开时，让 Claude Code、Cursor 等 AI 工具通过本机地址查询你的连接。默认关闭。"
+  status: "状态"
+  listening: "正在监听 %{url}"
+  "off": "已关闭"
+  failed: "未运行：%{msg}"
+  port: "端口"
+  port_note: "只绑定 127.0.0.1。端口被占用时请换一个；Locus 不会自行改用其他端口。"
+  port_bad: "请输入 1024 到 65535 的端口。"
+  apply: "应用"
+  url: "地址"
+  token: "令牌"
+  token_note: "客户端以 Authorization: Bearer 发送。保存在 Windows 凭据管理器。重新生成后所有客户端都需要新令牌。"
+  token_none: "第一次打开服务器时创建"
+  regenerate: "重新生成"
+  copy: "复制"
+  copied: "已复制"
+  snippet_claude: "Claude Code"
+  snippet_json: "Cursor／其他客户端（JSON）"
+  access_title: "连接权限"
+  access_note: "关闭：MCP 看不到。只读：写入在发送前就被拒绝。读写：可以写入；Production 连接会先问你。"
+  access_off: "关闭"
+  access_ro: "只读"
+  access_rw: "读写"
+  edit: "编辑"
+  no_conns: "还没有 SQL 连接。"
+  form_page: "MCP"
+  form_label: "MCP 权限"
+  form_help: "连上 MCP 服务器（设置 › MCP）的 AI 工具可以在这个连接上做什么。"
+  default_mark: "%{label}（默认）"
+  form_off: "MCP 客户端看不到这个连接。"
+  form_ro: "只能读取。任何写入或 DDL 在发送前就被拒绝，读取在只读事务中执行。"
+  form_rw: "可读可写。写入直接执行，不会询问。"
+  form_rw_prod: "可读可写。每次写入都等你在 Locus 中允许或拒绝（60 秒未响应即拒绝）。"
+  confirm_title: "MCP 要写入 Production"
+  confirm_body: "MCP 客户端 %{client} 请求执行：%{n} 个写入语句（%{kws}）。"
+  confirm_timeout: "%{n} 秒内未响应即拒绝，不会发送任何内容。"
+  allow: "允许"
+  deny: "拒绝"
+  expired: "MCP 的写入请求超时未响应，已拒绝。"
+  bar_busy: "MCP · %{tool}：%{conn}"
+  bar_busy_tip: "%{client} 正通过 MCP 使用 Locus"
+  bar_idle_tip: "MCP 服务器已开启（设置 › MCP）"
+  history_tip: "由 MCP 客户端 %{client} 发送"
 git:
   set_cat: Git
   act_toggle: 切换 Git 面板

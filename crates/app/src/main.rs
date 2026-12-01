@@ -14,6 +14,7 @@ mod diagram;
 mod git;
 mod history;
 mod import;
+mod mcp;
 mod palette;
 mod panels;
 mod prod;
