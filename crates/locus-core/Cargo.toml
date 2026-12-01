@@ -12,6 +12,7 @@ repository.workspace = true
 # Unit tests run without a window: `cargo test -p locus-core`.
 
 [dependencies]
+locus-paths.workspace = true
 db-core.workspace = true
 db-mysql.workspace = true
 db-postgres.workspace = true

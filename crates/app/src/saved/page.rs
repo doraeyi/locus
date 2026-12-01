@@ -232,9 +232,7 @@ impl SavedPage {
 
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let json = self.lib.read(cx).export();
-        let dir = std::env::var_os("USERPROFILE")
-            .map(|h| std::path::PathBuf::from(h).join("Documents"))
-            .unwrap_or_default();
+        let dir = locus_paths::documents_dir();
         let rx = cx.prompt_for_new_path(&dir, Some("saved-queries.json"));
         cx.spawn_in(window, async move |_, cx| {
             let Ok(Ok(Some(path))) = rx.await else { return };

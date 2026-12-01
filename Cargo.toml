@@ -12,6 +12,8 @@ members = [
     "crates/er-diagram",
     "crates/mcp",
     "crates/git",
+    "crates/paths",
+    "crates/log",
 ]
 default-members = ["crates/app"]
 
@@ -34,7 +36,9 @@ db-sidecar-client = { path = "crates/db-sidecar-client" }
 er-diagram = { path = "crates/er-diagram" }
 locus-git = { path = "crates/git" }
 locus-core = { path = "crates/locus-core" }
+locus-log = { path = "crates/log" }
 locus-mcp = { path = "crates/mcp" }
+locus-paths = { path = "crates/paths" }
 gpui-kit = { version = "=0.9.1", features = ["tree-sitter-sql", "gpui-fast"] }
 tokio-postgres = { version = "=0.7.18", default-features = false }
 postgres-native-tls = "=0.5.3"
@@ -48,7 +52,6 @@ rust-i18n = "=4.2.4"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 log = "=0.4.35"
-simplelog = { version = "=0.12.2", default-features = false }
 sys-locale = "=0.3.2"
 windows-sys = "=0.61.2"
 embed-resource = "=3.0.12"

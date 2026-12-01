@@ -251,7 +251,9 @@ dependencies = [
  "gpui-kit",
  "locus-core",
  "locus-git",
+ "locus-log",
  "locus-mcp",
+ "locus-paths",
  "log",
  "lsp-types",
  "notify",
@@ -259,7 +261,6 @@ dependencies = [
  "rust-i18n",
  "serde",
  "serde_json",
- "simplelog",
  "tokio",
  "windows-sys 0.61.2",
 ]
@@ -4816,6 +4817,7 @@ dependencies = [
  "hex",
  "imagesize 0.14.0",
  "jiff",
+ "locus-paths",
  "log",
  "minisign-verify",
  "parking_lot 0.13.0",
@@ -4841,6 +4843,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus-log"
+version = "0.4.0"
+dependencies = [
+ "jiff",
+ "log",
+ "parking_lot 0.13.0",
+]
+
+[[package]]
 name = "locus-mcp"
 version = "0.4.0"
 dependencies = [
@@ -4859,6 +4870,10 @@ dependencies = [
  "tokio",
  "tokio-util",
 ]
+
+[[package]]
+name = "locus-paths"
+version = "0.4.0"
 
 [[package]]
 name = "log"
@@ -8216,16 +8231,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "simplelog"
-version = "0.12.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16257adbfaef1ee58b1363bdc0664c9b8e1e30aed86049635fb5f147d065a9c0"
-dependencies = [
- "log",
- "time",
-]
-
-[[package]]
 name = "siphasher"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8790,7 +8795,6 @@ dependencies = [
  "powerfmt",
  "serde_core",
  "time-core",
- "time-macros",
 ]
 
 [[package]]
@@ -8798,16 +8802,6 @@ name = "time-core"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
-
-[[package]]
-name = "time-macros"
-version = "0.2.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
-dependencies = [
- "num-conv",
- "time-core",
-]
 
 [[package]]
 name = "tiny-keccak"

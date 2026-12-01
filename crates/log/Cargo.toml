@@ -1,0 +1,18 @@
+[package]
+name = "locus-log"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# The process logger, after Zed's `zlog`: a `log::Log` so every `log::info!`
+# in the workspace (and in dependencies) goes through one filter and one
+# sink, plus scoped loggers and timers for code that wants them.
+
+[dependencies]
+log.workspace = true
+jiff.workspace = true
+parking_lot.workspace = true
+
+[lints]
+workspace = true

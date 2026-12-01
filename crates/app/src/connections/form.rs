@@ -367,9 +367,7 @@ impl ConnForm {
 
     /// Native save dialog, then an empty database file is created there.
     fn new_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dir = std::env::var_os("USERPROFILE")
-            .map(|h| std::path::PathBuf::from(h).join("Documents"))
-            .unwrap_or_default();
+        let dir = locus_paths::documents_dir();
         let rx = cx.prompt_for_new_path(&dir, Some("database.db"));
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(p))) = rx.await else { return };
@@ -1096,8 +1094,7 @@ impl Render for ConnForm {
                     .outline()
                     .label(t!("ssh.trust", host = host.clone()).to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let path =
-                            locus_core::sshcfg::default_known_hosts_path().unwrap_or_default();
+                        let path = locus_paths::known_hosts_file().unwrap_or_default();
                         match locus_core::tunnel::trust_pending(&path, &host, port) {
                             Ok(_) => {
                                 this.trust = None;

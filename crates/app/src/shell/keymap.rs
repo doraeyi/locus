@@ -210,7 +210,7 @@ pub(crate) fn user(json: &str, cx: &App) -> (Vec<KeyBinding>, Vec<String>) {
 pub(crate) fn init(cx: &mut App) -> Vec<String> {
     let d = defaults(cx);
     cx.bind_keys(d);
-    let Some(path) = locus_core::settings::app_dir().map(|d| d.join("keymap.json")) else {
+    let Some(path) = locus_paths::keymap_file() else {
         return Vec::new();
     };
     let Ok(text) = std::fs::read_to_string(&path) else {

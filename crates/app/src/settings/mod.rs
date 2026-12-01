@@ -13,8 +13,20 @@ use std::sync::Mutex;
 pub struct AppSettings(pub Settings);
 impl Global for AppSettings {}
 
+fn apply_log_filters(settings: &Settings) {
+    let entries = settings
+        .log
+        .as_ref()
+        .into_iter()
+        .flat_map(|m| m.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    for w in locus_log::set_settings_filters(entries) {
+        log::warn!("settings.json log: {w}");
+    }
+}
+
 /// Installs the settings read once at start-up (`Settings::load`).
 pub fn init(settings: Settings, cx: &mut App) {
+    apply_log_filters(&settings);
     cx.set_global(AppSettings(settings));
 }
 
@@ -33,8 +45,12 @@ static PENDING: Mutex<Option<Settings>> = Mutex::new(None);
 /// Changes the settings in memory, then saves them off the UI thread. A failed
 /// save is logged and shown once as a toast.
 pub fn update(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    let prev_log = get(cx).log.clone();
     let mut s = get(cx).clone();
     change(&mut s);
+    if s.log != prev_log {
+        apply_log_filters(&s);
+    }
     cx.set_global(AppSettings(s.clone()));
     save(s, cx);
 }

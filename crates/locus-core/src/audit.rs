@@ -50,7 +50,7 @@ impl<'a> Entry<'a> {
 
 /// Appends one line. Failures go to stderr; they never stop a run.
 pub fn append(e: &Entry) {
-    let Some(dir) = crate::settings::app_dir() else {
+    let Some(dir) = locus_paths::data_dir() else {
         return;
     };
     if let Err(err) = write_line(&dir, e) {

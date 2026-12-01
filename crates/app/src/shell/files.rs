@@ -119,11 +119,7 @@ impl Locus {
                 .as_ref()
                 .and_then(|p| std::path::Path::new(p).parent().map(|d| d.to_path_buf()))
                 .or(folder)
-                .or_else(|| {
-                    std::env::var_os("USERPROFILE")
-                        .map(|h| std::path::PathBuf::from(h).join("Documents"))
-                })
-                .unwrap_or_default();
+                .unwrap_or_else(locus_paths::documents_dir);
             let name = format!(
                 "{}.sql",
                 tab.read(cx)

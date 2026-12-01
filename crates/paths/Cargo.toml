@@ -1,0 +1,14 @@
+[package]
+name = "locus-paths"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Where Locus keeps its files. The one place that reads APPDATA, LOCALAPPDATA,
+# USERPROFILE and LOCUS_DATA_DIR; every other crate asks here.
+
+[dependencies]
+
+[lints]
+workspace = true

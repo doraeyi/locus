@@ -47,7 +47,7 @@ fn attach_console() {
 }
 
 fn main() {
-    install_panic_hook();
+    locus_log::install_panic_hook(locus_paths::crash_log_file());
     // Empty when built without sidecar/bin/sidecar.exe; unpacked only when Oracle is first used.
     locus_core::driver::set_embedded_sidecar(include_bytes!(concat!(
         env!("OUT_DIR"),
@@ -81,7 +81,16 @@ fn main() {
         _ => false,
     };
 
-    init_logging();
+    locus_log::init(locus_log::Options {
+        file: locus_paths::log_file(),
+        rotated: locus_paths::old_log_file(),
+        stderr: scene.is_some(),
+    });
+    log::info!(
+        "locus {} starting (max log level: {}; override with LOCUS_LOG)",
+        locus_core::update::CURRENT,
+        log::max_level()
+    );
     let settings = locus_core::settings::Settings::load();
     let lang = match std::env::var("LOCUS_LANG") {
         Ok(l) => locus_core::settings::normalize(&l),
@@ -206,64 +215,4 @@ fn main() {
             }
         });
     rt.shutdown_timeout(std::time::Duration::from_secs(2));
-}
-
-/// Writes every panic with a backtrace to `%APPDATA%\Locus\crash.log`
-/// (the release exe has no console), then runs the default hook.
-fn install_panic_hook() {
-    let default = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let bt = std::backtrace::Backtrace::force_capture();
-        let thread = std::thread::current().name().unwrap_or("?").to_string();
-        let text = format!(
-            "---- {:?} thread '{thread}' ----\n{info}\n{bt}\n",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0)
-        );
-        if let Some(dir) = locus_core::settings::app_dir() {
-            let _ = std::fs::create_dir_all(&dir);
-            use std::io::Write as _;
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(dir.join("crash.log"))
-            {
-                let _ = f.write_all(text.as_bytes());
-            }
-        }
-        default(info);
-    }));
-}
-
-/// Log file `<data dir>/locus.log` (info; `LOCUS_LOG=debug` for more). One
-/// old file is kept: a log over 1 MB is moved to `locus.old.log` at start.
-fn init_logging() {
-    let Some(dir) = locus_core::settings::app_dir() else {
-        return;
-    };
-    let _ = std::fs::create_dir_all(&dir);
-    let path = dir.join("locus.log");
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_000_000) {
-        let _ = std::fs::rename(&path, dir.join("locus.old.log"));
-    }
-    let level = match std::env::var("LOCUS_LOG").as_deref() {
-        Ok("debug") => log::LevelFilter::Debug,
-        Ok("trace") => log::LevelFilter::Trace,
-        _ => log::LevelFilter::Info,
-    };
-    if let Ok(f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-    {
-        let cfg = simplelog::ConfigBuilder::new()
-            .set_time_format_rfc3339()
-            .add_filter_allow_str("app")
-            .add_filter_allow_str("locus_core")
-            .add_filter_allow_str("db_")
-            .build();
-        let _ = simplelog::WriteLogger::init(level, cfg, f);
-    }
 }

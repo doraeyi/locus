@@ -135,8 +135,8 @@ impl State {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let dir = crate::settings::app_dir()
-            .ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
+        let dir =
+            locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
         std::fs::create_dir_all(&dir)?;
         crate::settings::write_atomic(&dir.join(STATE_FILE), &serde_json::to_vec_pretty(self)?)
     }

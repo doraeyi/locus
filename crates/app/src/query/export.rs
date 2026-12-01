@@ -443,9 +443,7 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let dir = std::env::var_os("USERPROFILE")
-            .map(|h| std::path::PathBuf::from(h).join("Documents"))
-            .unwrap_or_default();
+        let dir = locus_paths::documents_dir();
         let name = format!(
             "{}.{}",
             if req.full && src.full_only {

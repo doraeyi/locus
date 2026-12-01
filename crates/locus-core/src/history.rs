@@ -187,7 +187,7 @@ pub fn load() -> Vec<Entry> {
 /// Writes `history.json` (a JSON array of entries); the next added entry
 /// writes it again, so the caller only logs a failure.
 pub fn save(snapshot: &[u8]) -> std::io::Result<()> {
-    let d = settings::app_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
+    let d = locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
     std::fs::create_dir_all(&d)?;
     settings::write_atomic(&d.join("history.json"), snapshot)
 }
@@ -527,7 +527,7 @@ mod tests {
     #[::core::prelude::v1::test]
     #[ignore]
     fn generate_history_fixture() {
-        // Only ever into an explicit test folder: app_dir() falls back to the real
+        // Only ever into an explicit test folder: locus_paths::data_dir() falls back to the real
         // %APPDATA%\Locus, whose history this would overwrite.
         let Some(dir) = std::env::var_os("LOCUS_DATA_DIR").map(std::path::PathBuf::from) else {
             panic!(

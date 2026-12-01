@@ -1,7 +1,6 @@
 //! `%APPDATA%\Locus\settings.json` and the language choice.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
 
 pub const LANGUAGES: &[&str] = &["en", "zh-TW", "zh-CN"];
 
@@ -93,6 +92,9 @@ pub struct Settings {
     /// Git panel (Settings › Git).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git: Option<GitSettings>,
+    /// Per-scope log levels (same keys as `LOCUS_LOG`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// Settings › Git. A missing field means its default.
@@ -180,14 +182,6 @@ impl Settings {
     }
 }
 
-pub fn app_dir() -> Option<PathBuf> {
-    // LOCUS_DATA_DIR relocates everything (UI tests).
-    if let Some(d) = std::env::var_os("LOCUS_DATA_DIR") {
-        return Some(PathBuf::from(d));
-    }
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Locus"))
-}
-
 impl Settings {
     pub fn load() -> Self {
         crate::datafile::load_named::<Settings>("settings.json")
@@ -199,7 +193,8 @@ impl Settings {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let dir = app_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
+        let dir =
+            locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
         std::fs::create_dir_all(&dir)?;
         write_atomic(
             &dir.join("settings.json"),

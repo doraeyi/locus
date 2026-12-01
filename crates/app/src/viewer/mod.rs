@@ -169,9 +169,7 @@ impl ValueViewer {
             .map(|i| i.0.ext())
             .unwrap_or(if self.bytes.is_some() { "bin" } else { "txt" });
         let name = format!("value.{ext}");
-        let dir = std::env::var_os("USERPROFILE")
-            .map(|h| std::path::PathBuf::from(h).join("Documents"))
-            .unwrap_or_default();
+        let dir = locus_paths::documents_dir();
         let rx = cx.prompt_for_new_path(&dir, Some(&name));
         let data = self.raw_bytes();
         cx.spawn(async move |_, cx| {

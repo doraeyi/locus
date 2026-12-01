@@ -77,8 +77,7 @@ pub fn set_embedded_sidecar(bytes: &'static [u8]) {
 /// handshake still refuses a mismatch, with the reason.
 pub fn sidecar_exe() -> Result<PathBuf, DbError> {
     let me = std::env::current_exe().ok();
-    let local =
-        std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Locus").join("sidecar"));
+    let local = locus_paths::sidecar_dir();
     resolve_sidecar(
         std::env::var_os("LOCUS_SIDECAR").as_deref(),
         me.as_deref().and_then(|m| m.parent()),
@@ -332,13 +331,7 @@ impl AnyDriver {
         password: String,
         ro: Arc<AtomicBool>,
     ) -> impl std::future::Future<Output = Result<AnyDriver, DbError>> + Send + 'static {
-        Self::connect_with_known_hosts(
-            rt,
-            conn,
-            password,
-            ro,
-            crate::sshcfg::default_known_hosts_path(),
-        )
+        Self::connect_with_known_hosts(rt, conn, password, ro, locus_paths::known_hosts_file())
     }
 
     /// [`connect`](Self::connect) with the SSH `known_hosts` file given

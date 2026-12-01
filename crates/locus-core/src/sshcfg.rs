@@ -165,7 +165,7 @@ pub fn known_hosts_line(host: &str, port: u16, key: &PublicKey) -> String {
 
 /// `known_hosts` in the app data folder (`LOCUS_DATA_DIR` relocates it).
 pub fn default_known_hosts_path() -> Option<std::path::PathBuf> {
-    crate::settings::app_dir().map(|d| d.join("known_hosts"))
+    locus_paths::known_hosts_file()
 }
 
 pub fn load_known_hosts(path: &std::path::Path) -> KnownHosts {

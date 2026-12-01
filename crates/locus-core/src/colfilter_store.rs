@@ -29,7 +29,7 @@ fn read() -> Vec<Saved> {
 }
 
 fn write(items: Vec<Saved>) -> std::io::Result<()> {
-    let d = settings::app_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
+    let d = locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
     std::fs::create_dir_all(&d)?;
     settings::write_atomic(&d.join(NAME), &serde_json::to_vec_pretty(&File { items })?)
 }

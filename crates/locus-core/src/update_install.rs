@@ -35,13 +35,7 @@ pub fn asset_name(version: &str, install: Install) -> Option<String> {
     }
 }
 
-/// Folder for downloaded updates.
-pub fn updates_dir() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("LOCUS_DATA_DIR") {
-        return Some(PathBuf::from(d).join("updates"));
-    }
-    std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Locus").join("updates"))
-}
+pub use locus_paths::updates_dir;
 
 /// Checks `data` against the minisign signature `sig` (the `.minisig` text): made by
 /// [`PUBLIC_KEY`], trusted comment `file:<name> version:<version>`.

@@ -20,6 +20,8 @@ Unit tests (`cargo test --workspace --lib --bins`) need nothing. The integration
 Do not regenerate `Cargo.lock` and keep the `=` version pins in `Cargo.toml`; `gpui-kit` is a
 snapshot and a fresh resolve breaks the build.
 
+See [docs/logging.md](docs/logging.md) for log locations, `LOCUS_LOG` / `settings.json` filters, and `locus-log` usage.
+
 ## Before a pull request
 
 ```powershell

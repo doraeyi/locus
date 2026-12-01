@@ -100,15 +100,14 @@ impl DiagramState {
 
 /// `%APPDATA%\Locus\diagrams\<connection>__<schema>.json`.
 fn layout_path(conn: &str, schema: &str) -> Option<std::path::PathBuf> {
-    locus_core::settings::app_dir().map(|d| {
+    locus_paths::data_dir().map(|d| {
         d.join("diagrams")
             .join(format!("{}__{}.json", clean(conn), clean(schema)))
     })
 }
 
 fn tab_layout_path(tab: &str) -> Option<std::path::PathBuf> {
-    locus_core::settings::app_dir()
-        .map(|d| d.join("diagrams").join(format!("tab_{}.json", clean(tab))))
+    locus_paths::data_dir().map(|d| d.join("diagrams").join(format!("tab_{}.json", clean(tab))))
 }
 
 fn clean(s: &str) -> String {
@@ -146,7 +145,7 @@ impl Default for DiagramPrefs {
 }
 
 fn prefs_path() -> Option<std::path::PathBuf> {
-    locus_core::settings::app_dir().map(|d| d.join("diagrams").join("view.json"))
+    locus_paths::data_dir().map(|d| d.join("diagrams").join("view.json"))
 }
 
 pub fn read_prefs() -> DiagramPrefs {
@@ -498,9 +497,7 @@ impl QueryTab {
             return;
         };
         let svg = v.update(cx, |v, cx| v.export_svg(true, cx));
-        let dir = std::env::var_os("USERPROFILE")
-            .map(|h| std::path::PathBuf::from(h).join("Documents"))
-            .unwrap_or_default();
+        let dir = locus_paths::documents_dir();
         let schema = self
             .diagram
             .as_ref()

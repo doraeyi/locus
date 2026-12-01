@@ -111,7 +111,7 @@ fn back_up<T>(path: &Path, error: String) -> Loaded<T> {
 /// Loads `<app dir>/<name>`; an unreadable file blocks saving it this run,
 /// is logged and queued for a start-up message. `None` = no file / no app dir.
 pub fn load_named<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let path = crate::settings::app_dir()?.join(name);
+    let path = locus_paths::data_file(name)?;
     match load_path::<T>(&path) {
         Loaded::Ok(v) => Some(v),
         Loaded::Missing => None,

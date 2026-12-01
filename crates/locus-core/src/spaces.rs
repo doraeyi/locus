@@ -215,7 +215,8 @@ impl SpacesFile {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let dir = settings::app_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
+        let dir =
+            locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
         std::fs::create_dir_all(&dir)?;
         settings::write_atomic(&dir.join("spaces.json"), &serde_json::to_vec_pretty(self)?)
     }

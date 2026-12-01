@@ -225,7 +225,7 @@ impl Store {
         if !self.persists() {
             return Ok(());
         }
-        let dir = settings::app_dir()
+        let dir = locus_paths::data_dir()
             .ok_or_else(|| StoreError::Io(std::io::Error::other("APPDATA is not set")))?;
         std::fs::create_dir_all(&dir).map_err(StoreError::Io)?;
         let bytes = serde_json::to_vec_pretty(list).map_err(|e| StoreError::Io(e.into()))?;
