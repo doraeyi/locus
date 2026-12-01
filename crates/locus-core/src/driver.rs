@@ -2,13 +2,17 @@
 //! through the Go sidecar. Everything above this file works on `AnyDriver`
 //! through the `Driver` trait.
 
-use crate::store::{DbKind, SavedConnection};
+use crate::store::{DbKind, SavedConnection, Tls};
 use db_core::{Catalog, DbError, Driver, ErrorKind, Param, QueryHandle, QueryOptions};
 use db_mysql::MysqlDriver;
 use db_sidecar_client::SidecarDriver;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+const LOG: locus_log::Logger = locus_log::scoped!("conn");
+const SIDECAR_LOG: locus_log::Logger = locus_log::scoped!("sidecar");
 
 pub enum AnyDriver {
     Mysql(MysqlDriver),
@@ -126,8 +130,10 @@ fn resolve_sidecar(
     if let Some(p) = env_value {
         let c = PathBuf::from(p);
         if c.is_file() {
+            locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=LOCUS_SIDECAR", c.display());
             return Ok(c);
         }
+        locus_log::warn!(SIDECAR_LOG => "ignoring LOCUS_SIDECAR path={} reason=not_a_file", c.display());
         tried.push(c.display().to_string());
     }
     let embedded = embedded.filter(|b| !b.is_empty());
@@ -135,11 +141,21 @@ fn resolve_sidecar(
         let c = dir.join("sidecar.exe");
         if c.is_file() {
             match probe(&c) {
-                Ok(()) => return Ok(c),
+                Ok(()) => {
+                    locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=beside_exe", c.display());
+                    return Ok(c);
+                }
                 // Nothing to fall back on: the handshake reports it.
-                Err(_) if embedded.is_none() => return Ok(c),
-                Err(e) => log::warn!(
-                    "not using {}: {}; using the sidecar built into locus.exe",
+                Err(e) if embedded.is_none() => {
+                    locus_log::warn!(
+                        SIDECAR_LOG => "using unverified sidecar path={} reason=beside_exe_no_embedded err={}",
+                        c.display(),
+                        e.message
+                    );
+                    return Ok(c);
+                }
+                Err(e) => locus_log::warn!(
+                    SIDECAR_LOG => "skipping sidecar path={} reason=probe_failed err={}",
                     c.display(),
                     e.message
                 ),
@@ -149,18 +165,31 @@ fn resolve_sidecar(
     }
     if let Some(bytes) = embedded {
         let dir = extract_dir.ok_or_else(|| {
-            DbError::new(
+            let e = DbError::new(
                 ErrorKind::Internal,
                 "cannot unpack the embedded sidecar: LOCALAPPDATA is not set",
-            )
+            );
+            locus_log::error!(SIDECAR_LOG => "sidecar extract failed err={}", e.message);
+            e
         })?;
-        return extract_sidecar(dir, bytes);
+        match extract_sidecar(dir, bytes) {
+            Ok(p) => {
+                locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=embedded", p.display());
+                return Ok(p);
+            }
+            Err(e) => {
+                locus_log::error!(SIDECAR_LOG => "sidecar extract failed err={}", e.message);
+                return Err(e);
+            }
+        }
     }
     let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin/sidecar.exe");
     if dev.is_file() {
+        locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=dev_build", dev.display());
         return Ok(dev);
     }
     tried.push(dev.display().to_string());
+    locus_log::error!(SIDECAR_LOG => "sidecar not found tried={}", tried.join(", "));
     Err(DbError::new(
         ErrorKind::Internal,
         format!("sidecar.exe not found (looked in: {})", tried.join(", ")),
@@ -324,6 +353,30 @@ mod sidecar_embed_tests {
     }
 }
 
+fn engine_label(kind: DbKind) -> &'static str {
+    match kind {
+        DbKind::Mysql => "mysql",
+        DbKind::Postgres => "postgres",
+        DbKind::Oracle => "oracle",
+        DbKind::SqlServer => "sqlserver",
+        DbKind::Sqlite => "sqlite",
+        DbKind::Redis => "redis",
+    }
+}
+
+fn conn_target(conn: &SavedConnection) -> String {
+    if conn.kind == DbKind::Sqlite {
+        let p = conn.database.as_deref().unwrap_or("");
+        Path::new(p)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(p)
+            .to_string()
+    } else {
+        format!("{}:{}", conn.host, conn.port)
+    }
+}
+
 impl AnyDriver {
     pub fn connect(
         rt: &tokio::runtime::Handle,
@@ -349,55 +402,93 @@ impl AnyDriver {
         let kind = conn.kind;
         let path = conn.database.clone().unwrap_or_default();
         let read_only = conn.read_only;
+        let conn_id = conn.id.clone();
+        let engine = engine_label(kind);
+        let target = conn_target(conn);
+        let has_ssh = tunnel_spec.is_some();
+        let has_tls = kind != DbKind::Sqlite && conn.tls != Tls::Disabled;
         async move {
-            // SSH step first: the driver then connects to the local end of the tunnel.
-            let tunnel = match tunnel_spec {
-                Some(spec) => {
-                    let t = crate::tunnel::acquire(&rt, spec).await?;
-                    opts.host = "127.0.0.1".into();
-                    opts.port = t.local_port();
-                    Some(t)
-                }
-                None => None,
-            };
-            let d = match kind {
-                DbKind::Mysql => MysqlDriver::connect(&rt, opts).await.map(AnyDriver::Mysql),
-                DbKind::Postgres => db_postgres::PgDriver::connect(&rt, opts)
-                    .await
-                    .map(AnyDriver::Postgres),
-                DbKind::SqlServer => {
-                    let exe = sidecar_exe()?;
-                    SidecarDriver::spawn_driver(&rt, exe, "mssql", opts)
+            let t0 = Instant::now();
+            let _t = locus_log::time!(LOG => "connect").warn_if_gt(Duration::from_secs(10));
+            locus_log::info!(
+                LOG => "connecting conn={} engine={} target={} ssh={} tls={}",
+                conn_id,
+                engine,
+                target,
+                has_ssh,
+                has_tls
+            );
+            let res: Result<AnyDriver, DbError> = async {
+                // SSH step first: the driver then connects to the local end of the tunnel.
+                let tunnel = match tunnel_spec {
+                    Some(spec) => {
+                        let t = crate::tunnel::acquire(&rt, spec).await?;
+                        opts.host = "127.0.0.1".into();
+                        opts.port = t.local_port();
+                        Some(t)
+                    }
+                    None => None,
+                };
+                let d = match kind {
+                    DbKind::Mysql => MysqlDriver::connect(&rt, opts).await.map(AnyDriver::Mysql),
+                    DbKind::Postgres => db_postgres::PgDriver::connect(&rt, opts)
                         .await
-                        .map(AnyDriver::SqlServer)
-                }
-                DbKind::Sqlite => db_sqlite::SqliteDriver::connect(path, read_only)
-                    .await
-                    .map(AnyDriver::Sqlite),
-                // Redis is not SQL: `crate::redis` and `db_redis` are used directly.
-                DbKind::Redis => Err(DbError::new(
-                    ErrorKind::Internal,
-                    "Redis connections have no SQL driver",
-                )),
-                DbKind::Oracle => {
-                    let exe = sidecar_exe()?;
-                    SidecarDriver::spawn_driver(&rt, exe, "oracle", opts)
+                        .map(AnyDriver::Postgres),
+                    DbKind::SqlServer => {
+                        let exe = sidecar_exe()?;
+                        SidecarDriver::spawn_driver(&rt, exe, "mssql", opts)
+                            .await
+                            .map(AnyDriver::SqlServer)
+                    }
+                    DbKind::Sqlite => db_sqlite::SqliteDriver::connect(path, read_only)
                         .await
-                        .map(AnyDriver::Oracle)
+                        .map(AnyDriver::Sqlite),
+                    // Redis is not SQL: `crate::redis` and `db_redis` are used directly.
+                    DbKind::Redis => Err(DbError::new(
+                        ErrorKind::Internal,
+                        "Redis connections have no SQL driver",
+                    )),
+                    DbKind::Oracle => {
+                        let exe = sidecar_exe()?;
+                        SidecarDriver::spawn_driver(&rt, exe, "oracle", opts)
+                            .await
+                            .map(AnyDriver::Oracle)
+                    }
                 }
-            }
-            .map_err(|mut e| {
-                if tunnel.is_some() {
-                    e.message = format!("database step (the SSH tunnel is up): {}", e.message);
+                .map_err(|mut e| {
+                    if tunnel.is_some() {
+                        e.message = format!("database step (the SSH tunnel is up): {}", e.message);
+                    }
+                    e
+                })?;
+                // Read at the end of the connect, so an unlock that happened while
+                // connecting is not missed.
+                if ro.load(Ordering::SeqCst) {
+                    d.set_read_only(true);
                 }
-                e
-            })?;
-            // Read at the end of the connect, so an unlock that happened while
-            // connecting is not missed.
-            if ro.load(Ordering::SeqCst) {
-                d.set_read_only(true);
+                Ok(d)
             }
-            Ok(d)
+            .await;
+            match &res {
+                Ok(_) => locus_log::info!(
+                    LOG => "connected conn={} engine={} target={} ssh={} tls={} took={}ms",
+                    conn_id,
+                    engine,
+                    target,
+                    has_ssh,
+                    has_tls,
+                    t0.elapsed().as_millis()
+                ),
+                Err(e) => locus_log::warn!(
+                    LOG => "connect failed conn={} engine={} target={} kind={:?} err={}",
+                    conn_id,
+                    engine,
+                    target,
+                    e.kind,
+                    e.message
+                ),
+            }
+            res
         }
     }
 

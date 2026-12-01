@@ -35,9 +35,51 @@ pub use sink::flush;
 #[doc(hidden)]
 pub use log as __log_crate;
 
+use std::borrow::Cow;
 use std::fmt;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+
+/// Truncates `s` to at most `max_chars` characters and collapses line breaks so
+/// log records stay on a single line. Returns `Cow::Borrowed` when no change is
+/// needed.
+pub fn truncate_for_log(s: &str, max_chars: usize) -> Cow<'_, str> {
+    if !s.contains(['\n', '\r']) {
+        return match s.char_indices().nth(max_chars) {
+            None => Cow::Borrowed(s),
+            Some((idx, _)) => Cow::Owned(format!("{}...", &s[..idx])),
+        };
+    }
+    let mut out = String::with_capacity(s.len().min(max_chars.saturating_add(4)));
+    let mut count = 0;
+    let mut prev_nl = false;
+    let mut truncated = false;
+    for ch in s.chars() {
+        let mapped = match ch {
+            '\n' | '\r' => {
+                if prev_nl {
+                    continue;
+                }
+                prev_nl = true;
+                ' '
+            }
+            _ => {
+                prev_nl = false;
+                ch
+            }
+        };
+        if count >= max_chars {
+            truncated = true;
+            break;
+        }
+        out.push(mapped);
+        count += 1;
+    }
+    if truncated {
+        out.push_str("...");
+    }
+    Cow::Owned(out)
+}
 
 /// Most names a scope holds: the crate plus three.
 pub const SCOPE_DEPTH_MAX: usize = 4;
@@ -372,5 +414,23 @@ mod tests {
     fn default_logger_is_this_crate() {
         assert_eq!(default_logger!().target(), "locus_log");
         assert_eq!(scoped!("x").target(), "locus_log::x");
+    }
+
+    #[test]
+    fn truncate_for_log_borrows_short_single_line() {
+        let s = "SELECT 1";
+        assert!(matches!(
+            truncate_for_log(s, 500),
+            Cow::Borrowed("SELECT 1")
+        ));
+        assert!(matches!(truncate_for_log("abc", 3), Cow::Borrowed("abc")));
+    }
+
+    #[test]
+    fn truncate_for_log_cuts_utf8_and_flattens_newlines() {
+        assert_eq!(truncate_for_log("abcdef", 3), "abc...");
+        assert_eq!(truncate_for_log("a\r\nb\nc", 10), "a b c");
+        assert_eq!(truncate_for_log("測試文字", 2), "測試...");
+        assert_eq!(truncate_for_log("line1\nline2", 7), "line1 l...");
     }
 }

@@ -104,7 +104,7 @@ fn excerpt(line: &str) -> String {
 }
 
 /// Hides the secret part of an excerpt, so the warning itself leaks nothing.
-fn hide(s: &str) -> String {
+pub(crate) fn hide(s: &str) -> String {
     let r = rules();
     let s = r
         .url

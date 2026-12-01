@@ -18,6 +18,7 @@ use tokio::time::timeout;
 
 /// How long the sidecar may take to connect and say ready.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+const LOG: locus_log::Logger = locus_log::scoped!("sidecar");
 
 pub(crate) enum Out {
     Frame(Vec<u8>),
@@ -124,7 +125,15 @@ pub(crate) async fn spawn_proc(
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     // No kill_on_drop: a sidecar killed with the host would not get to run
     // its KILL QUERY cleanup (measured in the POC).
-    let mut child = cmd.spawn().map_err(start_error)?;
+    let mut child = cmd.spawn().map_err(|e| {
+        locus_log::error!(
+            LOG => "sidecar spawn failed driver={} exe={} err={}",
+            driver,
+            exe.display(),
+            e
+        );
+        start_error(e)
+    })?;
     let pid = child.id().ok_or_else(|| start_error("no process id"))?;
     let stdin = child.stdin.take().ok_or_else(|| start_error("no stdin"))?;
     let mut stdout = BufReader::with_capacity(
@@ -156,6 +165,13 @@ pub(crate) async fn spawn_proc(
     };
     if let Some(mut e) = mismatch {
         let _ = child.kill().await;
+        locus_log::warn!(
+            LOG => "sidecar hello failed driver={} pid={} exe={} err={}",
+            driver,
+            pid,
+            exe.display(),
+            e.message
+        );
         e.message = format!("{}: {}", exe.display(), e.message);
         return Err(e);
     }
@@ -180,6 +196,12 @@ pub(crate) async fn spawn_proc(
                 tokio::spawn(writer(stdin, rx));
                 tokio::spawn(reaper(child, kill_rx, exit_tx));
                 tokio::spawn(reader(proc.clone(), stdout, on_crash));
+                locus_log::info!(
+                    LOG => "sidecar ready driver={} pid={} exe={}",
+                    driver,
+                    pid,
+                    exe.display()
+                );
                 return Ok(proc);
             }
             Err(e) => e,
@@ -202,6 +224,13 @@ pub(crate) async fn spawn_proc(
             "the sidecar did not become ready in time",
         ),
     };
+    locus_log::warn!(
+        LOG => "sidecar ready failed driver={} pid={} kind={:?} err={}",
+        driver,
+        pid,
+        failure.kind,
+        failure.message
+    );
     // Handshake failed. The sidecar exits on its own after an error frame;
     // give it a moment, then make sure it is gone.
     drop(stdin);
@@ -325,7 +354,15 @@ async fn reader(proc: Arc<Proc>, mut out: BufReader<ChildStdout>, on_crash: OnCr
             .await;
     }
     if crashed {
+        locus_log::error!(
+            LOG => "sidecar exited unexpectedly pid={} cause={} active_sessions={}",
+            proc.pid,
+            cause,
+            sessions.len()
+        );
         on_crash(proc, sessions);
+    } else {
+        locus_log::debug!(LOG => "sidecar reader closed pid={}", proc.pid);
     }
 }
 
@@ -445,6 +482,17 @@ impl Proc {
                 let _ = k.send(());
             }
             let _ = timeout(Duration::from_secs(2), exited.wait_for(|v| *v)).await;
+            locus_log::warn!(
+                LOG => "sidecar shutdown forced pid={} elapsed_ms={}",
+                self.pid,
+                t0.elapsed().as_millis()
+            );
+        } else {
+            locus_log::debug!(
+                LOG => "sidecar shutdown orderly pid={} elapsed_ms={}",
+                self.pid,
+                t0.elapsed().as_millis()
+            );
         }
         ShutdownReport {
             forced: !graceful,

@@ -22,6 +22,9 @@ use parking_lot::Mutex;
 use rust_i18n::t;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
+
+const LOG: locus_log::Logger = locus_log::scoped!("completion");
 
 const KEYWORDS: &[&str] = &[
     "SELECT",
@@ -556,8 +559,10 @@ enum Need {
 /// Fetches what `needs` lists into the cache.
 /// Logs a failed catalog fetch: connection id and error kind only (the message can echo SQL).
 fn warn_catalog(conn: &str, what: &str, e: &db_core::DbError) {
-    log::warn!(
-        "completion catalog {what} failed on connection {conn}: {:?} code={:?}",
+    locus_log::warn!(
+        LOG => "completion catalog failed conn={} what={} kind={:?} code={:?}",
+        conn,
+        what,
         e.kind,
         e.code
     );
@@ -565,6 +570,7 @@ fn warn_catalog(conn: &str, what: &str, e: &db_core::DbError) {
 
 async fn fill(cache: Cache, conn: String, driver: Arc<AnyDriver>, needs: Vec<Need>) {
     let Some(cat) = driver.catalog() else { return };
+    let _t = locus_log::time!(LOG => "completion catalog fill").warn_if_gt(Duration::from_secs(5));
     for n in needs {
         match n {
             Need::Current => {

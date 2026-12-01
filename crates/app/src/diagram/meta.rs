@@ -13,6 +13,9 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+const LOG: locus_log::Logger = locus_log::scoped!("diagram");
 
 /// The tables, keys and guessed relations of one schema.
 pub struct SchemaMeta {
@@ -111,10 +114,25 @@ pub async fn read(
             rust_i18n::t!("objects.not_available").to_string(),
         ));
     };
+    let _t = locus_log::time!(LOG => "diagram meta read").warn_if_gt(Duration::from_secs(5));
     let fks = cat.foreign_keys(&schema);
     let cols = db_core::read_schema_columns(cat, &schema);
-    let cols = cols.await?;
-    let fks = fks.await?;
+    let cols = cols.await.inspect_err(|e| {
+        locus_log::warn!(
+            LOG => "diagram columns read failed schema={} kind={:?} err={}",
+            schema,
+            e.kind,
+            e.message
+        );
+    })?;
+    let fks = fks.await.inspect_err(|e| {
+        locus_log::warn!(
+            LOG => "diagram foreign_keys read failed schema={} kind={:?} err={}",
+            schema,
+            e.kind,
+            e.message
+        );
+    })?;
     Ok((cols, fks))
 }
 

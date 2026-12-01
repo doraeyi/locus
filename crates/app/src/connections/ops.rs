@@ -2,6 +2,8 @@
 use crate::shell::scale::*;
 use crate::shell::*;
 
+const LOG: locus_log::Logger = locus_log::scoped!("conn");
+
 impl Locus {
     // ---- connections ------------------------------------------------------
 
@@ -85,6 +87,7 @@ impl Locus {
             |this, form, ev: &ConnFormEvent, window, cx| match ev {
                 ConnFormEvent::Saved(c, pw) => {
                     if let Err(e) = this.store.set_password(c, pw.as_deref()) {
+                        locus_log::warn!(LOG => "credential save failed conn={} err={}", c.id, e);
                         let msg = t!("error.credential", msg = e.to_string()).into_owned();
                         form.update(cx, |f, cx| f.set_error(msg, cx));
                         return;
@@ -96,14 +99,22 @@ impl Locus {
                         None => list.push(c.clone()),
                     }
                     if let Err(e) = this.store.save_list(&list) {
+                        locus_log::warn!(LOG => "connections save failed err={}", e);
                         let msg = t!("error.save", msg = e.to_string()).into_owned();
                         form.update(cx, |f, cx| f.set_error(msg, cx));
                         return;
                     }
                     this.conns = list;
+                    locus_log::info!(
+                        LOG => "saved connection conn={} name={:?} engine={:?} new={}",
+                        c.id,
+                        c.name,
+                        c.kind,
+                        new
+                    );
                     this.sync_mcp_conns(cx);
                     // Settings changed: the next Run opens a new connection.
-                    this.pool.retire(&c.id);
+                    this.pool.retire_with_reason(&c.id, "settings changed");
                     this.prod_conn_closed(&c.id, cx);
                     for t in this
                         .spaces
@@ -206,6 +217,7 @@ impl Locus {
         let password = match self.store.password(&id) {
             Ok(p) => p.unwrap_or_default(),
             Err(e) => {
+                locus_log::warn!(LOG => "credential read failed conn={} err={}", id, e);
                 let msg = t!("error.credential", msg = e.to_string()).into_owned();
                 self.objects
                     .update(cx, |o, cx| o.connect_failed(&id, msg, cx));
@@ -264,8 +276,9 @@ impl Locus {
 impl Locus {
     /// Removes a saved connection, its password, and its use in every Space and tab.
     pub(crate) fn delete_connection(&mut self, id: &str, cx: &mut Context<Self>) {
+        locus_log::info!(LOG => "deleting connection conn={}", id);
         if let Err(e) = self.store.delete(id) {
-            log::warn!("credential for connection {id} could not be deleted: {e}");
+            locus_log::warn!(LOG => "credential delete failed conn={} err={}", id, e);
             crate::shell::toast::show(
                 t!("dataerr.cred_delete", msg = e.to_string()).to_string(),
                 cx,
@@ -278,7 +291,7 @@ impl Locus {
         }
         self.conns = list;
         self.sync_mcp_conns(cx);
-        self.pool.retire(id);
+        self.pool.retire_with_reason(id, "deleted");
         self.prod_conn_closed(id, cx);
         for s in &mut self.spaces {
             s.connections.retain(|c| c != id);
@@ -361,7 +374,7 @@ impl Locus {
 }
 
 pub(crate) fn log_error(msg: &str) {
-    log::warn!("{msg}");
+    locus_log::warn!(LOG => "{msg}");
     eprintln!("{msg}");
 }
 

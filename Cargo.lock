@@ -1752,6 +1752,7 @@ version = "0.4.0"
 dependencies = [
  "db-core",
  "db-mysql",
+ "locus-log",
  "mysql_async",
  "parking_lot 0.13.0",
  "tokio",
@@ -4817,6 +4818,7 @@ dependencies = [
  "hex",
  "imagesize 0.14.0",
  "jiff",
+ "locus-log",
  "locus-paths",
  "log",
  "minisign-verify",
@@ -4839,6 +4841,7 @@ dependencies = [
 name = "locus-git"
 version = "0.4.0"
 dependencies = [
+ "locus-log",
  "regex",
 ]
 
@@ -4863,7 +4866,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "locus-core",
- "log",
+ "locus-log",
  "parking_lot 0.13.0",
  "rmcp",
  "serde_json",

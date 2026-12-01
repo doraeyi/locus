@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+locus-log.workspace = true
 parking_lot.workspace = true
 db-core.workspace = true
 tokio.workspace = true

@@ -56,6 +56,19 @@ locus_log::info!(LOG => "connected to {name}");
 let _t = locus_log::time!(LOG => "load catalog").warn_if_gt(Duration::from_secs(2));
 ```
 
+## What to log
+
+- **Levels**:
+  - `error` = something broke and the user likely saw a failure;
+  - `warn` = a failure that was handled or something suspicious;
+  - `info` = lifecycle events, one line per user-visible action at most;
+  - `debug` = details useful when reproducing;
+  - `trace` = very noisy (SQL text).
+- **Never log**: passwords, passphrases, tokens, private keys, DSNs with credentials, bound parameter values, or result cell data. Connection *names*, ids, engine, host, port, and user names are allowed.
+- **Format**: one line per event, starting with a short verb phrase, key facts as `key=value` (e.g. `connected conn=abc engine=postgres host=db:5432 ssh=true took=320ms`). Use `locus_log::truncate_for_log(&text, 500)` for long text such as SQL or command stderr.
+- **Hot paths**: do not log inside per-row or per-frame paths (render, grid paint, scroll).
+- **Timers**: prefer `time!(...).warn_if_gt(...)` for operations with a known acceptable duration.
+
 ## What must never be logged
 
-Never log passwords, SSH passphrases or private keys, DSNs or URLs containing credentials, or query parameter values.
+Never log passwords, SSH passphrases or private keys, DSNs or URLs containing credentials, bound parameter values, or result cell data.

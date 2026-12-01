@@ -80,6 +80,7 @@ pub struct Git {
 
 /// Output beyond this is dropped (a diff of a huge generated file).
 const MAX_OUTPUT: usize = 64 * 1024 * 1024;
+const LOG: locus_log::Logger = locus_log::scoped!("exec");
 
 impl Default for Git {
     fn default() -> Self {
@@ -163,28 +164,44 @@ impl Git {
         args: &[String],
         cancel: Option<&Cancel>,
     ) -> Result<Output, GitError> {
+        let subcmd = args.first().map(String::as_str).unwrap_or("");
+        let start = Instant::now();
         let mut child = self.command(cwd, args).spawn().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
+            let err = if e.kind() == std::io::ErrorKind::NotFound {
                 GitError::NotInstalled(self.program())
             } else {
                 GitError::Io(e.to_string())
-            }
+            };
+            locus_log::warn!(LOG => "git spawn failed cmd={} err={}", subcmd, err);
+            err
         })?;
         let out_t = child.stdout.take().map(reader);
         let err_t = child.stderr.take().map(reader);
-        let start = Instant::now();
         let status = loop {
             match child.try_wait() {
                 Ok(Some(s)) => break s,
                 Ok(None) => {}
-                Err(e) => return Err(GitError::Io(e.to_string())),
+                Err(e) => {
+                    locus_log::warn!(LOG => "git wait failed cmd={} err={}", subcmd, e);
+                    return Err(GitError::Io(e.to_string()));
+                }
             }
             if cancel.is_some_and(|c| c.is_cancelled()) {
                 kill(&mut child);
+                locus_log::debug!(
+                    LOG => "git cancelled cmd={} took={}ms",
+                    subcmd,
+                    start.elapsed().as_millis()
+                );
                 return Err(GitError::Cancelled);
             }
             if start.elapsed() > self.timeout {
                 kill(&mut child);
+                locus_log::warn!(
+                    LOG => "git timed out cmd={} limit_secs={}",
+                    subcmd,
+                    self.timeout.as_secs()
+                );
                 return Err(GitError::Timeout);
             }
             std::thread::sleep(Duration::from_millis(15));
@@ -192,13 +209,36 @@ impl Git {
         let stdout = out_t
             .map(|t| t.join().unwrap_or_default())
             .unwrap_or_default();
-        let stderr = err_t
+        let stderr_bytes = err_t
             .map(|t| t.join().unwrap_or_default())
             .unwrap_or_default();
+        let stderr_str = String::from_utf8_lossy(&stderr_bytes).into_owned();
+        let code = status.code();
+        locus_log::debug!(
+            LOG => "git cmd={} code={:?} took={}ms",
+            subcmd,
+            code,
+            start.elapsed().as_millis()
+        );
+        if code != Some(0) {
+            let raw = if stderr_str.trim().is_empty() {
+                String::from_utf8_lossy(&stdout).into_owned()
+            } else {
+                stderr_str.clone()
+            };
+            let masked = crate::secrets::hide(&tidy(&raw));
+            let truncated = locus_log::truncate_for_log(&masked, 500);
+            locus_log::warn!(
+                LOG => "git failed cmd={} code={:?} stderr={}",
+                subcmd,
+                code,
+                truncated
+            );
+        }
         Ok(Output {
             stdout,
-            stderr: String::from_utf8_lossy(&stderr).into_owned(),
-            code: status.code(),
+            stderr: stderr_str,
+            code,
         })
     }
 }

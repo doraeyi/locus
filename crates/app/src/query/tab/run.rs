@@ -1,5 +1,7 @@
 use super::*;
 
+const LOG: locus_log::Logger = locus_log::scoped!("query");
+
 impl QueryTab {
     /// SQL for `mode` and the statement texts (for the Messages tab).
     pub fn sql_for(&self, mode: RunMode, cx: &App) -> (String, Vec<String>) {
@@ -66,6 +68,17 @@ impl QueryTab {
         let tx_begin = self.tx.needs_begin(&tx_classes);
         let tx_sess = self.txn.session.clone();
         let tx_conn = conn.id.clone();
+        locus_log::debug!(
+            LOG => "query run start conn={} stmts={} tx_mode={}",
+            conn.id,
+            tx_classes.len().max(1),
+            if tx_manual { "manual" } else { "auto" }
+        );
+        locus_log::trace!(
+            LOG => "query sql conn={} sql={}",
+            conn.id,
+            locus_log::truncate_for_log(&sql, 500)
+        );
         self.txn.run = None;
         let parts = if has_delimiter(&sql) && !self.trace.stmts.is_empty() && bound.is_empty() {
             self.trace.stmts.clone()
@@ -120,7 +133,8 @@ impl QueryTab {
                     let lost = matches!(&ev, QueryEvent::Finished(Outcome::Failed(e)) if e.kind == ErrorKind::Connect);
                     if lost {
                         // The connection is gone (server restart): the next Run reconnects.
-                        pool::invalidate(&slot, &driver).await;
+                        pool::invalidate_with_conn_id(&slot, &driver, &tx_conn, "connection lost")
+                            .await;
                     }
                     // A DELIMITER script runs statement by statement: only the
                     // last statement's Done (or any failure) ends the run.
@@ -160,7 +174,7 @@ impl QueryTab {
                     }
                 }
                 if !finished {
-                    pool::invalidate(&slot, &driver).await;
+                    pool::invalidate_with_conn_id(&slot, &driver, &tx_conn, "stream ended").await;
                     let e = DbError::new(ErrorKind::Internal, t!("error.driver_gone").to_string());
                     let _ = this.update_in(cx, |this, window, cx| this.finish(Outcome::Failed(e), window, cx));
                     return;
@@ -226,6 +240,12 @@ impl QueryTab {
 
     /// The password could not be read: the run ends before connecting.
     fn fail_before_run(&mut self, e: DbError, cx: &mut Context<Self>) {
+        locus_log::warn!(
+            LOG => "query failed before run conn={} kind={:?} err={}",
+            self.conn_id.as_deref().unwrap_or(""),
+            e.kind,
+            e.message
+        );
         self.status.update(cx, |s, cx| {
             s.set_phase(Phase::Connecting, cx);
             s.error = Some(e.clone());
@@ -281,13 +301,97 @@ impl QueryTab {
             let rows = self.out.results.get(ri).map(|r| r.rows).unwrap_or(0);
             let i = self.next_index();
             let elapsed = self.trace.stmt_mark.elapsed();
+            let msg_kind = kind(rows);
+            self.log_stmt_end(i, &msg_kind, elapsed);
             self.out.messages.push(Message {
                 index: i,
                 sql: self.stmt_text(i),
-                kind: kind(rows),
+                kind: msg_kind,
                 elapsed,
             });
             self.trace.stmt_mark = Instant::now();
+        }
+    }
+
+    fn log_stmt_end(&self, index: usize, kind: &MsgKind, elapsed: Duration) {
+        let conn = self.conn_id.as_deref().unwrap_or("");
+        let stmt_sql = self.stmt_text(index);
+        let stmt_kind = stmt_sql
+            .as_deref()
+            .map(|s| format!("{:?}", db_core::classify::classify(s).kind))
+            .unwrap_or_else(|| "Unknown".to_string());
+        if self.trace.stmts.len() > 1
+            && let Some(sql) = stmt_sql.as_deref()
+        {
+            locus_log::trace!(
+                LOG => "statement sql conn={} index={} sql={}",
+                conn,
+                index,
+                locus_log::truncate_for_log(sql, 500)
+            );
+        }
+        let took_ms = elapsed.as_millis();
+        match kind {
+            MsgKind::Rows(rows) => {
+                locus_log::info!(
+                    LOG => "statement end conn={} kind={} outcome=ok rows={} took={}ms",
+                    conn,
+                    stmt_kind,
+                    rows,
+                    took_ms
+                );
+            }
+            MsgKind::Truncated(rows) => {
+                locus_log::info!(
+                    LOG => "statement end conn={} kind={} outcome=ok rows={} truncated=true took={}ms",
+                    conn,
+                    stmt_kind,
+                    rows,
+                    took_ms
+                );
+            }
+            MsgKind::Affected(rows) => {
+                locus_log::info!(
+                    LOG => "statement end conn={} kind={} outcome=ok affected={} took={}ms",
+                    conn,
+                    stmt_kind,
+                    rows,
+                    took_ms
+                );
+            }
+            MsgKind::Cancelled(rows) => {
+                locus_log::info!(
+                    LOG => "statement end conn={} kind={} outcome=cancelled rows={} took={}ms",
+                    conn,
+                    stmt_kind,
+                    rows,
+                    took_ms
+                );
+            }
+            MsgKind::Error(e, rows) => {
+                locus_log::warn!(
+                    LOG => "statement error conn={} stmt_kind={} kind={:?} err={}",
+                    conn,
+                    stmt_kind,
+                    e.kind,
+                    e.message
+                );
+                locus_log::info!(
+                    LOG => "statement end conn={} kind={} outcome=error rows={} took={}ms",
+                    conn,
+                    stmt_kind,
+                    rows,
+                    took_ms
+                );
+            }
+        }
+        if self.ui.timing.exec_start.is_some() && elapsed > Duration::from_secs(30) {
+            locus_log::warn!(
+                LOG => "slow query conn={} kind={} took={}ms",
+                conn,
+                stmt_kind,
+                took_ms
+            );
         }
     }
 
@@ -304,11 +408,14 @@ impl QueryTab {
             QueryEvent::Affected { rows } => {
                 self.close_open(MsgKind::Rows);
                 let i = self.next_index();
+                let elapsed = self.trace.stmt_mark.elapsed();
+                let msg_kind = MsgKind::Affected(rows);
+                self.log_stmt_end(i, &msg_kind, elapsed);
                 self.out.messages.push(Message {
                     index: i,
                     sql: self.stmt_text(i),
-                    kind: MsgKind::Affected(rows),
-                    elapsed: self.trace.stmt_mark.elapsed(),
+                    kind: msg_kind,
+                    elapsed,
                 });
                 self.trace.stmt_mark = Instant::now();
                 cx.notify();
@@ -520,11 +627,14 @@ impl QueryTab {
                     self.close_open(MsgKind::Cancelled);
                     if !had_open {
                         let i = self.next_index();
+                        let elapsed = self.trace.stmt_mark.elapsed();
+                        let msg_kind = MsgKind::Cancelled(0);
+                        self.log_stmt_end(i, &msg_kind, elapsed);
                         self.out.messages.push(Message {
                             index: i,
                             sql: self.stmt_text(i),
-                            kind: MsgKind::Cancelled(0),
-                            elapsed: self.trace.stmt_mark.elapsed(),
+                            kind: msg_kind,
+                            elapsed,
                         });
                     }
                 }
@@ -538,11 +648,14 @@ impl QueryTab {
                 self.close_open(|rows| MsgKind::Error(e2, rows));
                 if !had_open {
                     let i = self.next_index();
+                    let elapsed = self.trace.stmt_mark.elapsed();
+                    let msg_kind = MsgKind::Error(e.clone(), 0);
+                    self.log_stmt_end(i, &msg_kind, elapsed);
                     self.out.messages.push(Message {
                         index: i,
                         sql: self.stmt_text(i),
-                        kind: MsgKind::Error(e.clone(), 0),
-                        elapsed: self.trace.stmt_mark.elapsed(),
+                        kind: msg_kind,
+                        elapsed,
                     });
                 }
             }

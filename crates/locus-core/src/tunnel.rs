@@ -27,6 +27,8 @@ use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 
+const LOG: locus_log::Logger = locus_log::scoped!("ssh");
+
 /// `DbError::code` of tunnel failures, so the connection form can offer "Trust".
 pub const CODE_SSH: i64 = -9000;
 pub const CODE_HOST_UNKNOWN: i64 = -9001;
@@ -127,10 +129,18 @@ pub fn trust_pending(
         .rev()
         .find(|(h, _)| *h == id)
         .map(|(_, k)| k.clone());
-    let key = key.ok_or_else(|| "no pending host key; test the connection again".to_string())?;
-    crate::sshcfg::trust_host(known_hosts, host, port, &key).map_err(|e| e.to_string())?;
+    let Some(key) = key else {
+        locus_log::warn!(LOG => "ssh host key trust failed host={}:{} reason=no_pending_key", host, port);
+        return Err("no pending host key; test the connection again".to_string());
+    };
+    if let Err(e) = crate::sshcfg::trust_host(known_hosts, host, port, &key) {
+        locus_log::warn!(LOG => "ssh host key trust failed host={}:{} err={}", host, port, e);
+        return Err(e.to_string());
+    }
     PENDING.lock().retain(|(h, _)| *h != id);
-    Ok(fingerprint(&key))
+    let fp = fingerprint(&key);
+    locus_log::info!(LOG => "trusted ssh host key host={}:{} fingerprint={}", host, port, fp);
+    Ok(fp)
 }
 
 struct HostKeys {
@@ -345,7 +355,15 @@ impl Inner {
                     )));
                 }
                 // The session is dead or half dead: drop it and reconnect once.
-                Err(_) => *g = None,
+                Err(_) => {
+                    locus_log::debug!(
+                        LOG => "ssh session closed, reconnecting conn={} jump={}:{}",
+                        self.spec.conn_id,
+                        self.spec.ssh.host,
+                        self.spec.ssh.port
+                    );
+                    *g = None;
+                }
             }
         }
         unreachable!()
@@ -354,6 +372,12 @@ impl Inner {
     async fn ensure_session(&self) -> Result<(), TunnelError> {
         let mut g = self.session.lock().await;
         if g.as_ref().is_none_or(|h| h.is_closed()) {
+            locus_log::debug!(
+                LOG => "reopening ssh session conn={} jump={}:{}",
+                self.spec.conn_id,
+                self.spec.ssh.host,
+                self.spec.ssh.port
+            );
             *g = Some(open_session(&self.spec).await?);
             self.opened.fetch_add(1, Ordering::SeqCst);
         }
@@ -364,9 +388,14 @@ impl Inner {
 async fn serve(inner: Arc<Inner>, mut sock: TcpStream, peer: std::net::SocketAddr) {
     inner.active.fetch_add(1, Ordering::SeqCst);
     inner.epoch.fetch_add(1, Ordering::SeqCst);
-    if let Ok(ch) = inner.open_channel(peer).await {
-        let mut stream = ch.into_stream();
-        let _ = tokio::io::copy_bidirectional(&mut sock, &mut stream).await;
+    match inner.open_channel(peer).await {
+        Ok(ch) => {
+            let mut stream = ch.into_stream();
+            let _ = tokio::io::copy_bidirectional(&mut sock, &mut stream).await;
+        }
+        Err(e) => {
+            locus_log::warn!(LOG => "ssh forward failed conn={} err={}", inner.spec.conn_id, e);
+        }
     }
     // Dropping `sock` here resets the driver's connection when forwarding failed.
     if inner.active.fetch_sub(1, Ordering::SeqCst) == 1 {
@@ -377,6 +406,12 @@ async fn serve(inner: Arc<Inner>, mut sock: TcpStream, peer: std::net::SocketAdd
             if inner.active.load(Ordering::SeqCst) == 0
                 && inner.epoch.load(Ordering::SeqCst) == epoch
             {
+                locus_log::debug!(
+                    LOG => "closing idle ssh session conn={} jump={}:{}",
+                    inner.spec.conn_id,
+                    inner.spec.ssh.host,
+                    inner.spec.ssh.port
+                );
                 *inner.session.lock().await = None;
             }
         });
@@ -403,6 +438,12 @@ impl Tunnel {
     /// Drops the SSH session now (as a network drop would); the next
     /// forwarded connection opens a new one.
     pub async fn drop_session(&self) {
+        locus_log::info!(
+            LOG => "dropping ssh session conn={} jump={}:{}",
+            self.inner.spec.conn_id,
+            self.inner.spec.ssh.host,
+            self.inner.spec.ssh.port
+        );
         *self.inner.session.lock().await = None;
     }
 }
@@ -423,12 +464,51 @@ pub async fn acquire(
     rt: &tokio::runtime::Handle,
     spec: TunnelSpec,
 ) -> Result<Arc<Tunnel>, DbError> {
+    let conn_id = spec.conn_id.clone();
     match rt.spawn(acquire_inner(spec)).await {
-        Ok(r) => r.map_err(TunnelError::into_db),
-        Err(e) => Err(DbError::new(
-            ErrorKind::Internal,
-            format!("SSH tunnel task failed: {e}"),
-        )),
+        Ok(Ok(t)) => Ok(t),
+        Ok(Err(e)) => {
+            match &e {
+                TunnelError::HostUnknown {
+                    host,
+                    port,
+                    fingerprint,
+                } => locus_log::warn!(
+                    LOG => "ssh host key unknown conn={} host={}:{} fingerprint={}",
+                    conn_id,
+                    host,
+                    port,
+                    fingerprint
+                ),
+                TunnelError::HostChanged {
+                    host,
+                    port,
+                    expected,
+                    got,
+                    ..
+                } => locus_log::warn!(
+                    LOG => "ssh host key mismatch conn={} host={}:{} expected={} got={}",
+                    conn_id,
+                    host,
+                    port,
+                    expected,
+                    got
+                ),
+                TunnelError::Connect(_) | TunnelError::Auth(_) => locus_log::warn!(
+                    LOG => "ssh tunnel acquire failed conn={} err={}",
+                    conn_id,
+                    e
+                ),
+            }
+            Err(e.into_db())
+        }
+        Err(e) => {
+            locus_log::warn!(LOG => "ssh tunnel task failed conn={} err={}", conn_id, e);
+            Err(DbError::new(
+                ErrorKind::Internal,
+                format!("SSH tunnel task failed: {e}"),
+            ))
+        }
     }
 }
 
@@ -436,6 +516,13 @@ async fn acquire_inner(spec: TunnelSpec) -> Result<Arc<Tunnel>, TunnelError> {
     let key = spec.key();
     let mut reg = REGISTRY.lock().await;
     if let Some((_, t)) = reg.iter().find(|(k, _)| *k == key) {
+        locus_log::debug!(
+            LOG => "reusing ssh tunnel conn={} jump={}:{} local_port={}",
+            spec.conn_id,
+            spec.ssh.host,
+            spec.ssh.port,
+            t.port
+        );
         t.inner.ensure_session().await?;
         return Ok(t.clone());
     }
@@ -471,6 +558,15 @@ async fn acquire_inner(spec: TunnelSpec) -> Result<Arc<Tunnel>, TunnelError> {
             }
         }
     });
+    locus_log::info!(
+        LOG => "opened ssh tunnel conn={} jump={}:{} target={}:{} local_port={}",
+        inner.spec.conn_id,
+        inner.spec.ssh.host,
+        inner.spec.ssh.port,
+        inner.spec.target_host,
+        inner.spec.target_port,
+        port
+    );
     let t = Arc::new(Tunnel { port, inner, task });
     reg.push((key, t.clone()));
     Ok(t)
@@ -481,9 +577,12 @@ async fn acquire_inner(spec: TunnelSpec) -> Result<Arc<Tunnel>, TunnelError> {
 pub fn close(rt: &tokio::runtime::Handle, conn_id: &str) {
     let id = conn_id.to_string();
     rt.spawn(async move {
-        REGISTRY
-            .lock()
-            .await
-            .retain(|(_, t)| t.inner.spec.conn_id != id)
+        let mut reg = REGISTRY.lock().await;
+        let before = reg.len();
+        reg.retain(|(_, t)| t.inner.spec.conn_id != id);
+        let removed = before - reg.len();
+        if removed > 0 {
+            locus_log::info!(LOG => "closed ssh tunnel conn={} count={}", id, removed);
+        }
     });
 }

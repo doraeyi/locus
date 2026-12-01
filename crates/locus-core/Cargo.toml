@@ -13,6 +13,7 @@ repository.workspace = true
 
 [dependencies]
 locus-paths.workspace = true
+locus-log.workspace = true
 db-core.workspace = true
 db-mysql.workspace = true
 db-postgres.workspace = true

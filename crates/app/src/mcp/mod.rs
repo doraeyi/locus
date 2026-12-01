@@ -18,6 +18,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
+const LOG: locus_log::Logger = locus_log::scoped!("mcp");
+
 /// From the server's threads to the UI.
 enum Msg {
     Confirm(ConfirmRequest),
@@ -303,7 +305,7 @@ impl Mcp {
             self.status = match self.start(port) {
                 Ok(url) => Status::Listening(url),
                 Err(e) => {
-                    log::warn!("MCP server: {e}");
+                    locus_log::warn!(LOG => "mcp server failed err={e}");
                     Status::Failed(e)
                 }
             };

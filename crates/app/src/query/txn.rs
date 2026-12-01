@@ -7,6 +7,8 @@ use gpui_kit::component::Disableable as _;
 use locus_core::txn::{Effect, Ended, TxMode, TxState};
 use std::time::Instant;
 
+const LOG: locus_log::Logger = locus_log::scoped!("txn");
+
 impl QueryTab {
     /// Updates the transaction after a run on the pinned session ended.
     pub(crate) fn tx_after_run(&mut self, outcome: &db_core::Outcome, cx: &mut Context<Self>) {
@@ -45,24 +47,34 @@ impl QueryTab {
                 }
             }
         };
+        let conn = self.conn_id.as_deref().unwrap_or("");
         self.txn.note = match (effect, self.tx.ended) {
             (Effect::Lost, _) => {
+                locus_log::info!(LOG => "txn lost conn={} tab={}", conn, self.id);
                 self.txn.session = None;
                 let msg = t!("txn.note_lost").into_owned();
                 crate::shell::toast::show(msg.clone(), cx);
                 Some(msg)
             }
             (Effect::RolledBack, _) => {
+                locus_log::info!(LOG => "txn server_rolled_back conn={} tab={}", conn, self.id);
                 let msg = t!("txn.note_server_rollback").into_owned();
                 crate::shell::toast::show(msg.clone(), cx);
                 Some(msg)
             }
-            (Effect::Aborted, _) => Some(t!("txn.note_aborted").into_owned()),
+            (Effect::Aborted, _) => {
+                locus_log::warn!(LOG => "txn aborted conn={} tab={}", conn, self.id);
+                Some(t!("txn.note_aborted").into_owned())
+            }
             (Effect::StatementUndone, _) => Some(t!("txn.note_statement_undone").into_owned()),
             (_, Some(Ended::ImplicitCommit)) if !self.tx.open => {
+                locus_log::info!(LOG => "txn implicit_commit conn={} tab={}", conn, self.id);
                 Some(t!("txn.note_ddl").into_owned())
             }
-            (_, Some(Ended::Typed)) if !self.tx.open => Some(t!("txn.note_typed").into_owned()),
+            (_, Some(Ended::Typed)) if !self.tx.open => {
+                locus_log::info!(LOG => "txn ended_by_sql conn={} tab={}", conn, self.id);
+                Some(t!("txn.note_typed").into_owned())
+            }
             _ if self.tx.open => self.txn.note.take().filter(|_| self.tx.aborted),
             _ => None,
         };
@@ -78,6 +90,11 @@ impl QueryTab {
                 if session.still_open().await == Some(false) {
                     let _ = this.update(cx, |t, cx| {
                         if matches!(t.tx.server_rolled_back(), Effect::RolledBack) {
+                            locus_log::info!(
+                                LOG => "txn server_rolled_back conn={} tab={} reason=still_open_false",
+                                t.conn_id.as_deref().unwrap_or(""),
+                                t.id
+                            );
                             let msg = t!("txn.note_server_rollback").into_owned();
                             crate::shell::toast::show(msg.clone(), cx);
                             t.txn.note = Some(msg);
@@ -108,6 +125,12 @@ impl QueryTab {
                         return false;
                     }
                     if t.tx.idle_warning_due(Instant::now(), limit) {
+                        locus_log::info!(
+                            LOG => "txn idle_warning conn={} tab={} idle_secs={}",
+                            t.conn_id.as_deref().unwrap_or(""),
+                            t.id,
+                            limit.as_secs()
+                        );
                         let mins = (limit.as_secs() / 60).to_string();
                         crate::shell::toast::show(
                             t!("txn.idle_warning", name = t.display_title(cx), n = mins)
@@ -132,6 +155,11 @@ impl QueryTab {
         cx: &mut Context<Self>,
     ) -> Task<Result<(), String>> {
         let Some(session) = self.txn.session.clone() else {
+            locus_log::info!(
+                LOG => "txn rollback conn={} tab={} session=none",
+                self.conn_id.as_deref().unwrap_or(""),
+                self.id
+            );
             self.tx.rolled_back();
             return Task::ready(Ok(()));
         };
@@ -163,6 +191,12 @@ impl QueryTab {
                         Ok(())
                     }
                     Err(e) if e.kind == ErrorKind::Connect => {
+                        locus_log::info!(
+                            LOG => "txn lost conn={} tab={} during={}",
+                            t.conn_id.as_deref().unwrap_or(""),
+                            t.id,
+                            if commit { "commit" } else { "rollback" }
+                        );
                         t.tx.lost();
                         t.txn.session = None;
                         let msg = t!("txn.note_lost").into_owned();

@@ -46,6 +46,7 @@ pub fn probe(exe: &std::path::Path) -> Result<HelloInfo, DbError> {
 /// How long [`SidecarDriver::shutdown`] waits for the sidecar to clean up and
 /// exit before it terminates the process. The POC needed about 250 ms.
 pub const SHUTDOWN_GRACE: Duration = Duration::from_secs(1);
+const LOG: locus_log::Logger = locus_log::scoped!("sidecar");
 
 /// Events one query can have unread: started, columns, `DEFAULT_WINDOW`
 /// batches and finished. The channel is this big so the single reader task
@@ -256,6 +257,11 @@ impl Inner {
         if sessions.is_empty() || self.shut.load(Ordering::SeqCst) {
             return;
         }
+        locus_log::warn!(
+            LOG => "killing orphaned sidecar sessions pid={} count={}",
+            proc.pid,
+            sessions.len()
+        );
         let rt = self.rt.clone();
         rt.spawn(async move {
             for id in sessions {

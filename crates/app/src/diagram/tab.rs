@@ -27,6 +27,7 @@ pub const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
 /// Tables on the canvas up to which their indexes and comments are read
 /// (one call each).
 const DETAILS_LIMIT: usize = 400;
+const LOG: locus_log::Logger = locus_log::scoped!("diagram");
 
 /// The tables whose structure is worth reading: all of them, unless there are
 /// too many.
@@ -161,7 +162,7 @@ fn write_prefs(p: &DiagramPrefs) {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Err(e) = locus_core::settings::write_atomic(&path, &b) {
-            log::warn!("diagram options could not be saved: {e}");
+            locus_log::warn!(LOG => "diagram options save failed err={e}");
         }
     }
 }
@@ -610,6 +611,10 @@ impl QueryTab {
             cx.background_executor().timer(LOAD_TIMEOUT).await;
             let _ = this.update(cx, |t, cx| {
                 if t.dgm.loading {
+                    locus_log::warn!(
+                        LOG => "diagram load timed out limit_secs={}",
+                        LOAD_TIMEOUT.as_secs()
+                    );
                     // Dropping the task cancels what it still waits for.
                     t.dgm.task = None;
                     t.dgm.loading = false;
@@ -702,8 +707,9 @@ impl QueryTab {
                             },
                         ));
                         t.dgm.view = Some(view);
-                        log::debug!(
-                            "diagram {schema}: model {} ms, view {} ms",
+                        locus_log::debug!(
+                            LOG => "diagram loaded schema={} model_ms={} view_ms={}",
+                            schema,
                             loaded.as_millis(),
                             (t0.elapsed() - loaded).as_millis()
                         );
@@ -853,7 +859,7 @@ impl QueryTab {
                                     let _ = std::fs::create_dir_all(dir);
                                 }
                                 if let Err(e) = locus_core::settings::write_atomic(&p, &b) {
-                                    log::warn!("diagram layout could not be saved: {e}");
+                                    locus_log::warn!(LOG => "diagram layout save failed err={e}");
                                 }
                             }
                         })

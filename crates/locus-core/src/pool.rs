@@ -4,10 +4,13 @@
 //! connects again instead of failing forever.
 
 use crate::driver::AnyDriver;
+use db_core::Driver as _;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+const LOG: locus_log::Logger = locus_log::scoped!("conn");
 
 /// One saved connection's driver, opened lazily. The async mutex makes two
 /// tabs that run at the same moment share one connect instead of racing.
@@ -57,8 +60,20 @@ impl Pool {
     /// Settings changed or the connection was deleted: the next Run opens a
     /// new driver. The old one stays alive 10 s so a KILL it sent can finish.
     pub fn retire(&mut self, conn_id: &str) {
+        self.retire_with_reason(conn_id, "retired");
+    }
+
+    /// Like [`retire`](Self::retire), recording `reason` in the log.
+    pub fn retire_with_reason(&mut self, conn_id: &str, reason: &str) {
         crate::tunnel::close(&self.rt, conn_id);
-        if let Some(slot) = self.slots.remove(conn_id) {
+        let removed = self.slots.remove(conn_id);
+        locus_log::info!(
+            LOG => "retired connection conn={} reason={} had_slot={}",
+            conn_id,
+            reason,
+            removed.is_some()
+        );
+        if let Some(slot) = removed {
             self.rt.spawn(async move {
                 let old = slot.lock().await.take();
                 tokio::time::sleep(Duration::from_secs(10)).await;
@@ -78,8 +93,29 @@ impl Pool {
 /// Empties `slot` if it still holds `driver` (another tab may have
 /// reconnected already).
 pub async fn invalidate(slot: &Slot, driver: &Arc<AnyDriver>) {
+    invalidate_with_reason(slot, driver, "invalidated").await;
+}
+
+/// Like [`invalidate`], recording `reason` in the log.
+pub async fn invalidate_with_reason(slot: &Slot, driver: &Arc<AnyDriver>, reason: &str) {
+    invalidate_with_conn_id(slot, driver, "-", reason).await;
+}
+
+/// Like [`invalidate_with_reason`], including the saved connection id in the log.
+pub async fn invalidate_with_conn_id(
+    slot: &Slot,
+    driver: &Arc<AnyDriver>,
+    conn_id: &str,
+    reason: &str,
+) {
     let mut g = slot.lock().await;
     if g.as_ref().is_some_and(|d| Arc::ptr_eq(d, driver)) {
+        locus_log::info!(
+            LOG => "invalidated connection conn={} engine={} reason={}",
+            conn_id,
+            driver.kind(),
+            reason
+        );
         *g = None;
     }
 }

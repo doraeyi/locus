@@ -24,6 +24,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+const LOG: locus_log::Logger = locus_log::scoped!("server");
+const TOOL_LOG: locus_log::Logger = locus_log::scoped!("tool");
+
 /// The handler rmcp calls; cheap to clone (one per request in stateless mode).
 #[derive(Clone)]
 pub struct Mcp {
@@ -197,11 +200,38 @@ impl ServerHandler for Mcp {
     ) -> Result<CallToolResponse, ErrorData> {
         let client = self.client_name(&context);
         let args = request.arguments.unwrap_or_default();
+        let conn_arg = args
+            .get("connection")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let conn_id = conn_arg.map(|a| {
+            self.core
+                .resolve(a)
+                .map(|c| c.id)
+                .unwrap_or_else(|_| a.to_string())
+        });
         let call = Call {
             client: &client,
             ct: &context.ct,
         };
-        let r = match self.dispatch(&request.name, &args, &call).await {
+        let t0 = std::time::Instant::now();
+        let res = self.dispatch(&request.name, &args, &call).await;
+        let took_ms = t0.elapsed().as_millis();
+        let outcome = match &res {
+            Ok(_) => "ok",
+            Err(_) if context.ct.is_cancelled() => "cancelled",
+            Err(_) => "error",
+        };
+        locus_log::info!(
+            TOOL_LOG => "mcp tool call tool={} conn={} client={} outcome={} took={}ms",
+            request.name,
+            conn_id.as_deref().unwrap_or("-"),
+            client,
+            outcome,
+            took_ms
+        );
+        let r = match res {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
         };
@@ -227,6 +257,11 @@ fn plain(status: hyper::StatusCode, text: &str) -> Response<Body> {
     r
 }
 
+fn bind_error(step: &str, error: impl std::fmt::Display) -> String {
+    locus_log::error!(LOG => "mcp server bind failed step={} err={}", step, error);
+    error.to_string()
+}
+
 /// A running server. Dropping it does not stop it: call [`Running::stop`].
 pub struct Running {
     pub port: u16,
@@ -247,6 +282,7 @@ impl Running {
 
     /// Stops listening, ends running calls and closes MCP's own connections.
     pub fn stop(&self) {
+        locus_log::info!(LOG => "mcp server stopping port={}", self.port);
         self.ct.cancel();
         let core = self.core.clone();
         core.rt.clone().spawn(async move { core.close_all().await });
@@ -272,23 +308,30 @@ pub fn start_with(
     core: Arc<Core>,
 ) -> Result<Running, String> {
     if token.is_empty() {
+        locus_log::error!(LOG => "mcp server start failed err=no token");
         return Err("no token".into());
     }
     let std_listener =
         std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AddrInUse {
+            let msg = if e.kind() == std::io::ErrorKind::AddrInUse {
                 format!("port {port} is already in use")
             } else {
                 format!("cannot listen on 127.0.0.1:{port}: {e}")
-            }
+            };
+            locus_log::error!(LOG => "mcp server bind failed port={} err={}", port, msg);
+            msg
         })?;
     std_listener
         .set_nonblocking(true)
-        .map_err(|e| e.to_string())?;
-    let port = std_listener.local_addr().map_err(|e| e.to_string())?.port();
+        .map_err(|e| bind_error("set_nonblocking", e))?;
+    let port = std_listener
+        .local_addr()
+        .map_err(|e| bind_error("local_addr", e))?
+        .port();
     let listener = {
         let _g = rt.enter();
-        tokio::net::TcpListener::from_std(std_listener).map_err(|e| e.to_string())?
+        tokio::net::TcpListener::from_std(std_listener)
+            .map_err(|e| bind_error("tokio_listener", e))?
     };
     let ct = CancellationToken::new();
     let token = Arc::new(RwLock::new(token));
@@ -325,7 +368,7 @@ pub fn start_with(
                 r = listener.accept() => match r {
                     Ok((s, _)) => s,
                     Err(e) => {
-                        log::warn!("mcp accept: {e}");
+                        locus_log::warn!(LOG => "mcp accept failed err={}", e);
                         continue;
                     }
                 },
@@ -337,6 +380,12 @@ pub fn start_with(
                     async move {
                         let t = token.read().clone();
                         if let Err(r) = guard::check(req.uri().path(), req.headers(), port, &t) {
+                            locus_log::warn!(
+                                LOG => "mcp request rejected path={} status={} reason={}",
+                                req.uri().path(),
+                                r.status.as_u16(),
+                                r.message
+                            );
                             return Ok::<_, std::convert::Infallible>(plain(r.status, r.message));
                         }
                         Ok(service.handle(req).await)
@@ -351,6 +400,7 @@ pub fn start_with(
             });
         }
     });
+    locus_log::info!(LOG => "mcp server started port={} path={}", port, guard::PATH);
     Ok(Running {
         port,
         ct,

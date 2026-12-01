@@ -20,6 +20,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+const LOG: locus_log::Logger = locus_log::scoped!("update");
+
 /// GitHub repository (owner/name) the releases come from.
 pub const REPO: &str = "sao-coding/locus";
 /// The running build: the release version (`LOCUS_VERSION`, set by release.yml, so an RC knows
@@ -291,16 +293,25 @@ pub fn check(beta: bool) -> Result<Option<Release>, String> {
         Ok((200, body)) => parse_api(&body)?,
         // 403 / 429: the hourly limit without signing in is used up; the feed has no limit.
         Ok((403 | 429, _)) => {
-            log::info!("update check: GitHub API limit reached, reading the releases feed");
+            locus_log::info!(LOG => "update check falling back to releases feed reason=rate_limit");
             feed(&agent)?
         }
         Ok((s, _)) => return Err(format!("GitHub answered {s}")),
         Err(e) => {
-            log::info!("update check: API request failed ({e}), trying the releases feed");
+            locus_log::info!(LOG => "update check falling back to releases feed reason=api_error err={e}");
             feed(&agent).map_err(|_| e)?
         }
     };
-    Ok(pick(&listed, CURRENT, beta))
+    let found = pick(&listed, CURRENT, beta);
+    match &found {
+        Some(r) => {
+            locus_log::info!(LOG => "update check found version={} beta={}", r.version, beta)
+        }
+        None => {
+            locus_log::info!(LOG => "update check up_to_date current={} beta={}", CURRENT, beta)
+        }
+    }
+    Ok(found)
 }
 
 fn feed(agent: &ureq::Agent) -> Result<Vec<Listed>, String> {

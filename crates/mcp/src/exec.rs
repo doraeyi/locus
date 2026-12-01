@@ -8,6 +8,7 @@ use std::time::Duration;
 
 /// Server-side limit of one statement.
 pub const STATEMENT_TIMEOUT: Duration = Duration::from_secs(30);
+const LOG: locus_log::Logger = locus_log::scoped!("tool");
 
 /// What one statement gave.
 #[derive(Debug)]
@@ -67,6 +68,10 @@ pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
             Ok(Some(ev)) => ev,
             Ok(None) => break,
             Err(_) => {
+                locus_log::warn!(
+                    LOG => "mcp statement timed out limit_secs={}",
+                    STATEMENT_TIMEOUT.as_secs()
+                );
                 return StmtOut::Failed(format!(
                     "timed out after {} s and was stopped",
                     STATEMENT_TIMEOUT.as_secs()
@@ -93,7 +98,11 @@ pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
                 Outcome::Done { .. } => break,
                 Outcome::Cancelled if stopped => break,
                 Outcome::Cancelled => return StmtOut::Failed("cancelled".into()),
-                Outcome::Failed(e) => return StmtOut::Failed(db_error(&e)),
+                Outcome::Failed(e) => {
+                    let msg = db_error(&e);
+                    locus_log::warn!(LOG => "mcp statement failed kind={:?} err={}", e.kind, msg);
+                    return StmtOut::Failed(msg);
+                }
             },
         }
     }

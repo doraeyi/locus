@@ -34,6 +34,8 @@ use gpui_kit::*;
 use shell::Locus;
 use std::time::Instant;
 
+const LOG: locus_log::Logger = locus_log::default_logger!();
+
 fn attach_console() {
     // The exe is a GUI app; in bench mode the harness reads stdout through a
     // pipe, which works without a console. When started from a terminal,
@@ -86,9 +88,11 @@ fn main() {
         rotated: locus_paths::old_log_file(),
         stderr: scene.is_some(),
     });
-    log::info!(
-        "locus {} starting (max log level: {}; override with LOCUS_LOG)",
+    let mode = scene.as_deref().unwrap_or("window");
+    locus_log::info!(
+        LOG => "locus {} starting mode={} max_level={} (override with LOCUS_LOG)",
         locus_core::update::CURRENT,
+        mode,
         log::max_level()
     );
     let settings = locus_core::settings::Settings::load();
@@ -215,4 +219,6 @@ fn main() {
             }
         });
     rt.shutdown_timeout(std::time::Duration::from_secs(2));
+    locus_log::info!(LOG => "locus stopped uptime_ms={}", t0.elapsed().as_millis());
+    locus_log::flush();
 }

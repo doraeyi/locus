@@ -22,6 +22,8 @@ use db_core::{DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+const LOG: locus_log::Logger = locus_log::scoped!("txn");
+
 /// The text that opens a transaction on every engine (SQLite maps it to
 /// `BEGIN`, the Oracle sidecar to a `*sql.Tx`).
 pub const BEGIN: &str = "START TRANSACTION";
@@ -341,12 +343,26 @@ pub struct TxSession {
 
 impl TxSession {
     pub async fn open(d: &AnyDriver, conn_id: &str) -> Result<TxSession, DbError> {
-        let s = d.session().await?;
-        Ok(TxSession {
-            driver: Arc::from(s),
-            engine: Engine::of(d),
-            conn_id: conn_id.to_string(),
-        })
+        match d.session().await {
+            Ok(s) => {
+                let engine = Engine::of(d);
+                locus_log::debug!(LOG => "txn session opened conn={} engine={:?}", conn_id, engine);
+                Ok(TxSession {
+                    driver: Arc::from(s),
+                    engine,
+                    conn_id: conn_id.to_string(),
+                })
+            }
+            Err(e) => {
+                locus_log::warn!(
+                    LOG => "txn session open failed conn={} kind={:?} err={}",
+                    conn_id,
+                    e.kind,
+                    e.message
+                );
+                Err(e)
+            }
+        }
     }
 
     pub async fn begin(&self) -> Result<(), DbError> {
@@ -354,7 +370,22 @@ impl TxSession {
             Engine::SqlServer => "BEGIN TRANSACTION",
             _ => BEGIN,
         };
-        control(&*self.driver, sql).await
+        match control(&*self.driver, sql).await {
+            Ok(()) => {
+                locus_log::info!(LOG => "txn begin conn={} engine={:?}", self.conn_id, self.engine);
+                Ok(())
+            }
+            Err(e) => {
+                locus_log::warn!(
+                    LOG => "txn begin failed conn={} engine={:?} kind={:?} err={}",
+                    self.conn_id,
+                    self.engine,
+                    e.kind,
+                    e.message
+                );
+                Err(e)
+            }
+        }
     }
 
     /// SQL Server only: whether the session still has a transaction open
@@ -385,11 +416,41 @@ impl TxSession {
     }
 
     pub async fn commit(&self) -> Result<(), DbError> {
-        control(&*self.driver, COMMIT).await
+        match control(&*self.driver, COMMIT).await {
+            Ok(()) => {
+                locus_log::info!(LOG => "txn commit conn={} engine={:?}", self.conn_id, self.engine);
+                Ok(())
+            }
+            Err(e) => {
+                locus_log::warn!(
+                    LOG => "txn commit failed conn={} engine={:?} kind={:?} err={}",
+                    self.conn_id,
+                    self.engine,
+                    e.kind,
+                    e.message
+                );
+                Err(e)
+            }
+        }
     }
 
     pub async fn rollback(&self) -> Result<(), DbError> {
-        control(&*self.driver, ROLLBACK).await
+        match control(&*self.driver, ROLLBACK).await {
+            Ok(()) => {
+                locus_log::info!(LOG => "txn rollback conn={} engine={:?}", self.conn_id, self.engine);
+                Ok(())
+            }
+            Err(e) => {
+                locus_log::warn!(
+                    LOG => "txn rollback failed conn={} engine={:?} kind={:?} err={}",
+                    self.conn_id,
+                    self.engine,
+                    e.kind,
+                    e.message
+                );
+                Err(e)
+            }
+        }
     }
 }
 

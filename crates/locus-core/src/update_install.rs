@@ -21,6 +21,8 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+const LOG: locus_log::Logger = locus_log::scoped!("update");
+
 /// The release signing key (`minisign.pub` in the repository).
 pub const PUBLIC_KEY: &str = "RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s";
 /// Larger downloads are refused (a release exe is tens of MB).
@@ -115,9 +117,16 @@ pub fn download(version: &str, install: Install, progress: &Progress) -> Result<
         let n = data.len() as u64;
         progress.total.store(n, Ordering::Relaxed);
         progress.done.store(n, Ordering::Relaxed);
+        locus_log::info!(
+            LOG => "update download reused_cached version={} path={} bytes={}",
+            version,
+            target.display(),
+            n
+        );
         return Ok(target);
     }
 
+    locus_log::info!(LOG => "update download started version={} asset={}", version, name);
     let agent = crate::update::agent_with(None);
     // The signature first: a release without one is not downloaded at all.
     let sig = match crate::update::get(
@@ -128,7 +137,10 @@ pub fn download(version: &str, install: Install, progress: &Progress) -> Result<
     .map_err(failed)?
     {
         (200, body) => body,
-        (404, _) => return Err(DlError::Unsigned),
+        (404, _) => {
+            locus_log::warn!(LOG => "update download unsigned version={} asset={}", version, name);
+            return Err(DlError::Unsigned);
+        }
         (s, _) => return Err(failed(format!("GitHub answered {s} for the signature"))),
     };
 
@@ -137,7 +149,15 @@ pub fn download(version: &str, install: Install, progress: &Progress) -> Result<
         .map_err(failed)
         .and_then(|()| {
             let data = std::fs::read(&part).map_err(|e| failed(e.to_string()))?;
-            verify(&data, &sig, &name, version).map_err(DlError::BadSignature)
+            verify(&data, &sig, &name, version).map_err(|e| {
+                locus_log::error!(
+                    LOG => "update signature verification failed version={} asset={} err={}",
+                    version,
+                    name,
+                    e
+                );
+                DlError::BadSignature(e)
+            })
         });
     if let Err(e) = result {
         let _ = std::fs::remove_file(&part);
@@ -146,6 +166,12 @@ pub fn download(version: &str, install: Install, progress: &Progress) -> Result<
     std::fs::write(&sig_path, &sig).map_err(|e| failed(e.to_string()))?;
     let _ = std::fs::remove_file(&target);
     std::fs::rename(&part, &target).map_err(|e| failed(e.to_string()))?;
+    locus_log::info!(
+        LOG => "update download finished version={} path={} bytes={}",
+        version,
+        target.display(),
+        progress.done.load(Ordering::Relaxed)
+    );
     Ok(target)
 }
 

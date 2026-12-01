@@ -22,6 +22,7 @@ use std::time::Duration;
 const START_DELAY: Duration = Duration::from_secs(10);
 /// Repaint interval while a download runs (progress).
 const TICK: Duration = Duration::from_millis(250);
+const LOG: locus_log::Logger = locus_log::scoped!("update");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Status {
@@ -229,7 +230,7 @@ impl Updates {
                 }
             }
             Err(e) => {
-                log::info!("update check failed: {e}");
+                locus_log::warn!(LOG => "update check failed err={e}");
                 self.status = Status::Failed(e);
             }
         }
@@ -290,7 +291,13 @@ impl Updates {
                         Dl::Ready { version, path }
                     }
                     Err(err) => {
-                        log::info!("update download failed: {err}");
+                        if !matches!(err, DlError::BadSignature(_)) {
+                            locus_log::warn!(
+                                LOG => "update download failed version={} err={}",
+                                version,
+                                err
+                            );
+                        }
                         Dl::Failed { version, err }
                     }
                 };
@@ -309,7 +316,8 @@ impl Updates {
         if self.install == Install::Portable {
             inst::can_swap().map_err(|e| t!("upd.cannot_write", msg = e).into_owned())?;
         }
-        self.pending = Some(path);
+        self.pending = Some(path.clone());
+        locus_log::info!(LOG => "update install scheduled path={}", path.display());
         cx.notify();
         Ok(())
     }
@@ -320,8 +328,16 @@ impl Updates {
             return;
         };
         match inst::apply(&path, self.install, true) {
-            Ok(()) => log::info!("update: {} handed over, quitting", path.display()),
-            Err(e) => log::error!("update could not be installed: {e}"),
+            Ok(()) => locus_log::info!(
+                LOG => "update handed over path={} install={:?}",
+                path.display(),
+                self.install
+            ),
+            Err(e) => locus_log::error!(
+                LOG => "update install failed path={} err={}",
+                path.display(),
+                e
+            ),
         }
     }
 
@@ -339,7 +355,7 @@ impl Updates {
         cx.background_executor()
             .spawn(async move {
                 if let Err(e) = s.save() {
-                    log::warn!("update.json could not be saved: {e}");
+                    locus_log::warn!(LOG => "update.json save failed err={e}");
                 }
             })
             .detach();

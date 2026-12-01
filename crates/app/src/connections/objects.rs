@@ -31,6 +31,9 @@ use locus_core::driver::AnyDriver;
 use rust_i18n::t;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
+
+const LOG: locus_log::Logger = locus_log::scoped!("catalog");
 
 enum Load<T> {
     Loading,
@@ -322,7 +325,16 @@ impl ObjectTree {
         self.schemas.insert(conn.to_string(), Load::Loading);
         let c = conn.to_string();
         self._tasks.push(cx.spawn(async move |this, cx| {
+            let _t = locus_log::time!(LOG => "load schemas").warn_if_gt(Duration::from_secs(5));
             let r = fut.await;
+            if let Err(ref e) = r {
+                locus_log::warn!(
+                    LOG => "load schemas failed conn={} kind={:?} err={}",
+                    c,
+                    e.kind,
+                    e.message
+                );
+            }
             let _ = this.update(cx, |t, cx| {
                 t.schemas.insert(
                     c,
@@ -343,7 +355,17 @@ impl ObjectTree {
         let k = (conn.to_string(), schema.to_string());
         self.objects.insert(k.clone(), Load::Loading);
         self._tasks.push(cx.spawn(async move |this, cx| {
+            let _t = locus_log::time!(LOG => "load objects").warn_if_gt(Duration::from_secs(5));
             let r = fut.await;
+            if let Err(ref e) = r {
+                locus_log::warn!(
+                    LOG => "load objects failed conn={} schema={} kind={:?} err={}",
+                    k.0,
+                    k.1,
+                    e.kind,
+                    e.message
+                );
+            }
             let _ = this.update(cx, |t, cx| {
                 t.objects.insert(
                     k,
@@ -364,7 +386,18 @@ impl ObjectTree {
         let k = (conn.to_string(), schema.to_string(), obj.to_string());
         self.columns.insert(k.clone(), Load::Loading);
         self._tasks.push(cx.spawn(async move |this, cx| {
+            let _t = locus_log::time!(LOG => "load columns").warn_if_gt(Duration::from_secs(5));
             let r = fut.await;
+            if let Err(ref e) = r {
+                locus_log::warn!(
+                    LOG => "load columns failed conn={} schema={} table={} kind={:?} err={}",
+                    k.0,
+                    k.1,
+                    k.2,
+                    e.kind,
+                    e.message
+                );
+            }
             let _ = this.update(cx, |t, cx| {
                 t.columns.insert(
                     k,
@@ -1473,7 +1506,17 @@ impl ObjectTree {
             }
         }
         self._tasks.push(cx.spawn(async move |this, cx| {
+            let _t = locus_log::time!(LOG => "load page").warn_if_gt(Duration::from_secs(5));
             let r = fut.await;
+            if let Err(ref e) = r {
+                locus_log::warn!(
+                    LOG => "load page failed conn={} schema={} kind={:?} err={}",
+                    k.0,
+                    k.1,
+                    k.2,
+                    e.message
+                );
+            }
             let _ = this.update(cx, |t, cx| {
                 match (filter, r) {
                     (Some(q), r) => {
@@ -1553,7 +1596,17 @@ impl ObjectTree {
             let fut = cat.server_info(TREE_CAP);
             self.infos.insert(c.clone(), Load::Loading);
             self._tasks.push(cx.spawn(async move |this, cx| {
+                let _t =
+                    locus_log::time!(LOG => "load server_info").warn_if_gt(Duration::from_secs(5));
                 let r = fut.await;
+                if let Err(ref e) = r {
+                    locus_log::warn!(
+                        LOG => "load server_info failed conn={} kind={:?} err={}",
+                        c,
+                        e.kind,
+                        e.message
+                    );
+                }
                 let _ = this.update(cx, |t, cx| {
                     t.infos.insert(
                         c,
@@ -1568,7 +1621,17 @@ impl ObjectTree {
             let fut = cat.principals(TREE_CAP);
             self.principals.insert(c.clone(), Load::Loading);
             self._tasks.push(cx.spawn(async move |this, cx| {
+                let _t =
+                    locus_log::time!(LOG => "load principals").warn_if_gt(Duration::from_secs(5));
                 let r = fut.await;
+                if let Err(ref e) = r {
+                    locus_log::warn!(
+                        LOG => "load principals failed conn={} kind={:?} err={}",
+                        c,
+                        e.kind,
+                        e.message
+                    );
+                }
                 let _ = this.update(cx, |t, cx| {
                     t.principals.insert(
                         c,

@@ -8,6 +8,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+const LOG: locus_log::Logger = locus_log::scoped!("datafile");
+
 /// Result of reading one data file.
 #[derive(Debug, PartialEq)]
 pub enum Loaded<T> {
@@ -116,9 +118,11 @@ pub fn load_named<T: DeserializeOwned>(name: &str) -> Option<T> {
         Loaded::Ok(v) => Some(v),
         Loaded::Missing => None,
         Loaded::Unreadable { backup, error } => {
-            log::error!(
-                "{name} could not be read ({error}); kept as {}",
-                backup.display()
+            locus_log::warn!(
+                LOG => "datafile unreadable name={} backup={} err={}",
+                name,
+                backup.display(),
+                error
             );
             block(&path);
             if let Ok(mut n) = NOTICES.lock() {

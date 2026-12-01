@@ -22,6 +22,7 @@ pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(60);
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(30);
 /// Lines `list_objects` returns at most.
 const LIST_CAP: u32 = 2000;
+const LOG: locus_log::Logger = locus_log::scoped!("tool");
 
 pub type ToolResult = Result<String, String>;
 
@@ -194,6 +195,7 @@ impl Core {
 
     /// A connection-level failure: the next call connects again.
     async fn forget(&self, c: &SavedConnection) {
+        locus_log::info!(LOG => "mcp driver forgotten conn={}", c.id);
         let mut map = self.drivers.lock().await;
         map.retain(|k, _| !k.starts_with(&format!("{}#", c.id)));
     }
@@ -272,6 +274,12 @@ impl Core {
                 Ok(read_only)
             }
             Verdict::Refuse(m) => {
+                locus_log::warn!(
+                    LOG => "mcp access denied conn={} client={} reason={}",
+                    c.id,
+                    call.client,
+                    m
+                );
                 self.audit(c, "blocked", call, sql, kw);
                 Err(m)
             }
@@ -283,6 +291,12 @@ impl Core {
                         Ok(false)
                     }
                     Ok(Answer::Denied) => {
+                        locus_log::warn!(
+                            LOG => "mcp prod write denied conn={} client={} keywords={}",
+                            c.id,
+                            call.client,
+                            kw.join(",")
+                        );
                         self.audit(c, "mcp_denied", call, sql, kw);
                         Err(format!(
                             "the user denied this write on Production connection '{}'; nothing was sent",
@@ -290,6 +304,12 @@ impl Core {
                         ))
                     }
                     Ok(Answer::TimedOut) => {
+                        locus_log::warn!(
+                            LOG => "mcp prod write timed_out conn={} client={} timeout_secs={}",
+                            c.id,
+                            call.client,
+                            self.confirm_timeout.as_secs()
+                        );
                         self.audit(c, "mcp_timeout", call, sql, kw);
                         Err(format!(
                             "no answer in Locus within {} s for this write on Production connection '{}'; nothing was sent",
