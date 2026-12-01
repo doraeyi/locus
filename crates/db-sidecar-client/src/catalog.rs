@@ -94,13 +94,25 @@ fn fetch(
             "the catalog read ended without a result",
         ))
     });
+    // Dropping the future (a closed tab, a new scope, a timeout) ends the task;
+    // the query handle in it then cancels the statement on the server.
+    let guard = AbortOnDrop(task.abort_handle());
     async move {
+        let _guard = guard;
         task.await.unwrap_or_else(|e| {
             Err(DbError::new(
                 ErrorKind::Internal,
                 format!("catalog task failed: {e}"),
             ))
         })
+    }
+}
+
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -331,6 +343,141 @@ fn fold_foreign_keys(rows: Rows) -> Vec<ForeignKey> {
         }
     }
     keys
+}
+
+// ---- columns of a whole schema -------------------------------------------------
+
+/// Rows one bulk column read may return unless the catalog cap is higher: a
+/// big Oracle schema (EBS) has more than 100,000 table columns.
+const BULK_ROW_CAP: u32 = 300_000;
+
+fn bulk_cap(inner: &Inner) -> u32 {
+    inner
+        .catalog_row_cap
+        .load(Ordering::Relaxed)
+        .max(BULK_ROW_CAP)
+}
+
+/// Oracle: every column of every table of one owner, sorted by table, then
+/// position. Binds: owner, row cap (last). Views stay out (`ALL_TAB_COLUMNS`
+/// lists their columns too), and so does the recycle bin.
+fn oracle_schema_columns_sql() -> String {
+    capped(
+        "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, c.DATA_LENGTH, c.DATA_PRECISION, c.DATA_SCALE, \
+                c.NULLABLE, c.CHAR_LENGTH, c.CHAR_USED \
+         FROM ALL_TAB_COLUMNS c \
+         WHERE c.OWNER = ? AND c.TABLE_NAME NOT LIKE 'BIN$%' \
+           AND EXISTS (SELECT 1 FROM ALL_OBJECTS o WHERE o.OWNER = c.OWNER \
+                         AND o.OBJECT_NAME = c.TABLE_NAME AND o.OBJECT_TYPE = 'TABLE') \
+         ORDER BY c.TABLE_NAME, c.COLUMN_ID",
+    )
+}
+
+/// Oracle: primary key columns of every table of one owner. Binds: owner, cap.
+fn oracle_schema_keys_sql() -> String {
+    capped(
+        "SELECT k.TABLE_NAME, cc.COLUMN_NAME FROM ALL_CONSTRAINTS k \
+         JOIN ALL_CONS_COLUMNS cc ON cc.OWNER = k.OWNER AND cc.CONSTRAINT_NAME = k.CONSTRAINT_NAME \
+         WHERE k.OWNER = ? AND k.CONSTRAINT_TYPE = 'P'",
+    )
+}
+
+/// SQL Server: every column of every table of one schema. Binds: row cap
+/// (first), schema.
+fn mssql_schema_columns_sql() -> String {
+    mssql_capped(
+        "c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, CAST(c.CHARACTER_MAXIMUM_LENGTH AS varchar(12)), \
+         CAST(c.NUMERIC_PRECISION AS varchar(12)), CAST(c.NUMERIC_SCALE AS varchar(12)), \
+         CAST(c.DATETIME_PRECISION AS varchar(12)), c.IS_NULLABLE, \
+         CASE WHEN pk.COLUMN_NAME IS NULL THEN 'N' ELSE 'Y' END \
+         FROM INFORMATION_SCHEMA.COLUMNS c \
+         JOIN INFORMATION_SCHEMA.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME \
+                                         AND t.TABLE_TYPE = 'BASE TABLE' \
+         LEFT JOIN ( \
+             SELECT k.TABLE_SCHEMA, k.TABLE_NAME, k.COLUMN_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc \
+             JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k \
+               ON k.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = tc.CONSTRAINT_NAME \
+             WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' \
+         ) pk ON pk.TABLE_SCHEMA = c.TABLE_SCHEMA AND pk.TABLE_NAME = c.TABLE_NAME AND pk.COLUMN_NAME = c.COLUMN_NAME \
+         WHERE c.TABLE_SCHEMA = ? \
+         ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION",
+    )
+}
+
+/// The statement was asked for `cap + 1` rows. More than `cap` came back: keep
+/// `cap`, and drop the last table too when it goes on in the extra row (it
+/// would have missing columns). `true` when anything was cut.
+fn cut_to_cap(rows: &mut Rows, cap: usize) -> bool {
+    if rows.len() <= cap {
+        return false;
+    }
+    let table_of = |r: &Vec<Option<String>>| text(r.first().unwrap_or(&None));
+    let split_table = cap > 0 && table_of(&rows[cap]) == table_of(&rows[cap - 1]);
+    rows.truncate(cap);
+    if split_table {
+        let last = table_of(&rows[cap - 1]);
+        while rows.last().is_some_and(|r| table_of(r) == last) {
+            rows.pop();
+        }
+    }
+    true
+}
+
+/// Folds the Oracle bulk reads: column rows `(table, column, data type, length,
+/// precision, scale, nullable, char length, char used)` sorted by table and
+/// position, key rows `(table, column)`. Both were read with `cap + 1`.
+fn fold_oracle_columns(mut cols: Rows, mut keys: Rows, cap: usize) -> db_core::SchemaColumns {
+    let truncated = cut_to_cap(&mut cols, cap) | cut_to_cap(&mut keys, cap);
+    let pk: std::collections::HashSet<(String, String)> =
+        keys.iter().map(|r| (text(&r[0]), text(&r[1]))).collect();
+    let mut out = db_core::SchemaColumns::from_rows(cols.iter().map(|r| {
+        let o = |i: usize| r.get(i).and_then(|v| v.as_deref());
+        let (table, name) = (text(&r[0]), text(&r[1]));
+        let col = ColumnInfo {
+            type_name: oracle_type(&text(&r[2]), o(3), o(4), o(5), o(7), o(8)),
+            nullable: o(6) == Some("Y"),
+            primary_key: pk.contains(&(table.clone(), name.clone())),
+            name,
+        };
+        (table, col)
+    }));
+    out.truncated = truncated;
+    out
+}
+
+/// Folds the SQL Server bulk read: `(table, column, data type, length, precision,
+/// scale, datetime precision, nullable, key Y/N)`, read with `cap + 1`.
+fn fold_mssql_columns(mut rows: Rows, cap: usize) -> db_core::SchemaColumns {
+    let truncated = cut_to_cap(&mut rows, cap);
+    let mut out = db_core::SchemaColumns::from_rows(rows.iter().map(|r| {
+        let o = |i: usize| r.get(i).and_then(|v| v.as_deref());
+        (
+            text(&r[0]),
+            ColumnInfo {
+                name: text(&r[1]),
+                type_name: mssql_type(&text(&r[2]), o(3), o(4), o(5), o(6)),
+                nullable: o(7).is_some_and(|v| v.eq_ignore_ascii_case("YES")),
+                primary_key: o(8) == Some("Y"),
+            },
+        )
+    }));
+    out.truncated = truncated;
+    out
+}
+
+/// Folds the MySQL bulk read `(table, column, type, nullable, key)`.
+fn fold_mysql_columns(rows: Rows) -> db_core::SchemaColumns {
+    db_core::SchemaColumns::from_rows(rows.iter().map(|r| {
+        (
+            text(&r[0]),
+            ColumnInfo {
+                name: text(&r[1]),
+                type_name: text(&r[2]),
+                nullable: text(&r[3]).eq_ignore_ascii_case("YES"),
+                primary_key: text(&r[4]) == "PRI",
+            },
+        )
+    }))
 }
 
 impl Catalog for crate::SidecarDriver {
@@ -564,6 +711,41 @@ impl Catalog for crate::SidecarDriver {
             }
             Err(e) => Box::pin(async move { Err(e) }),
         }
+    }
+
+    fn schema_columns(&self, schema: &str) -> Option<CatalogFuture<db_core::SchemaColumns>> {
+        let inner = self.inner.clone();
+        let schema = Param::Text(schema.to_string());
+        let ask = bulk_cap(&inner) as usize;
+        // One more row than allowed tells a full answer from a cut one.
+        let limit = Param::Text((ask + 1).to_string());
+        Some(match dialect(&inner) {
+            Ok(Dialect::Mysql) => {
+                let rows = fetch(
+                    &inner,
+                    db_core::MYSQL_SCHEMA_COLUMNS_SQL.to_string(),
+                    vec![schema.clone(), schema],
+                );
+                Box::pin(async move { Ok(fold_mysql_columns(rows.await?)) })
+            }
+            Ok(Dialect::Oracle) => {
+                let cols = fetch(
+                    &inner,
+                    oracle_schema_columns_sql(),
+                    vec![schema.clone(), limit.clone()],
+                );
+                let keys = fetch(&inner, oracle_schema_keys_sql(), vec![schema, limit]);
+                Box::pin(async move {
+                    let (cols, keys) = (cols.await?, keys.await?);
+                    Ok(fold_oracle_columns(cols, keys, ask))
+                })
+            }
+            Ok(Dialect::Mssql) => {
+                let rows = fetch(&inner, mssql_schema_columns_sql(), vec![limit, schema]);
+                Box::pin(async move { Ok(fold_mssql_columns(rows.await?, ask)) })
+            }
+            Err(e) => Box::pin(async move { Err(e) }),
+        })
     }
 
     fn supported_kinds(&self) -> Vec<DbObjectKind> {
@@ -846,5 +1028,110 @@ mod tests {
         assert!(got[0].primary_key && !got[0].nullable);
         assert_eq!(got[1].type_name, "VARCHAR2(100)");
         assert!(!got[1].primary_key && got[1].nullable);
+    }
+
+    fn srow(cells: &[&str]) -> Vec<Option<String>> {
+        cells
+            .iter()
+            .map(|c| (!c.is_empty()).then(|| c.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn bulk_sql_binds_owner_and_cap_once() {
+        for sql in [oracle_schema_columns_sql(), oracle_schema_keys_sql()] {
+            // owner first, the cap last (see `capped`)
+            assert_eq!(sql.matches('?').count(), 2, "{sql}");
+            assert!(sql.contains("OWNER = ?") && sql.ends_with("WHERE ROWNUM <= TO_NUMBER(?)"));
+        }
+        let sql = oracle_schema_columns_sql();
+        // tables only, in table / position order, no recycle bin
+        assert!(sql.contains("OBJECT_TYPE = 'TABLE'"));
+        assert!(sql.contains("ORDER BY c.TABLE_NAME, c.COLUMN_ID"));
+        assert!(sql.contains("NOT LIKE 'BIN$%'"));
+        assert!(oracle_schema_keys_sql().contains("CONSTRAINT_TYPE = 'P'"));
+        let ms = mssql_schema_columns_sql();
+        assert!(ms.starts_with("SELECT TOP (CAST(? AS bigint)) "));
+        assert_eq!(ms.matches('?').count(), 2);
+        assert!(ms.contains("TABLE_TYPE = 'BASE TABLE'") && ms.contains("c.TABLE_SCHEMA = ?"));
+    }
+
+    #[test]
+    fn cut_to_cap_keeps_whole_tables() {
+        let rows = |v: &[&str]| -> Rows { v.iter().map(|t| srow(&[t, "c"])).collect() };
+        // everything fits
+        let mut r = rows(&["a", "a", "b"]);
+        assert!(!cut_to_cap(&mut r, 3));
+        assert_eq!(r.len(), 3);
+        // the extra row starts a new table: the 3 kept rows are all whole
+        let mut r = rows(&["a", "a", "b", "c"]);
+        assert!(cut_to_cap(&mut r, 3));
+        assert_eq!(r.len(), 3);
+        // the extra row continues "b": "b" is partial and goes
+        let mut r = rows(&["a", "a", "b", "b"]);
+        assert!(cut_to_cap(&mut r, 3));
+        assert_eq!(r.len(), 2);
+    }
+
+    #[test]
+    fn oracle_rows_fold_into_tables_with_keys_and_types() {
+        let cols = vec![
+            srow(&["T1", "ID", "NUMBER", "22", "10", "0", "N", "", ""]),
+            srow(&["T1", "NAME", "VARCHAR2", "200", "", "", "Y", "50", "C"]),
+            srow(&["T2", "ID", "NUMBER", "22", "", "", "N", "", ""]),
+        ];
+        let keys = vec![srow(&["T1", "ID"]), srow(&["T2", "ID"])];
+        let sc = fold_oracle_columns(cols, keys, 100);
+        assert!(!sc.truncated);
+        assert_eq!(sc.tables.len(), 2);
+        let (t1, c1) = &sc.tables[0];
+        assert_eq!(t1, "T1");
+        // the same type text and flags `columns()` produces
+        assert_eq!(c1[0].type_name, "NUMBER(10)");
+        assert!(c1[0].primary_key && !c1[0].nullable);
+        assert_eq!(c1[1].type_name, "VARCHAR2(50 CHAR)");
+        assert!(!c1[1].primary_key && c1[1].nullable);
+        assert_eq!(sc.tables[1].1[0].type_name, "NUMBER");
+    }
+
+    #[test]
+    fn oracle_key_of_another_table_does_not_mark_a_column() {
+        let cols = vec![srow(&["T1", "ID", "NUMBER", "22", "", "", "N", "", ""])];
+        let keys = vec![srow(&["T2", "ID"])];
+        assert!(!fold_oracle_columns(cols, keys, 10).tables[0].1[0].primary_key);
+    }
+
+    #[test]
+    fn oracle_truncation_is_reported_and_drops_the_cut_table() {
+        let c = |t: &str, n: &str| srow(&[t, n, "DATE", "7", "", "", "Y", "", ""]);
+        let cols = vec![c("A", "X"), c("A", "Y"), c("B", "X"), c("B", "Y")];
+        let sc = fold_oracle_columns(cols, vec![], 3);
+        assert!(sc.truncated);
+        assert_eq!(sc.tables.len(), 1);
+        assert_eq!(sc.tables[0].0, "A");
+    }
+
+    #[test]
+    fn mssql_and_mysql_rows_fold() {
+        let sc = fold_mssql_columns(
+            vec![
+                srow(&["t", "id", "int", "", "10", "0", "", "NO", "Y"]),
+                srow(&["t", "n", "nvarchar", "50", "", "", "", "YES", "N"]),
+            ],
+            10,
+        );
+        let c = &sc.tables[0].1;
+        assert_eq!((c[0].type_name.as_str(), c[0].primary_key), ("int", true));
+        assert_eq!(
+            (c[1].type_name.as_str(), c[1].nullable),
+            ("nvarchar(50)", true)
+        );
+        let sc = fold_mysql_columns(vec![
+            srow(&["t", "id", "int(11)", "NO", "PRI"]),
+            srow(&["t", "n", "varchar(5)", "YES", ""]),
+        ]);
+        assert_eq!(sc.tables.len(), 1);
+        assert!(sc.tables[0].1[0].primary_key && !sc.tables[0].1[0].nullable);
+        assert!(sc.tables[0].1[1].nullable);
     }
 }

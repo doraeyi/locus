@@ -367,6 +367,10 @@ diagram:
   reset_zoom: 100 %
   relayout: 重新排列
   loading: 正在讀取資料表與外部索引鍵…
+  step_read: 正在讀取所有資料表的欄位與外部索引鍵…
+  step_build: "已讀取 %{n} 張資料表，正在比對關聯欄位…"
+  timeout: "結構描述在 %{secs} 秒內沒有回應。可按「重新載入」再試，或改開較小結構描述的圖。"
+  truncated: 此結構描述的欄位數超過單次讀取上限，圖中缺少排在最後的部分資料表。
   relations: 顯示關聯（這個資料表，以及它參照或參照它的資料表）
   relations_button: 關聯
   relations_title: "關聯 · %{table}"
@@ -561,6 +565,7 @@ find:
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: 自動排列
+  reload_tip: 重新從資料庫讀取此結構描述
   centre_tag: 中心
   conn_open: 這個結構描述的關聯圖
   act_open: "關聯圖：目前連線與結構描述"

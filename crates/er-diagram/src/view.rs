@@ -475,17 +475,20 @@ impl ErDiagram {
         layout: Option<DiagramLayout>,
         cx: &mut Context<Self>,
     ) {
+        // declared relations by their child table (a schema may have thousands
+        // of tables and relations: no scan of all relations per table)
+        let mut declared: HashMap<String, Vec<&Relation>> = HashMap::new();
+        for r in model.relations.iter().filter(|r| !r.inferred) {
+            declared.entry(r.from_table.clone()).or_default().push(r);
+        }
         self.nodes = model
             .tables
             .iter()
             .map(|t| {
                 let (w, h) = card_size(t);
                 let mut fk = vec![false; t.columns.len()];
-                for r in model
-                    .relations
-                    .iter()
-                    .filter(|r| r.from_table == t.key() && !r.inferred)
-                {
+                let key = t.key();
+                for r in declared.get(&key).into_iter().flatten() {
                     for c in &r.from_columns {
                         if let Some(i) = t.columns.iter().position(|x| &x.name == c) {
                             fk[i] = true;
@@ -493,7 +496,7 @@ impl ErDiagram {
                     }
                 }
                 Node {
-                    key: t.key(),
+                    key,
                     x: 0.0,
                     y: 0.0,
                     w,

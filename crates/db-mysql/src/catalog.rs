@@ -264,6 +264,28 @@ impl Catalog for MysqlDriver {
         })
     }
 
+    fn schema_columns(&self, schema: &str) -> Option<CatalogFuture<db_core::SchemaColumns>> {
+        let schema = schema.to_string();
+        Some(on_pool(&self.inner, move |mut conn| async move {
+            let rows: Vec<(String, String, String, String, String)> = conn
+                .exec(db_core::MYSQL_SCHEMA_COLUMNS_SQL, (schema.clone(), schema))
+                .await?;
+            Ok(db_core::SchemaColumns::from_rows(rows.into_iter().map(
+                |(table, name, type_name, nullable, key)| {
+                    (
+                        table,
+                        ColumnInfo {
+                            name,
+                            type_name,
+                            nullable: nullable.eq_ignore_ascii_case("YES"),
+                            primary_key: key == "PRI",
+                        },
+                    )
+                },
+            )))
+        }))
+    }
+
     fn current_schema(&self) -> CatalogFuture<Option<String>> {
         on_pool(&self.inner, |mut conn| async move {
             // One row, one nullable column: NULL when no database is selected.

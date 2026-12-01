@@ -221,6 +221,22 @@ impl Catalog for SqliteDriver {
         on_conn(&self.cfg, move |c| table_columns(c, &schema, &object))
     }
 
+    fn schema_columns(&self, schema: &str) -> Option<CatalogFuture<db_core::SchemaColumns>> {
+        let schema = schema.to_string();
+        // One connection, one thread, no round trip per table.
+        Some(on_conn(&self.cfg, move |c| {
+            let mut tables = Vec::new();
+            for (t, _, _) in master(c, &schema, "table", None)? {
+                let cols = table_columns(c, &schema, &t)?;
+                tables.push((t, cols));
+            }
+            Ok(db_core::SchemaColumns {
+                tables,
+                truncated: false,
+            })
+        }))
+    }
+
     fn current_schema(&self) -> CatalogFuture<Option<String>> {
         Box::pin(async { Ok(Some("main".to_string())) })
     }

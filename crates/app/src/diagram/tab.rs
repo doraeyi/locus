@@ -8,8 +8,9 @@
 //!   (the format the first diagram version wrote; still read and written).
 //! - `tab_<tab id>.json`: positions + camera of a centred / listed diagram.
 
+use super::meta;
 use crate::query::tab::{QueryTab, TabEvent, empty};
-use db_core::{DbObjectKind, ErrorKind};
+use db_core::DbObjectKind;
 use er_diagram::{Density, Depth, EdgeStyle, ErDiagram, ErDiagramEvent, Scope};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
@@ -18,6 +19,24 @@ use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
+
+/// A diagram that has not loaded after this long stops with a message instead
+/// of an endless "Loading".
+pub const LOAD_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Tables on the canvas up to which their indexes and comments are read
+/// (one call each).
+const DETAILS_LIMIT: usize = 400;
+
+/// The tables whose structure is worth reading: all of them, unless there are
+/// too many.
+fn details_wanted(visible: Vec<String>) -> Vec<String> {
+    if visible.len() > DETAILS_LIMIT {
+        Vec::new()
+    } else {
+        visible
+    }
+}
 
 /// What a diagram tab keeps in `spaces.json`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -169,26 +188,6 @@ pub fn table_detail(st: &db_core::structure::TableStructure) -> er_diagram::Tabl
             .map(|c| (c.name.clone(), c.default.clone(), c.comment.clone()))
             .collect(),
     }
-}
-
-/// Relations guessed from names (`customer_id` -> `customers.id`) that the
-/// schema does not declare; drawn dashed.
-pub fn inferred_relations(
-    schema: &str,
-    tables: &[(String, Vec<db_core::ColumnInfo>)],
-    fks: &[db_core::ForeignKey],
-) -> Vec<er_diagram::Relation> {
-    locus_core::joinsug::infer_fks(tables, fks)
-        .into_iter()
-        .map(|fk| er_diagram::Relation {
-            name: String::new(),
-            from_table: format!("{schema}.{}", fk.table),
-            from_columns: fk.columns,
-            to_table: format!("{schema}.{}", fk.ref_table),
-            to_columns: fk.ref_columns,
-            inferred: true,
-        })
-        .collect()
 }
 
 pub fn diagram_labels() -> er_diagram::Labels {
@@ -343,6 +342,7 @@ impl QueryTab {
             return;
         };
         v.update(cx, |v, cx| v.set_scope(Scope::Centre { table, depth }, cx));
+        self.load_diagram_details(v, cx);
         self.changed(cx);
     }
 
@@ -351,6 +351,7 @@ impl QueryTab {
             return;
         };
         v.update(cx, |v, cx| v.set_scope(Scope::All, cx));
+        self.load_diagram_details(v, cx);
         self.changed(cx);
     }
 
@@ -585,47 +586,83 @@ impl QueryTab {
 
     // ---- loading ------------------------------------------------------------------
 
-    /// Reads tables, columns and foreign keys of the schema, then shows them
-    /// in the saved scope.
+    /// Shows the diagram of the schema in the saved scope. The schema's
+    /// tables, columns and keys come from the session cache or, once, from
+    /// the server (a few statements for the whole schema); then the model is
+    /// built off the UI thread. The task is dropped by a reload and when the
+    /// tab closes, which also cancels the statements still running; a read
+    /// that takes longer than [`LOAD_TIMEOUT`] ends with a message.
     pub fn load_diagram(
         &mut self,
         driver: Arc<locus_core::driver::AnyDriver>,
         persist: bool,
         cx: &mut Context<Self>,
     ) {
-        use db_core::Driver as _;
         let Some((conn, schema)) = self.diagram.clone() else {
             return;
         };
         let state = self.dgm.state.clone();
         let tab_id = self.id.clone();
         self.dgm.driver = Some(driver.clone());
+        self.dgm.persist = persist;
         self.dgm.error = None;
         self.dgm.loading = true;
+        self.dgm.progress = None;
         cx.notify();
-        let task = cx.spawn(async move |this, cx| {
-            let res: Result<er_diagram::DiagramModel, db_core::DbError> = async {
-                let Some(cat) = driver.catalog() else {
-                    return Err(db_core::DbError::new(
-                        ErrorKind::Internal,
-                        t!("objects.not_available").to_string(),
-                    ));
-                };
-                let fks = cat.foreign_keys(&schema).await?;
-                let objs = cat.objects(&schema).await?;
-                let mut tables = Vec::new();
-                for o in objs
-                    .into_iter()
-                    .filter(|o| o.kind == db_core::ObjectKind::Table)
-                {
-                    let cols = cat.columns(&schema, &o.name).await?;
-                    tables.push((o.name, cols));
+        self.dgm.timeout = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LOAD_TIMEOUT).await;
+            let _ = this.update(cx, |t, cx| {
+                if t.dgm.loading {
+                    // Dropping the task cancels what it still waits for.
+                    t.dgm.task = None;
+                    t.dgm.loading = false;
+                    t.dgm.progress = None;
+                    t.dgm.error = Some(
+                        t!("diagram.timeout", secs = LOAD_TIMEOUT.as_secs().to_string())
+                            .into_owned(),
+                    );
+                    cx.notify();
                 }
-                let mut model = er_diagram::DiagramModel::from_catalog(&schema, &tables, &fks);
-                model.add_inferred(inferred_relations(&schema, &tables, &fks));
-                Ok(model)
+            });
+        }));
+        let task = cx.spawn(async move |this, cx| {
+            let t0 = std::time::Instant::now();
+            let res: Result<(er_diagram::DiagramModel, bool), db_core::DbError> = async {
+                let meta = match meta::cached(&conn, &schema) {
+                    Some(m) => m,
+                    None => {
+                        let generation = meta::generation();
+                        let _ = this.update(cx, |t, cx| {
+                            t.dgm.progress = Some(t!("diagram.step_read").into_owned());
+                            cx.notify();
+                        });
+                        let (cols, fks) = meta::read(driver.clone(), schema.clone()).await?;
+                        let n = cols.tables.len();
+                        let _ = this.update(cx, |t, cx| {
+                            t.dgm.progress =
+                                Some(t!("diagram.step_build", n = n.to_string()).into_owned());
+                            cx.notify();
+                        });
+                        let s = schema.clone();
+                        let m = cx
+                            .background_executor()
+                            .spawn(async move {
+                                Arc::new(meta::build(&s, &cols.tables, &fks, cols.truncated))
+                            })
+                            .await;
+                        meta::store(&conn, &schema, m.clone(), generation);
+                        m
+                    }
+                };
+                let truncated = meta.truncated;
+                let model = cx
+                    .background_executor()
+                    .spawn(async move { meta.model.clone() })
+                    .await;
+                Ok((model, truncated))
             }
             .await;
+            let loaded = t0.elapsed();
             let (whole, own) = if persist {
                 let own = (state.scope != Scope::All)
                     .then(|| read_layout(tab_layout_path(&tab_id)))
@@ -636,9 +673,11 @@ impl QueryTab {
             };
             let _ = this.update(cx, |t, cx| {
                 t.dgm.loading = false;
+                t.dgm.progress = None;
+                t.dgm.timeout = None;
                 match res {
                     Err(e) => t.dgm.error = Some(format!("{}: {}", error_title(e.kind), e.message)),
-                    Ok(model) => {
+                    Ok((model, truncated)) => {
                         let view = cx.new(|cx| {
                             let mut v = ErDiagram::new(model, diagram_labels(), whole, cx);
                             v.set_centre_label(t!("erv3.centre_tag").to_string(), cx);
@@ -666,6 +705,14 @@ impl QueryTab {
                             },
                         ));
                         t.dgm.view = Some(view);
+                        log::debug!(
+                            "diagram {schema}: model {} ms, view {} ms",
+                            loaded.as_millis(),
+                            (t0.elapsed() - loaded).as_millis()
+                        );
+                        if truncated {
+                            crate::shell::toast::show(t!("diagram.truncated").to_string(), cx);
+                        }
                         cx.emit(TabEvent::DiagramChanged);
                     }
                 }
@@ -675,9 +722,28 @@ impl QueryTab {
         self.dgm.task = Some(task);
     }
 
-    /// Indexes, defaults and comments of every table (one structure call
-    /// each, in the background, a batch at a time): 1:1 marks, "keys only"
-    /// cards. Tables whose structure fails just keep their plain columns.
+    /// Header "Reload": forgets what was read of this schema and reads it
+    /// again, keeping the scope and the hidden tables.
+    pub fn reload_diagram(&mut self, cx: &mut Context<Self>) {
+        let (Some(driver), Some((conn, schema))) = (self.dgm.driver.clone(), self.diagram.clone())
+        else {
+            return;
+        };
+        self.dgm.state = self.diagram_state_now(cx);
+        meta::invalidate(&conn, Some(&schema));
+        self.dgm.view = None;
+        self.dgm.sub = None;
+        self.dgm.details = None;
+        self.dgm.menu = None;
+        let persist = self.dgm.persist;
+        self.load_diagram(driver, persist, cx);
+    }
+
+    /// Indexes, defaults and comments of the tables on the canvas (one
+    /// structure call each, in the background, a batch at a time): 1:1 marks,
+    /// "keys only" cards. Only the visible tables, and only when there are
+    /// few: a schema of thousands of tables would queue thousands of calls.
+    /// Tables whose structure fails just keep their plain columns.
     fn load_diagram_details(&mut self, view: Entity<ErDiagram>, cx: &mut Context<Self>) {
         use db_core::Driver as _;
         let (Some(driver), Some((_, schema))) = (self.dgm.driver.clone(), self.diagram.clone())
@@ -687,13 +753,7 @@ impl QueryTab {
         if driver.catalog().is_none() {
             return;
         }
-        let keys: Vec<String> = view
-            .read(cx)
-            .model()
-            .tables
-            .iter()
-            .map(|t| t.key())
-            .collect();
+        let keys = details_wanted(view.read(cx).visible_tables());
         let view = view.downgrade();
         self.dgm.details = Some(cx.spawn(async move |_, cx| {
             for chunk in keys.chunks(16) {
@@ -832,7 +892,10 @@ impl QueryTab {
         }
         let text = match (&self.dgm.error, self.dgm.loading) {
             (Some(e), _) => e.clone(),
-            (None, true) => t!("diagram.loading").into_owned(),
+            (None, true) => match &self.dgm.progress {
+                Some(p) => format!("{}\n{p}", t!("diagram.loading")),
+                None => t!("diagram.loading").into_owned(),
+            },
             (None, false) => t!("diagram.connecting").into_owned(),
         };
         empty(text, cx)
@@ -1022,7 +1085,7 @@ mod insight_tests {
                 vec![c("id", true), c("customer_id", false)],
             ),
         ];
-        let r = super::inferred_relations("db", &tables, &[]);
+        let r = super::super::meta::inferred_relations("db", &tables, &[]);
         assert_eq!(r.len(), 1);
         assert_eq!(
             (
@@ -1040,6 +1103,6 @@ mod insight_tests {
             ref_table: "customers".into(),
             ref_columns: vec!["id".into()],
         }];
-        assert!(super::inferred_relations("db", &tables, &declared).is_empty());
+        assert!(super::super::meta::inferred_relations("db", &tables, &declared).is_empty());
     }
 }

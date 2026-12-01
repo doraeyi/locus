@@ -279,6 +279,7 @@ impl ObjectTree {
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        crate::diagram::meta::invalidate_all();
         self.schemas.clear();
         self.objects.clear();
         self.columns.clear();
@@ -2242,6 +2243,7 @@ impl ObjectTree {
 
     /// Reads one schema's objects again (its open folders and columns), nothing else.
     fn refresh_schema(&mut self, conn: &str, schema: &str, cx: &mut Context<Self>) {
+        crate::diagram::meta::invalidate(conn, Some(schema));
         self.objects.remove(&(conn.to_string(), schema.to_string()));
         self.columns.retain(|k, _| !(k.0 == conn && k.1 == schema));
         self.lists.retain(|k, _| !(k.0 == conn && k.1 == schema));

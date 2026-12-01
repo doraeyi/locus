@@ -70,6 +70,16 @@ fn text(r: &dd::Row, i: usize) -> String {
 
 const D: dd::Dialect = dd::Dialect::Postgres;
 
+/// Every column of every table (ordinary, partitioned, foreign) of one schema,
+/// `table, column, type, nullable (Y/N), primary key (Y/N)`; the bound
+/// parameter is the schema. The fields are the ones `Catalog::columns` reads.
+const PG_SCHEMA_COLUMNS_SQL: &str = "SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), CASE WHEN a.attnotnull THEN 'N' ELSE 'Y' END, \
+            CASE WHEN EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY (i.indkey)) \
+                 THEN 'Y' ELSE 'N' END \
+     FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
+     WHERE n.nspname = ? AND c.relkind IN ('r', 'p', 'f') AND a.attnum > 0 AND NOT a.attisdropped \
+     ORDER BY c.relname, a.attnum";
+
 impl Catalog for PgDriver {
     fn foreign_keys(&self, schema: &str) -> CatalogFuture<Vec<ForeignKey>> {
         let rows = collect(
@@ -172,6 +182,29 @@ impl Catalog for PgDriver {
                 })
                 .collect())
         })
+    }
+
+    fn schema_columns(&self, schema: &str) -> Option<CatalogFuture<db_core::SchemaColumns>> {
+        let rows = collect(
+            &self.inner,
+            PG_SCHEMA_COLUMNS_SQL.to_string(),
+            vec![Param::Text(schema.to_string())],
+        );
+        Some(Box::pin(async move {
+            Ok(db_core::SchemaColumns::from_rows(rows.await?.iter().map(
+                |r| {
+                    (
+                        text(r, 0),
+                        ColumnInfo {
+                            name: text(r, 1),
+                            type_name: text(r, 2),
+                            nullable: text(r, 3) == "Y",
+                            primary_key: text(r, 4) == "Y",
+                        },
+                    )
+                },
+            )))
+        }))
     }
 
     fn current_schema(&self) -> CatalogFuture<Option<String>> {

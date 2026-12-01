@@ -367,6 +367,10 @@ diagram:
   reset_zoom: 100 %
   relayout: Arrange again
   loading: Reading tables and foreign keys…
+  step_read: Reading the columns and foreign keys of every table…
+  step_build: "%{n} tables read, matching related columns…"
+  timeout: "The schema did not answer within %{secs} seconds. Use Reload to try again, or open the diagram of a smaller schema."
+  truncated: The schema has more columns than one read takes; the last tables are missing from the diagram.
   relations: Show relations (this table and the tables it references or that reference it)
   relations_button: Relations
   relations_title: "Relations · %{table}"
@@ -561,6 +565,7 @@ find:
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: Auto arrange
+  reload_tip: Read this schema from the database again
   centre_tag: centre
   conn_open: Diagram of this schema
   act_open: "Diagram: current connection and schema"

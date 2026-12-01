@@ -48,7 +48,12 @@ impl Locus {
                 .text_color(t.tx5)
         };
         let schema = tr.diagram.as_ref().map(|d| d.1.clone()).unwrap_or_default();
-        let mut crumb = h_flex().flex_1().min_w_0().gap(px(S4)).items_center();
+        let mut crumb = h_flex()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .gap(px(S4))
+            .items_center();
         if let Some(c) = conn {
             crumb = crumb
                 .child(self.conn_badge(c, cx))
@@ -239,7 +244,13 @@ impl Locus {
     ) -> Div {
         let t = crate::shell::theme::tokens(cx);
         let zoom = tab.read(cx).diagram_zoom_pct(cx);
-        let (t_out, t_in, t_auto, t_fit) = (tab.clone(), tab.clone(), tab.clone(), tab.clone());
+        let (t_out, t_in, t_auto, t_fit, t_reload) = (
+            tab.clone(),
+            tab.clone(),
+            tab.clone(),
+            tab.clone(),
+            tab.clone(),
+        );
         tools = tools
             .child(
                 ib(
@@ -289,6 +300,17 @@ impl Locus {
                     .on_click(move |_, _, cx| {
                         t_auto.update(cx, |t, cx| t.diagram_auto_arrange(cx))
                     }),
+            )
+            .child(
+                ib(
+                    "er-reload",
+                    crate::shell::icons::icon("refresh"),
+                    26.,
+                    false,
+                    cx,
+                )
+                .tooltip(tip(t!("erv3.reload_tip").into_owned()))
+                .on_click(move |_, _, cx| t_reload.update(cx, |t, cx| t.reload_diagram(cx))),
             );
         tools
     }

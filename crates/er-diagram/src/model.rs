@@ -595,12 +595,17 @@ impl DiagramModel {
     pub fn add_inferred(&mut self, rels: Vec<Relation>) {
         let known: std::collections::HashSet<String> =
             self.tables.iter().map(|t| t.key()).collect();
+        let mut seen: std::collections::HashSet<(String, Vec<String>)> = self
+            .relations
+            .iter()
+            .map(|x| (x.from_table.clone(), x.from_columns.clone()))
+            .collect();
         for mut r in rels {
-            let dup = self
-                .relations
-                .iter()
-                .any(|x| x.from_table == r.from_table && x.from_columns == r.from_columns);
-            if dup || !known.contains(&r.from_table) || !known.contains(&r.to_table) {
+            if !known.contains(&r.from_table) || !known.contains(&r.to_table) {
+                continue;
+            }
+            // a declared (or earlier inferred) key on the same columns wins
+            if !seen.insert((r.from_table.clone(), r.from_columns.clone())) {
                 continue;
             }
             r.inferred = true;

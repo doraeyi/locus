@@ -13,6 +13,12 @@ pub struct DiagramPane {
     pub(crate) driver: Option<Arc<locus_core::driver::AnyDriver>>,
     pub error: Option<String>,
     pub loading: bool,
+    /// What the load is doing now (shown with the spinner text).
+    pub progress: Option<String>,
+    /// Ends a load that takes too long.
+    pub(crate) timeout: Option<Task<()>>,
+    /// Writes the layout of a saved diagram (kept for a reload).
+    pub(crate) persist: bool,
     pub(crate) task: Option<Task<()>>,
     pub(crate) save: Option<Task<()>>,
     /// Loads indexes and comments of the tables after the diagram shows.

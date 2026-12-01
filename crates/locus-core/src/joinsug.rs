@@ -276,6 +276,7 @@ fn flat(s: &str) -> String {
 }
 
 /// Table names a stem may refer to: itself, `+s`, `+es`, `y` -> `ies`.
+#[cfg(test)]
 fn table_matches(stem: &str, table: &str) -> bool {
     let (s, t) = (flat(stem), flat(table));
     if s.is_empty() {
@@ -327,26 +328,58 @@ pub fn infer_fks(
             }
         })
         .collect();
+    // Tables by their flat name, so a stem finds its candidates without
+    // scanning every table (a schema may have thousands).
+    let mut by_flat: std::collections::HashMap<String, Vec<usize>> =
+        std::collections::HashMap::new();
+    for (i, (rt, _, _)) in pks.iter().enumerate() {
+        by_flat.entry(flat(rt)).or_default().push(i);
+    }
+    // declared key columns, lower-cased
+    let covered: std::collections::HashSet<(String, String)> = declared
+        .iter()
+        .flat_map(|fk| {
+            fk.columns
+                .iter()
+                .map(|c| (fk.table.to_ascii_lowercase(), c.to_ascii_lowercase()))
+        })
+        .collect();
     let mut out = Vec::new();
     for (t, cols) in tables {
+        let t_lower = t.to_ascii_lowercase();
         for c in cols {
             let Some(stem) = id_stem(&c.name) else {
                 continue;
             };
-            let covered = declared
-                .iter()
-                .any(|fk| is(&fk.table, t) && fk.columns.iter().any(|x| is(x, &c.name)));
-            if covered {
+            if covered.contains(&(t_lower.clone(), c.name.to_ascii_lowercase())) {
                 continue;
             }
             let fam = type_family(&c.type_name);
-            // prefer an exact name over a plural
-            let mut hits: Vec<&(&str, &str, String)> = pks
+            // the names `table_matches` accepts: s, s+"s", s+"es", y -> "ies"
+            let s = flat(stem);
+            if s.is_empty() {
+                continue;
+            }
+            let mut names = vec![s.clone(), format!("{s}s"), format!("{s}es")];
+            if let Some(b) = s.strip_suffix('y') {
+                names.push(format!("{b}ies"));
+            }
+            let mut ix: Vec<usize> = names
                 .iter()
-                .filter(|(rt, _, f)| *f == fam && table_matches(stem, rt))
+                .filter_map(|n| by_flat.get(n))
+                .flatten()
+                .copied()
+                .collect();
+            ix.sort_unstable();
+            ix.dedup();
+            // prefer an exact name over a plural
+            let mut hits: Vec<&(&str, &str, String)> = ix
+                .into_iter()
+                .map(|i| &pks[i])
+                .filter(|(_, _, f)| *f == fam)
                 .filter(|(rt, pk, _)| !(is(rt, t) && is(pk, &c.name)))
                 .collect();
-            hits.sort_by_key(|(rt, _, _)| (flat(rt) != flat(stem), rt.len()));
+            hits.sort_by_key(|(rt, _, _)| (flat(rt) != s, rt.len()));
             if let Some((rt, pk, _)) = hits.first() {
                 out.push(ForeignKey {
                     name: String::new(),

@@ -27,8 +27,9 @@ pub mod tabname;
 
 pub use batch::{Batch, BatchBuilder, Cell, ResultSet};
 pub use catalog::{
-    Catalog, CatalogFuture, ColumnInfo, DbObjectKind, ForeignKey, InfoItem, ObjectEntry,
-    ObjectKind, ObjectPage, Principal, RoutineParam, SchemaObject,
+    Catalog, CatalogFuture, ColumnInfo, DbObjectKind, ForeignKey, InfoItem,
+    MYSQL_SCHEMA_COLUMNS_SQL, ObjectEntry, ObjectKind, ObjectPage, Principal, RoutineParam,
+    SchemaColumns, SchemaObject, read_schema_columns,
 };
 pub mod dictionary;
 pub mod routine;
