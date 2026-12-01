@@ -118,6 +118,13 @@ commands!(
     SaveQuery,
     OpenSaved,
     ShowVariables,
+    ToggleGit,
+    GitCommit,
+    GitPull,
+    GitPush,
+    GitFetch,
+    GitSwitchBranch,
+    GitRefresh,
     RenameObject,
 );
 

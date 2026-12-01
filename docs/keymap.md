@@ -134,3 +134,10 @@ Generated from the action list
 | `locus::SaveQuery` | (palette only) | `Workspace` |
 | `locus::OpenSaved` | (palette only) | `Workspace` |
 | `locus::ShowVariables` | (palette only) | `Workspace` |
+| `locus::GitCommit` | (palette only) | `Workspace` |
+| `locus::GitPull` | (palette only) | `Workspace` |
+| `locus::GitPush` | (palette only) | `Workspace` |
+| `locus::GitFetch` | (palette only) | `Workspace` |
+| `locus::GitSwitchBranch` | (palette only) | `Workspace` |
+| `locus::GitRefresh` | (palette only) | `Workspace` |
+| `locus::ToggleGit` | `ctrl-shift-g` | `Workspace` |
