@@ -1,4 +1,17 @@
 # Changelog
+## 0.4.0 (2026-12-01)
+
+### Features
+
+- SQL Server: a new switch on the TLS page accepts server certificates with a negative serial number (off by default). Test connection now reads the version with `SELECT @@VERSION` instead of `SELECT VERSION()`, which SQL Server rejected. (#70)
+- Schema panel: click a table or view to select it (Up / Down move the selection) and press F2, or use "Rename…" in its right-click menu or the palette, to rename it in place. Enter renames, Esc cancels. The statement is built per engine (MySQL / MariaDB RENAME TABLE, PostgreSQL ALTER TABLE / ALTER VIEW, Oracle and SQLite ALTER TABLE, SQL Server sp_rename; views where the engine can do it in one statement) and goes through the Production guard and the audit log. A database error is shown in a toast and the field keeps what you typed; open Structure tabs follow the new name.
+
+### Fixes
+
+#### Fix RUSTSEC-2026-0620 by updating curve25519-dalek to 5.1.0
+
+Updates the transitive `curve25519-dalek` dependency from 5.0.0 to 5.1.0 to clear the cargo-deny advisory for the AVX-512 scalar multiplication bug.
+
 ## 0.3.2 (2026-11-28)
 
 ### Fixes
