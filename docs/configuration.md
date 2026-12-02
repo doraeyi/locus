@@ -71,7 +71,7 @@ The optional `git` object has these fields:
 
 ## Product environment variables
 
-These are declared in `locus-settings::env`; `LOCUS_DATA_DIR`, `LOCUS_LOG`, and `RUST_LOG` are
+These are declared in `locus_settings::env`; `LOCUS_DATA_DIR`, `LOCUS_LOG`, and `RUST_LOG` are
 listed for discoverability but are read by their owning lower-level crates.
 
 | Variable | Type / default | Builds | Meaning |

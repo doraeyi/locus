@@ -8,12 +8,12 @@ root.
 
 | Hook | Where | How a feature uses it |
 |---|---|---|
-| Rail slot + right panel | `crates/app/src/panels/mod.rs` (`PANELS`, `Locus::panel_content`), `RightPanel` in `crates/locus-core/src/spaces.rs` | Add a `RightPanel` variant (saved by name in `spaces.json`; a name this build lacks loads as `Unknown`), a `PanelSpec` (rail button id, icon, tooltip key, title key) and an arm in `panel_content` returning header buttons and rows. The rail (`crates/app/src/shell/rail.rs`) draws the buttons from `PANELS` |
+| Rail slot + right panel | `crates/app/src/panels/mod.rs` (`PANELS`, `Locus::panel_content`), `RightPanel` in `crates/locus-core/src/workspace/spaces.rs` | Add a `RightPanel` variant (saved by name in `spaces.json`; a name this build lacks loads as `Unknown`), a `PanelSpec` (rail button id, icon, tooltip key, title key) and an arm in `panel_content` returning header buttons and rows. The rail (`crates/app/src/shell/rail.rs`) draws the buttons from `PANELS` |
 | Palette command | `crates/app/src/palette/mod.rs` (`ACTIONS`), `Shortcut` and `Locus::perform` in `crates/app/src/shell/shortcuts.rs` | Add a `Shortcut` variant, an `ACTIONS` row (label key, shortcut text or `""`) and a `perform` arm. A key binding goes into `shortcut()` in the same file; the Settings tab's Shortcuts list follows `ACTIONS` |
 | Tab decoration | `Locus::render_tab_row` in `crates/app/src/shell/tab_list.rs` | The row is icon, label, then the close button; a per-tab marker (the Git status letter, `Locus::git_tab_marker`) goes between the label and `close` |
 | Status-bar item | `Locus::render_status_bar` in `crates/app/src/shell/statusbar.rs` | Children after `left` (connection state); the Git item (`Locus::git_status_item`) sits there |
-| Settings section | `crates/app/src/settings/page.rs` (`CATS`, `Ctl`, `DEFS`), `Settings` in `crates/locus-core/src/settings.rs` | A field with `#[serde(default)]` in `Settings` (old `settings.json` keeps loading), a `Ctl` variant and `DEFS` row (category, label / description keys); add a `Cat` for a new category |
-| Space folder | `Space::folder` (`crates/app/src/shell/mod.rs`), `SpaceData::folder` (`crates/locus-core/src/spaces.rs`), `bind_folder` / `set_folder` / `save_tab` in `crates/app/src/shell/files.rs` | The Git panel reads the bound folder (`Locus::sync_git`, called from `set_folder`, `switch_space` and start-up) and refreshes after a save in `save_tab` |
+| Settings section | `crates/app/src/settings/page.rs` (`CATS`, `Ctl`, `DEFS`), `Settings` in `crates/settings/src/settings.rs` | A field with `#[serde(default)]` in `Settings` (old `settings.json` keeps loading), a `Ctl` variant and `DEFS` row (category, label / description keys); add a `Cat` for a new category |
+| Space folder | `Space::folder` (`crates/app/src/shell/mod.rs`), `SpaceData::folder` (`crates/locus-core/src/workspace/spaces.rs`), `bind_folder` / `set_folder` / `save_tab` in `crates/app/src/shell/files.rs` | The Git panel reads the bound folder (`Locus::sync_git`, called from `set_folder`, `switch_space` and start-up) and refreshes after a save in `save_tab` |
 | Strings | `crates/app/locales/en.yml`, `crates/app/locales/zh-TW.yml` | One top-level section per feature (`git:` is one); every locale file (en, zh-TW, zh-CN) gets every key |
 
 ## Git panel
@@ -45,14 +45,14 @@ Implemented (issue #26). It uses every hook above:
 The **MCP server** exists ([mcp.md](mcp.md) for users). Where it sits:
 
 - **Server**: `crates/mcp` (`locus-mcp`, no GPUI) on `locus-core`: `access` (Off /
-  Read-only / Read-write per connection, then `locus_core::guard::decide` with the
+  Read-only / Read-write per connection, then `locus_core::connection::guard::decide` with the
   connection's `env`), `guard` (Host / Origin / bearer token / body size), `format`
   (compact TSV), `exec` (statements on a pinned session, 30 s timeout, read-only
   transaction), `tools` and `server` (rmcp Streamable HTTP, stateless, on 127.0.0.1).
-  Every statement goes to `locus_core::audit` with `source: mcp`. It opens its own
+  Every statement goes to `locus_core::connection::audit` with `source: mcp`. It opens its own
   `AnyDriver` per connection, never the app's `Pool` sessions.
 - **App side**: `crates/app/src/mcp/`: the `Mcp` entity (start / stop from the settings
-  `mcp_enabled` / `mcp_port`, token in Credential Manager via `locus_core::creds`), the
+  `mcp_enabled` / `mcp_port`, token in Credential Manager via `locus_core::connection::creds`), the
   `Host` it gives the server (connections, passwords, confirmations, events),
   Settings › MCP (`page.rs`, category `Cat::Mcp`) and the status-bar item
   (`Locus::render_mcp_status`). The Production confirmation is

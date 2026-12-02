@@ -153,14 +153,14 @@ env_var!(
     "Optional global Scoop root used to identify package-managed installs.",
     false
 );
-env_var!(
-    GODEBUG,
-    "GODEBUG",
-    "string",
-    "unset",
-    "Passed through to the sidecar process when set.",
-    false
-);
+pub const GODEBUG: EnvVar = EnvVar {
+    name: "GODEBUG",
+    value_type: "string",
+    default: "unset",
+    doc: "Passed through to the sidecar process when set.",
+    dev_only: false,
+    documentation_only: true,
+};
 
 /// Lower-layer variables are listed for discoverability but read by their owning crates.
 pub const DATA_DIR: EnvVar = EnvVar {
@@ -223,7 +223,11 @@ pub fn raw_string(v: &EnvVar) -> Option<String> {
 
 /// Reads a flag whose presence is true except for the explicit false spellings.
 pub fn flag(v: &EnvVar) -> bool {
-    raw_string(v).is_some_and(|s| !s.eq_ignore_ascii_case("false") && s != "0")
+    flag_value(raw_string(v).as_deref())
+}
+
+fn flag_value(value: Option<&str>) -> bool {
+    value.is_some_and(|s| !s.eq_ignore_ascii_case("false") && s != "0")
 }
 
 /// Reads a typed value without changing the environment string's whitespace.
@@ -236,9 +240,14 @@ pub fn os_string(v: &EnvVar) -> Option<OsString> {
     std::env::var_os(v.name)
 }
 
-/// Whether the variable exists, including an empty value.
+/// Whether a non-flag variable exists, including an empty value; flag values
+/// are checked for their enabled state.
 pub fn is_set(v: &EnvVar) -> bool {
-    os_string(v).is_some()
+    if matches!(v.value_type, "flag" | "flag/string") {
+        flag(v)
+    } else {
+        os_string(v).is_some()
+    }
 }
 
 #[cfg(test)]
@@ -253,5 +262,15 @@ mod tests {
             assert!(names.insert(var.name), "duplicate env var: {}", var.name);
             assert!(!var.doc.trim().is_empty(), "missing doc: {}", var.name);
         }
+    }
+
+    #[test]
+    fn flag_false_spellings_are_disabled() {
+        assert!(!flag_value(None));
+        assert!(!flag_value(Some("0")));
+        assert!(!flag_value(Some("false")));
+        assert!(!flag_value(Some("FALSE")));
+        assert!(flag_value(Some("1")));
+        assert!(flag_value(Some("debug")));
     }
 }

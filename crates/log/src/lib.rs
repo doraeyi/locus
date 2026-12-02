@@ -3,8 +3,8 @@
 //! - **One logger for everything.** [`init`] installs a [`log::Log`], so the
 //!   plain `log::info!` calls of every crate, and of dependencies, go through
 //!   the same filter and sinks. Existing calls need no rewrite.
-//! - **Scopes.** A [`Logger`] names a subsystem under its crate
-//!   (`locus_core::connection::pool`, `locus_mcp::http`) so it can be filtered on its own,
+//! - **Scopes.** A [`Logger`] names a scope under its crate
+//!   (`locus_core::pool`, `locus_mcp::http`) so it can be filtered on its own,
 //!   across modules. Make one with [`scoped!`] and log with
 //!   `info!(LOG => "...")`; without `LOG =>` the macros log under the module
 //!   path, like `log::info!`.
@@ -406,11 +406,11 @@ mod tests {
 
     #[test]
     fn scopes_nest_up_to_the_limit() {
-        const ROOT: Logger = Logger::new("locus_core::connection");
+        const ROOT: Logger = Logger::new("locus_core");
         const POOL: Logger = scoped!(ROOT => "pool");
-        assert_eq!(POOL.target(), "locus_core::connection::pool");
+        assert_eq!(POOL.target(), "locus_core::pool");
         let deep = POOL.scoped("a").scoped("b").scoped("c");
-        assert_eq!(deep.target(), "locus_core::connection::pool::a::b");
+        assert_eq!(deep.target(), "locus_core::pool::a::b");
     }
 
     #[test]

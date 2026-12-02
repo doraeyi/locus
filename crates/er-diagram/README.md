@@ -75,7 +75,7 @@ Demo: `ER_EDGE=smooth|bezier`, `ER_DENSITY=keys|header`, `ER_MINIMAP=0`, `ER_SEA
 - JOIN path: `join_path(quote)` on the selected tables (Shift+click) finds the shortest chain of
   declared foreign keys (`join_paths`, intermediate tables allowed), highlights it and sends
   `InsertSql(join_sql(..))`; several of the same length open a chooser. Pure and tested.
-- Inferred relations: `DiagramModel::add_inferred` (the app feeds `locus_core::joinsug::infer_fks`:
+- Inferred relations: `DiagramModel::add_inferred` (the app feeds `locus_core::query::joinsug::infer_fks`:
   `customer_id` / `customerId` → `customer(s)` with a compatible one-column PK, no FK declared).
   Drawn dashed and grey, tooltip `Labels::inferred`; `set_show_inferred` (default on). Not used for
   JOIN paths or Mermaid, not counted as foreign keys.

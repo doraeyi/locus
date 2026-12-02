@@ -1752,7 +1752,6 @@ dependencies = [
  "db-core",
  "db-mysql",
  "locus-log",
- "locus-settings",
  "mysql_async",
  "parking_lot 0.13.0",
  "tokio",

@@ -76,7 +76,7 @@ Redis connections are never offered (they have no SQL).
   on the server as well (KILL / interrupt).
 - **Same guard as your tabs.** All SQL is split with the editor's statement splitter, classified
   by the same classifier as the Production guard, and decided with
-  `locus_core::guard::decide` for the connection's environment. Unsure text (an unterminated
+  `locus_core::connection::guard::decide` for the connection's environment. Unsure text (an unterminated
   string, a MySQL `/*! … */` comment, an unknown keyword) counts as a write.
 - **Defence in depth for Read-only.** Besides the classifier, a read-only connection's session is
   read-only on the server, and its statements run inside a read-only transaction:

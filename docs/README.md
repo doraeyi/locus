@@ -8,11 +8,14 @@ SQLite / Redis drivers, a Go sidecar for Oracle. This is a map of the source cod
 | Path | What it is |
 |---|---|
 | `crates/app` | The `locus` binary: GPUI views only, one module per feature (table below). `locales/` (every user-visible string), `assets/` (icon, resource file), `build.rs` |
-| `crates/locus-core` | Everything without GPUI: saved files, credentials, driver dispatch and pool, Production guard / audit, grid filter / copy / export, plan model, palette matching. `cargo test -p locus-core` runs without a window |
+| `crates/locus-core` | Everything without GPUI: connection and workspace state, driver dispatch and pool, Production guard / audit, grid filter / copy / export, plan model, palette matching. `cargo test -p locus-core` runs without a window |
 | `crates/db-core` | Driver interface (query / stream / cancel / catalog), columnar results, SQL classifier and formatter |
 | `crates/db-mysql`, `crates/db-postgres`, `crates/db-sqlite`, `crates/db-sidecar-client` | Drivers: MySQL / MariaDB, PostgreSQL, SQLite (bundled, file path), the Go sidecar client |
 | `crates/db-redis` | Redis driver (redis-rs, tokio): raw commands as reply trees, paged SCAN / HSCAN / LRANGE / SSCAN / ZRANGE / XRANGE readers. Not a `db_core::Driver` |
 | `crates/er-diagram` | Relationship-diagram view (GPUI) and its model |
+| `crates/paths` | Platform paths for user data, updates, sidecars and SSH known hosts |
+| `crates/log` | Shared logging filters, sinks, scopes and timing helpers |
+| `crates/settings` | Settings model, product environment variables and data-file helpers |
 | `sidecar/` | Go sidecar (`PROTOCOL.md`) |
 | `docs/` | This file, `extensions.md` |
 
@@ -29,7 +32,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle. This is a map of the source cod
 | | `style.rs`, `motion.rs`, `theme.rs`, `icons.rs` | Small widgets and window gradient, sidebar motion, design tokens, app icons |
 | `panels/` | `mod.rs` | Right-panel registry (`PANELS`): the slot for side panels, see `docs/extensions.md` |
 | `saved/` | `mod.rs`, `page.rs`, `ops.rs` | Saved queries and snippets: shared store entity, the Saved tab, saving the editor text, palette `*` entries |
-| `palette/` | `mod.rs` | Command palette (`ACTIONS`, scopes, fuzzy match from `locus_core::palette_scope`) |
+| `palette/` | `mod.rs` | Command palette (`ACTIONS`, scopes, fuzzy match from `locus_core::util::palette_scope`) |
 | `connections/` | `form.rs`, `list.rs`, `meta.rs`, `objects.rs`, `ops.rs` | Connection dialog, sidebar connection rows, server version / round trip, database-object tree, Space connection operations |
 | `query/` | `tab.rs`, `editor.rs`, `completion.rs`, `run.rs`, `params.rs`, `tools.rs`, `status.rs` | Query tab entity, SQL editor with the large-file limit, autocomplete, run / cancel, Format / Find / Explain, status bar entity |
 | `query/` | `tab.rs`, `editor.rs`, `completion.rs`, `run.rs`, `export.rs`, `tools.rs`, `status.rs` | Query tab entity, SQL editor with the large-file limit, autocomplete, run / cancel, export dialog and jobs, Format / Find / Explain, status bar entity |
@@ -49,16 +52,19 @@ SQLite / Redis drivers, a Go sidecar for Oracle. This is a map of the source cod
 
 | File | What it does |
 |---|---|
-| `store.rs`, `creds.rs`, `settings.rs`, `spaces.rs` | `connections.json` (no password), Windows Credential Manager, `settings.json`, `spaces.json`; `LOCUS_DATA_DIR` relocates all files (UI tests) |
-| `history.rs` | History entries, cap per connection, `history.json` load / save, filtering and time formatting |
-| `redis.rs` | Redis config from a saved connection, command classification (read / write / dangerous), console line splitter, key namespace tree, reply and value formatting, tab specs |
-| `driver.rs`, `pool.rs` | Driver dispatch per connection kind, shared lazy connections |
-| `guard.rs`, `audit.rs` | Production guard decisions, `audit.log` |
-| `apply.rs` | Apply staged grid edits in one transaction |
-| `import/` | Import wizard logic: streamed CSV / sheet reading, encoding sniffing, conversion, type inference, per-engine INSERT / CREATE SQL, the batched run |
-| `rowfilter.rs`, `copyfmt.rs`, `export.rs`, `export_xlsx.rs`, `export_stream.rs`, `fmt.rs` | Result filter language, copy formats, export writers (CSV / TSV / JSON / JSON Lines / xlsx / SQL / Markdown / HTML), server streaming export, number / duration formatting |
-| `selstats.rs`, `fknav.rs` | Selection statistics (exact decimals), foreign-key lookup SQL |
-| `plan.rs` | EXPLAIN plan model per engine |
-| `activity.rs` | Server activity: SQL per engine, session rows, filter / sort, kill statements |
-| `params.rs`, `saved.rs`, `joinsug.rs` | Query placeholders and binding, saved-query / snippet files, FK JOIN suggestions |
-| `palette_scope.rs`, `sqlrefs.rs`, `status.rs` | Palette scopes and fuzzy match, table references of a statement, run phase and error titles |
+| `connection/store.rs`, `connection/creds.rs` | `connections.json` (no password), Windows Credential Manager |
+| `workspace/spaces.rs`, `workspace/history.rs`, `workspace/saved.rs` | `spaces.json`, history entries and `history.json`, saved queries and snippets |
+| `redis/redis.rs` | Redis config from a saved connection, command classification (read / write / dangerous), console line splitter, key namespace tree, reply and value formatting, tab specs |
+| `connection/driver.rs`, `connection/pool.rs` | Driver dispatch per connection kind, shared lazy connections |
+| `connection/guard.rs`, `connection/audit.rs` | Production guard decisions, `audit.log` |
+| `query/apply.rs` | Apply staged grid edits in one transaction |
+| `data_io/import/` | Import wizard logic: streamed CSV / sheet reading, encoding sniffing, conversion, type inference, per-engine INSERT / CREATE SQL, the batched run |
+| `grid/rowfilter.rs`, `util/copyfmt.rs`, `data_io/export*.rs`, `util/fmt.rs` | Result filter language, copy formats, export writers (CSV / TSV / JSON / JSON Lines / xlsx / SQL / Markdown / HTML), server streaming export, number / duration formatting |
+| `grid/selstats.rs`, `grid/fknav.rs` | Selection statistics (exact decimals), foreign-key lookup SQL |
+| `query/plan.rs` | EXPLAIN plan model per engine |
+| `connection/activity.rs` | Server activity: SQL per engine, session rows, filter / sort, kill statements |
+| `query/params.rs`, `workspace/saved.rs`, `query/joinsug.rs` | Query placeholders and binding, saved-query / snippet files, FK JOIN suggestions |
+| `util/palette_scope.rs`, `query/sqlrefs.rs`, `query/status.rs` | Palette scopes and fuzzy match, table references of a statement, run phase and error titles |
+
+Settings, environment-variable declarations and shared data-file helpers live in
+`crates/settings`; platform data paths live in `crates/paths`, and logging in `crates/log`.

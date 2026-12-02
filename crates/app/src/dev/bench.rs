@@ -205,7 +205,7 @@ impl Bench {
                     if self.scene == "stream" {
                         let t = Instant::now();
                         self.wb.update(cx, |wb, cx| wb.run(window, cx));
-                        if locus_settings::env::is_set(&locus_settings::env::BENCH_TRACE) {
+                        if locus_settings::env::flag(&locus_settings::env::BENCH_TRACE) {
                             eprintln!("trace run {:.3} ms", t.elapsed().as_secs_f64() * 1000.0);
                         }
                     }

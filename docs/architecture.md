@@ -63,11 +63,11 @@ For a normal in-process SQL engine such as DuckDB, add or update these files:
    example `ident_fold`, `set_read_only`, and `session`).
 3. `crates/locus-core/Cargo.toml`: add the `db-duckdb` dependency.
 4. `crates/locus-core/src/connection/store.rs`: add the `DbKind` variant with
-   its serde spelling and any supported URL schemes. Do not change existing
-   variant spellings.
+   its serde spelling. Do not change existing variant spellings; URL schemes
+   belong in the `EngineSpec` fields below.
 5. `crates/locus-core/src/connection/engine.rs`: add one `EngineSpec` entry
    describing its label, connection fields, SQL capabilities, quoting, and
-   other static facts.
+   other static facts, including `url_schemes` and `tls_url_scheme`.
 6. `crates/locus-core/src/connection/driver.rs`: add its connector function and
    one `CONNECTORS` entry. The existing generic connection path handles SSH,
    logging, and read-only initialization.

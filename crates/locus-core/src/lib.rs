@@ -49,16 +49,59 @@ mod dependency_order_test {
 
     fn refs(path: &Path) -> Vec<String> {
         let text = fs::read_to_string(path).unwrap();
-        text.lines()
-            .filter_map(|line| {
-                let start = line.find("crate::")?;
-                let tail = &line[start + 7..];
-                let end = tail
-                    .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                    .unwrap_or(tail.len());
-                Some(tail[..end].to_string())
-            })
-            .collect()
+        fn first_ident(text: &str) -> Option<String> {
+            let ident: String = text
+                .trim_start()
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            (!ident.is_empty()).then_some(ident)
+        }
+
+        fn grouped_refs(group: &str, refs: &mut Vec<String>) {
+            let mut depth = 0;
+            let mut start = 0;
+            for (index, ch) in group.char_indices() {
+                match ch {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    ',' if depth == 0 => {
+                        if let Some(target) = first_ident(&group[start..index]) {
+                            refs.push(target);
+                        }
+                        start = index + ch.len_utf8();
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(target) = first_ident(&group[start..]) {
+                refs.push(target);
+            }
+        }
+
+        let mut refs = Vec::new();
+        for (start, _) in text.match_indices("crate::") {
+            let tail = text[start + "crate::".len()..].trim_start();
+            if let Some(group) = tail.strip_prefix('{') {
+                let mut depth = 1;
+                for (end, ch) in group.char_indices() {
+                    match ch {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                grouped_refs(&group[..end], &mut refs);
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            } else if let Some(target) = first_ident(tail) {
+                refs.push(target);
+            }
+        }
+        refs
     }
 
     #[test]
