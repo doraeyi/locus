@@ -2,4 +2,4 @@
 default: patch
 ---
 
-# SQL Server: a trailing comment after a bracketed identifier no longer breaks the row count or column view; empty `LOCUS_THEME` and `LOCUS_DATA_DIR` values fall back to their normal defaults.
+# SQL Server: a comment after a `[bracketed]` name no longer breaks the row count or the column view. An empty `LOCUS_THEME` no longer overrides the theme picked in Settings or pinned to a Space.
