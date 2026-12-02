@@ -77,7 +77,7 @@ listed for discoverability but are read by their owning lower-level crates.
 | Variable | Type / default | Builds | Meaning |
 |---|---|---|---|
 | `LOCUS_LANG` | string; unset | All | Overrides the interface language. A present empty string is an explicit value and resolves to English. |
-| `LOCUS_THEME` | string; unset | All | Pins theme to `light` or `dark`; other values follow system appearance. |
+| `LOCUS_THEME` | string; unset | All | Pins theme to `light` or `dark`; empty is unset, and other values follow system appearance. |
 | `LOCUS_GLASS` | presence flag; unset | All | Enables the experimental glass surface; value `debug` also enables diagnostics. |
 | `LOCUS_SIDECAR` | path; unset | All | Sidecar executable path, checked before automatic discovery. |
 | `LOCUS_SYNTAX_LIMIT` | unsigned integer; `1048576` | All | Maximum SQL buffer size parsed for syntax highlighting, in bytes. |
@@ -93,13 +93,13 @@ listed for discoverability but are read by their owning lower-level crates.
 | `SCOOP` | path; unset | All | Optional Scoop root used to detect package-managed installation. |
 | `SCOOP_GLOBAL` | path; unset | All | Optional global Scoop root used for the same detection. |
 | `GODEBUG` | string; unset | All | Passed through to the sidecar process when set. |
-| `LOCUS_DATA_DIR` | path; `%APPDATA%\Locus` | All | Relocates user data; read by `locus-paths`. |
+| `LOCUS_DATA_DIR` | path; `%APPDATA%\Locus` | All | Relocates user data; an empty value is unset; read by `locus-paths`. |
 | `LOCUS_LOG` | filter string; Locus `info`, dependencies `warn` | All | Log filter; read by `locus-log`. |
 | `RUST_LOG` | filter string; fallback only | All | Fallback log filter when `LOCUS_LOG` is unset; read by `locus-log`. |
 
 Environment values are read using the declared helpers; string helpers treat an empty value as
-unset. `LOCUS_LANG`, `LOCUS_THEME`, and `LOCUS_DEMO_ENV` preserve their existing explicit-empty
-behavior; path and presence checks likewise preserve empty values where the prior code did.
+unset. `LOCUS_LANG` and `LOCUS_DEMO_ENV` preserve their explicit-empty behavior. `LOCUS_THEME` and
+`LOCUS_DATA_DIR` treat empty values as unset.
 
 ## Build-time variables
 

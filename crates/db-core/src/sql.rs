@@ -114,6 +114,10 @@ pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
             b'/' if b.get(i + 1) == Some(&b'*') => {
                 i = sql[i + 2..].find("*/").map_or(n, |p| i + 2 + p + 2);
             }
+            b'[' => {
+                has_code = true;
+                i = bracketed_end(b, i).unwrap_or(n);
+            }
             b'\'' | b'"' | b'`' => {
                 has_code = true;
                 i = quoted_end(b, i);
@@ -288,6 +292,22 @@ fn quoted_end(b: &[u8], i: usize) -> usize {
         }
     }
     b.len()
+}
+
+fn bracketed_end(b: &[u8], i: usize) -> Option<usize> {
+    let mut j = i + 1;
+    while j < b.len() {
+        if b[j] == b']' {
+            if b.get(j + 1) == Some(&b']') {
+                j += 2;
+            } else {
+                return Some(j + 1);
+            }
+        } else {
+            j += 1;
+        }
+    }
+    None
 }
 
 /// The statement that contains byte offset `cursor` (a cursor sitting right
@@ -681,6 +701,8 @@ pub enum SqlDialect {
     Postgres,
     Oracle,
     Sqlite,
+    /// Bracket-quoted identifiers.
+    SqlServer,
 }
 
 /// End of the code in `sql`: the byte after the last character that is not
@@ -699,6 +721,9 @@ fn code_end(sql: &str, d: SqlDialect) -> Option<usize> {
             i = sql[i..].find('\n').map_or(n, |p| i + p);
         } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
             i += 2 + sql[i + 2..].find("*/")? + 2;
+        } else if c == b'[' && d == SqlDialect::SqlServer {
+            i = bracketed_end(b, i)?;
+            end = i;
         } else if matches!(c, b'\'' | b'"' | b'`') {
             let mut j = i + 1;
             loop {
@@ -810,6 +835,25 @@ mod tests {
         );
         assert_eq!(parts(""), Vec::<&str>::new());
         assert_eq!(parts("  ;; \n ; "), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn sqlserver_bracket_identifiers_protect_statement_boundaries_and_comments() {
+        let sql = "SELECT [a;it's -- still an identifier] FROM [t]]x]; SELECT 2";
+        assert_eq!(
+            parts(sql),
+            [
+                "SELECT [a;it's -- still an identifier] FROM [t]]x]",
+                "SELECT 2"
+            ]
+        );
+        assert_eq!(
+            select_body(
+                "SELECT [a;it's -- still an identifier] FROM [t]]x] -- trailing",
+                SqlDialect::SqlServer
+            ),
+            Some("SELECT [a;it's -- still an identifier] FROM [t]]x]".into())
+        );
     }
 
     #[test]

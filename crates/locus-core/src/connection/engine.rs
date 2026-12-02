@@ -253,7 +253,7 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: true,
         identifier_fold: Fold::Keep,
         quote_style: QuoteStyle::Bracket,
-        statement_dialect: db_core::sql::SqlDialect::Sqlite,
+        statement_dialect: db_core::sql::SqlDialect::SqlServer,
         copy_dialect: crate::util::copyfmt::Dialect::SqlServer,
         routine_dialect: None,
         mcp_read_only_transaction: None,
@@ -387,5 +387,9 @@ mod tests {
         assert!(!spec(DbKind::Redis).is_sql);
         assert_eq!(spec(DbKind::Mysql).quote_identifier("a`b"), "`a``b`");
         assert_eq!(spec(DbKind::SqlServer).quote_identifier("a]b"), "[a]]b]");
+        assert_eq!(
+            spec(DbKind::SqlServer).statement_dialect,
+            db_core::sql::SqlDialect::SqlServer
+        );
     }
 }

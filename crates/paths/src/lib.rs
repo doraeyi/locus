@@ -25,9 +25,13 @@ fn data_dir_override() -> Option<PathBuf> {
     env("LOCUS_DATA_DIR").map(PathBuf::from)
 }
 
-/// Whether `LOCUS_DATA_DIR` was present, including an empty value.
+/// Whether `LOCUS_DATA_DIR` has a non-empty value.
 pub fn data_dir_override_is_set() -> bool {
-    std::env::var_os("LOCUS_DATA_DIR").is_some()
+    data_dir_override_is_set_from(std::env::var_os("LOCUS_DATA_DIR"))
+}
+
+fn data_dir_override_is_set_from(value: Option<OsString>) -> bool {
+    value.is_some_and(|v| !v.is_empty())
 }
 
 /// User data (roaming): `%APPDATA%\Locus`, or `LOCUS_DATA_DIR`.
@@ -148,6 +152,13 @@ mod tests {
         );
         assert_eq!(data_dir_from(None, None), None);
         assert_eq!(data_dir_from(None, Some(OsString::new())), None);
+    }
+
+    #[test]
+    fn data_dir_override_empty_is_not_set() {
+        assert!(!data_dir_override_is_set_from(None));
+        assert!(!data_dir_override_is_set_from(Some(OsString::new())));
+        assert!(data_dir_override_is_set_from(Some(OsString::from("path"))));
     }
 
     #[test]

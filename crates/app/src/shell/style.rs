@@ -222,7 +222,7 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
         2 => Some("dark".to_string()),
         _ => None,
     };
-    let pick = locus_settings::env::raw_string(&locus_settings::env::THEME)
+    let pick = locus_settings::env::string(&locus_settings::env::THEME)
         .or(space_pin)
         .or(s.theme.clone())
         .unwrap_or_default();
