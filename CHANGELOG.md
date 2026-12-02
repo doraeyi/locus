@@ -1,4 +1,18 @@
 # Changelog
+## 0.5.0 (2026-12-02)
+
+### Features
+
+- Git panel: the folder bound to a Space is its work tree. The right rail has a Git panel (Ctrl+Shift+G) with the branch switcher (list, create, switch), ahead / behind, Fetch, Pull, Push (cancellable, git's own messages shown), staged and unstaged changes with stage, unstage and confirmed discard, a commit box (Ctrl+Enter, amend, "commit all" when nothing is staged, hooks respected) and paged history with per-file history. A click opens a read-only diff tab (unified or side by side, SQL colours). Tabs of changed files show M / A / U / C, the status bar shows `branch · N changes`, and committing warns about passwords in connection URLs, `password=` lines, private keys and `.env` files. It runs your installed git, so your credentials and hooks apply; Settings › Git sets the executable, pull mode, auto-fetch and the credential scan.
+- Built-in MCP server (Settings › MCP, off by default): Claude Code, Cursor and other MCP clients can list connections, read schemas, explain and run SQL over `http://127.0.0.1:7781/mcp` with a bearer token. Each connection has MCP access Off / Read-only / Read-write (Production defaults to read-only); a Production write asks in Locus first, MCP runs show in the status bar and in History with an MCP badge, and every statement is audited.
+
+### Fixes
+
+- The relationship diagram of a table opens on large schemas (Oracle EBS has thousands of tables): the columns of the whole schema are read in a few statements instead of one request per table, the result is kept for the session (the Reload button and the Schema panel's refresh clear it), only the tables around the chosen one are drawn, and a load that does not finish within a minute stops with a message instead of an endless spinner.
+- `locus.log` records connections, SSH tunnels, queries, transactions, MCP requests, Git commands and updates, so it is worth attaching to a bug report. It never holds query data, parameter values or passwords, and a script logs one line per run. Set the level per area with `LOCUS_LOG` or `"log"` in `settings.json`.
+- Fix Oracle autocomplete on large schemas such as E-Business Suite `APPS`: `apps.` and `fnd_user.` now work in lower case (unquoted names fold to upper case, PostgreSQL's to lower case), synonyms are suggested and their columns resolved through `ALL_SYNONYMS`, and names are fetched by the typed prefix instead of a capped, sorted list that cut off at "M". A failed catalog read is no longer remembered, so the next keystroke asks again.
+- SQL Server: a comment after a `[bracketed]` name no longer breaks the row count or the column view. An empty `LOCUS_THEME` no longer overrides the theme picked in Settings or pinned to a Space.
+
 ## 0.4.0 (2026-12-01)
 
 ### Features
