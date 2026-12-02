@@ -271,7 +271,7 @@ impl QueryTab {
         if let Some(job) = &mut self.job {
             job.canceller = Some(canceller);
         }
-        self.trace.stmt_mark = Instant::now();
+        self.trace.mark_stmt();
         self.ui.timing.exec_start.get_or_insert_with(Instant::now);
         cx.notify();
     }
@@ -295,14 +295,14 @@ impl QueryTab {
             let i = self.next_index();
             let elapsed = self.trace.stmt_mark.elapsed();
             let msg_kind = kind(rows);
-            self.log_stmt_end(i, &msg_kind, elapsed);
+            self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
             self.out.messages.push(Message {
                 index: i,
                 sql: self.stmt_text(i),
                 kind: msg_kind,
                 elapsed,
             });
-            self.trace.stmt_mark = Instant::now();
+            self.trace.mark_stmt();
         }
     }
 
@@ -363,7 +363,6 @@ impl QueryTab {
             );
         }
         if LOG.enabled(log::Level::Warn)
-            && self.limit.is_none()
             && self.ui.timing.exec_start.is_some()
             && elapsed > Duration::from_secs(30)
         {
@@ -396,14 +395,14 @@ impl QueryTab {
                 let i = self.next_index();
                 let elapsed = self.trace.stmt_mark.elapsed();
                 let msg_kind = MsgKind::Affected(rows);
-                self.log_stmt_end(i, &msg_kind, elapsed);
+                self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
                 self.out.messages.push(Message {
                     index: i,
                     sql: self.stmt_text(i),
                     kind: msg_kind,
                     elapsed,
                 });
-                self.trace.stmt_mark = Instant::now();
+                self.trace.mark_stmt();
                 cx.notify();
             }
             QueryEvent::Finished(outcome) => self.finish(outcome, window, cx),
@@ -615,7 +614,7 @@ impl QueryTab {
                         let i = self.next_index();
                         let elapsed = self.trace.stmt_mark.elapsed();
                         let msg_kind = MsgKind::Cancelled(0);
-                        self.log_stmt_end(i, &msg_kind, elapsed);
+                        self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
                         self.out.messages.push(Message {
                             index: i,
                             sql: self.stmt_text(i),
@@ -636,7 +635,7 @@ impl QueryTab {
                     let i = self.next_index();
                     let elapsed = self.trace.stmt_mark.elapsed();
                     let msg_kind = MsgKind::Error(e.clone(), 0);
-                    self.log_stmt_end(i, &msg_kind, elapsed);
+                    self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
                     self.out.messages.push(Message {
                         index: i,
                         sql: self.stmt_text(i),

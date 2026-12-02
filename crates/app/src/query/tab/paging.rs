@@ -53,6 +53,7 @@ impl QueryTab {
         self.pg.pager_tx = Some(tx);
         self.start_count(cx);
         self.pg.paused = true;
+        self.trace.pause_timer();
         self.sync_status(cx);
         self.status.update(cx, |s, cx| {
             s.phase = Phase::Paused;
@@ -67,6 +68,7 @@ impl QueryTab {
             return;
         }
         self.pg.paused = false;
+        self.trace.resume_timer();
         self.pg.idle_task = None;
         if let Some(tx) = self.pg.pager_tx.take() {
             let _ = tx.send(true);
