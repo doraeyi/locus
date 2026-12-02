@@ -234,6 +234,22 @@ impl Driver for MysqlDriver {
         kill_session(&self.inner, session_id)
     }
 
+    fn set_read_only(&self, on: bool) {
+        MysqlDriver::set_read_only(self, on);
+    }
+
+    fn session(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>,
+    > {
+        Box::pin(async move { Ok(Box::new(MysqlDriver::session(self).await?) as Box<dyn Driver>) })
+    }
+
+    fn ident_fold(&self) -> db_core::complete::Fold {
+        db_core::complete::Fold::Keep
+    }
+
     fn quote_identifier(&self, name: &str) -> String {
         quote_identifier(name)
     }

@@ -103,11 +103,11 @@ fn cell_text(c: Cell<'_>) -> Option<String> {
 }
 
 pub(crate) fn dialect_of(d: Option<&Arc<locus_core::connection::driver::AnyDriver>>) -> Dialect {
-    match d.map(|d| &**d) {
-        Some(locus_core::connection::driver::AnyDriver::Postgres(_)) => Dialect::Postgres,
-        Some(locus_core::connection::driver::AnyDriver::Oracle(_)) => Dialect::Oracle,
-        Some(locus_core::connection::driver::AnyDriver::Sqlite(_)) => Dialect::Sqlite,
-        Some(locus_core::connection::driver::AnyDriver::SqlServer(_)) => Dialect::SqlServer,
+    match d.map(|d| locus_core::connection::engine::spec(d.engine_kind()).sql_dialect) {
+        Some(Some(locus_core::connection::engine::SqlDialect::Postgres)) => Dialect::Postgres,
+        Some(Some(locus_core::connection::engine::SqlDialect::Oracle)) => Dialect::Oracle,
+        Some(Some(locus_core::connection::engine::SqlDialect::Sqlite)) => Dialect::Sqlite,
+        Some(Some(locus_core::connection::engine::SqlDialect::SqlServer)) => Dialect::SqlServer,
         _ => Dialect::Mysql,
     }
 }

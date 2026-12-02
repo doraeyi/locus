@@ -156,7 +156,7 @@ impl Locus {
                     }))
                     .children(
                         match crate::redis::health(&c.id)
-                            .filter(|_| c.kind == locus_core::connection::store::DbKind::Redis)
+                            .filter(|_| !locus_core::connection::engine::spec(c.kind).is_sql)
                         {
                             Some(h) => Some(match h.keys {
                                 Some(n) => t!(

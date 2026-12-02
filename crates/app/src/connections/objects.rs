@@ -735,9 +735,7 @@ impl ObjectTree {
         d: &Option<Arc<AnyDriver>>,
         rows: &mut Vec<(usize, Row)>,
     ) {
-        let sqlite = d
-            .as_ref()
-            .is_some_and(|d| matches!(**d, AnyDriver::Sqlite(_)));
+        let sqlite = d.as_ref().is_some_and(|d| d.is_sqlite());
         for info in [false, true] {
             if sqlite && !info {
                 continue;

@@ -204,6 +204,18 @@ impl Driver for SqliteDriver {
         db_core::finished(Outcome::Done { rows: 0 })
     }
 
+    fn set_read_only(&self, on: bool) {
+        SqliteDriver::set_read_only(self, on);
+    }
+
+    fn session(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>,
+    > {
+        Box::pin(async move { Ok(Box::new(SqliteDriver::session(self).await?) as Box<dyn Driver>) })
+    }
+
     fn catalog(&self) -> Option<&dyn db_core::Catalog> {
         Some(self)
     }

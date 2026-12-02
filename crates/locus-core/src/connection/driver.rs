@@ -2,11 +2,14 @@
 //! through the Go sidecar. Everything above this file works on `AnyDriver`
 //! through the `Driver` trait.
 
+use crate::connection::engine;
 use crate::connection::store::{DbKind, SavedConnection, Tls};
 use db_core::{Catalog, DbError, Driver, ErrorKind, Param, QueryHandle, QueryOptions};
 use db_mysql::MysqlDriver;
 use db_sidecar_client::SidecarDriver;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -14,23 +17,47 @@ use std::time::{Duration, Instant};
 const LOG: locus_log::Logger = locus_log::scoped!("conn");
 const SIDECAR_LOG: locus_log::Logger = locus_log::scoped!("sidecar");
 
-pub enum AnyDriver {
-    Mysql(MysqlDriver),
-    Postgres(db_postgres::PgDriver),
-    Oracle(SidecarDriver),
-    SqlServer(SidecarDriver),
-    Sqlite(db_sqlite::SqliteDriver),
+pub struct DriverHandle {
+    kind: DbKind,
+    inner: Arc<dyn Driver>,
 }
 
-impl AnyDriver {
+/// Backwards-compatible name for the trait-object driver handle.
+pub type AnyDriver = DriverHandle;
+
+impl DriverHandle {
+    pub fn from_driver(kind: DbKind, driver: impl Driver) -> Self {
+        Self {
+            kind,
+            inner: Arc::new(driver),
+        }
+    }
+
+    pub fn engine_kind(&self) -> DbKind {
+        self.kind
+    }
+
     /// How this server folds unquoted identifiers (see [`db_core::complete::Fold`]).
     pub fn ident_fold(&self) -> db_core::complete::Fold {
-        use db_core::complete::Fold;
-        match self {
-            AnyDriver::Oracle(_) => Fold::Upper,
-            AnyDriver::Postgres(_) => Fold::Lower,
-            _ => Fold::Keep,
-        }
+        self.inner.ident_fold()
+    }
+
+    /// Server-side read-only mode for every session this driver hands out.
+    pub fn set_read_only(&self, on: bool) {
+        self.inner.set_read_only(on);
+    }
+
+    pub fn is_sqlite(&self) -> bool {
+        engine::spec(self.kind).uses_file_path
+    }
+
+    pub fn is_oracle(&self) -> bool {
+        self.kind == DbKind::Oracle
+    }
+
+    /// One pinned server connection (for a transaction).
+    pub async fn session(&self) -> Result<Box<dyn Driver>, DbError> {
+        self.inner.session().await
     }
 }
 
@@ -41,7 +68,7 @@ fn tunnel_spec(
     known_hosts: Option<PathBuf>,
 ) -> Option<crate::connection::tunnel::TunnelSpec> {
     let mut ssh = conn.ssh.clone()?;
-    if conn.kind == DbKind::Sqlite {
+    if !engine::spec(conn.kind).supports_ssh {
         return None;
     }
     if ssh.secret.is_none() && ssh.auth != crate::connection::sshcfg::SshAuth::Agent {
@@ -355,19 +382,8 @@ mod sidecar_embed_tests {
     }
 }
 
-fn engine_label(kind: DbKind) -> &'static str {
-    match kind {
-        DbKind::Mysql => "mysql",
-        DbKind::Postgres => "postgres",
-        DbKind::Oracle => "oracle",
-        DbKind::SqlServer => "sqlserver",
-        DbKind::Sqlite => "sqlite",
-        DbKind::Redis => "redis",
-    }
-}
-
 fn conn_target(conn: &SavedConnection) -> String {
-    if conn.kind == DbKind::Sqlite {
+    if engine::spec(conn.kind).uses_file_path {
         let p = conn.database.as_deref().unwrap_or("");
         Path::new(p)
             .file_name()
@@ -379,7 +395,138 @@ fn conn_target(conn: &SavedConnection) -> String {
     }
 }
 
-impl AnyDriver {
+pub type ConnectorFuture =
+    Pin<Box<dyn Future<Output = Result<Box<dyn Driver>, DbError>> + Send + 'static>>;
+type ConnectFn =
+    fn(tokio::runtime::Handle, db_core::ConnectOptions, String, bool) -> ConnectorFuture;
+
+pub struct Connector {
+    kind: DbKind,
+    connect: ConnectFn,
+}
+
+impl Connector {
+    pub fn connect(
+        &self,
+        rt: tokio::runtime::Handle,
+        opts: db_core::ConnectOptions,
+        path: String,
+        read_only: bool,
+    ) -> ConnectorFuture {
+        (self.connect)(rt, opts, path, read_only)
+    }
+}
+
+fn mysql(
+    rt: tokio::runtime::Handle,
+    opts: db_core::ConnectOptions,
+    _: String,
+    _: bool,
+) -> ConnectorFuture {
+    Box::pin(async move { Ok(Box::new(MysqlDriver::connect(&rt, opts).await?) as Box<dyn Driver>) })
+}
+
+fn postgres(
+    rt: tokio::runtime::Handle,
+    opts: db_core::ConnectOptions,
+    _: String,
+    _: bool,
+) -> ConnectorFuture {
+    Box::pin(async move {
+        Ok(Box::new(db_postgres::PgDriver::connect(&rt, opts).await?) as Box<dyn Driver>)
+    })
+}
+
+fn oracle(
+    rt: tokio::runtime::Handle,
+    opts: db_core::ConnectOptions,
+    _: String,
+    _: bool,
+) -> ConnectorFuture {
+    Box::pin(async move {
+        let exe = sidecar_exe()?;
+        Ok(
+            Box::new(SidecarDriver::spawn_driver(&rt, exe, "oracle", opts).await?)
+                as Box<dyn Driver>,
+        )
+    })
+}
+
+fn sqlserver(
+    rt: tokio::runtime::Handle,
+    opts: db_core::ConnectOptions,
+    _: String,
+    _: bool,
+) -> ConnectorFuture {
+    Box::pin(async move {
+        let exe = sidecar_exe()?;
+        Ok(
+            Box::new(SidecarDriver::spawn_driver(&rt, exe, "mssql", opts).await?)
+                as Box<dyn Driver>,
+        )
+    })
+}
+
+fn sqlite(
+    _: tokio::runtime::Handle,
+    _: db_core::ConnectOptions,
+    path: String,
+    read_only: bool,
+) -> ConnectorFuture {
+    Box::pin(async move {
+        Ok(Box::new(db_sqlite::SqliteDriver::connect(path, read_only).await?) as Box<dyn Driver>)
+    })
+}
+
+fn redis(
+    _: tokio::runtime::Handle,
+    _: db_core::ConnectOptions,
+    _: String,
+    _: bool,
+) -> ConnectorFuture {
+    Box::pin(async {
+        Err(DbError::new(
+            ErrorKind::Internal,
+            "Redis connections have no SQL driver",
+        ))
+    })
+}
+
+const CONNECTORS: [Connector; 6] = [
+    Connector {
+        kind: DbKind::Mysql,
+        connect: mysql,
+    },
+    Connector {
+        kind: DbKind::Postgres,
+        connect: postgres,
+    },
+    Connector {
+        kind: DbKind::Oracle,
+        connect: oracle,
+    },
+    Connector {
+        kind: DbKind::SqlServer,
+        connect: sqlserver,
+    },
+    Connector {
+        kind: DbKind::Sqlite,
+        connect: sqlite,
+    },
+    Connector {
+        kind: DbKind::Redis,
+        connect: redis,
+    },
+];
+
+pub fn connector(kind: DbKind) -> &'static Connector {
+    CONNECTORS
+        .iter()
+        .find(|connector| connector.kind == kind)
+        .expect("every DbKind has a registered connector")
+}
+
+impl DriverHandle {
     pub fn connect(
         rt: &tokio::runtime::Handle,
         conn: &SavedConnection,
@@ -405,10 +552,10 @@ impl AnyDriver {
         let path = conn.database.clone().unwrap_or_default();
         let read_only = conn.read_only;
         let conn_id = conn.id.clone();
-        let engine = engine_label(kind);
+        let engine = engine::spec(kind).id;
         let target = conn_target(conn);
         let has_ssh = tunnel_spec.is_some();
-        let has_tls = kind != DbKind::Sqlite && conn.tls != Tls::Disabled;
+        let has_tls = engine::spec(kind).supports_tls && conn.tls != Tls::Disabled;
         async move {
             let t0 = Instant::now();
             let _t = locus_log::time!(LOG => "connect").warn_if_gt(Duration::from_secs(10));
@@ -431,44 +578,26 @@ impl AnyDriver {
                     }
                     None => None,
                 };
-                let d = match kind {
-                    DbKind::Mysql => MysqlDriver::connect(&rt, opts).await.map(AnyDriver::Mysql),
-                    DbKind::Postgres => db_postgres::PgDriver::connect(&rt, opts)
-                        .await
-                        .map(AnyDriver::Postgres),
-                    DbKind::SqlServer => {
-                        let exe = sidecar_exe()?;
-                        SidecarDriver::spawn_driver(&rt, exe, "mssql", opts)
-                            .await
-                            .map(AnyDriver::SqlServer)
-                    }
-                    DbKind::Sqlite => db_sqlite::SqliteDriver::connect(path, read_only)
-                        .await
-                        .map(AnyDriver::Sqlite),
-                    // Redis is not SQL: it is connected outside the SQL driver.
-                    DbKind::Redis => Err(DbError::new(
-                        ErrorKind::Internal,
-                        "Redis connections have no SQL driver",
-                    )),
-                    DbKind::Oracle => {
-                        let exe = sidecar_exe()?;
-                        SidecarDriver::spawn_driver(&rt, exe, "oracle", opts)
-                            .await
-                            .map(AnyDriver::Oracle)
-                    }
-                }
-                .map_err(|mut e| {
-                    if tunnel.is_some() {
-                        e.message = format!("database step (the SSH tunnel is up): {}", e.message);
-                    }
-                    e
-                })?;
+                let d = connector(kind)
+                    .connect(rt.clone(), opts, path, read_only)
+                    .await
+                    .map_err(|mut e| {
+                        if tunnel.is_some() {
+                            e.message =
+                                format!("database step (the SSH tunnel is up): {}", e.message);
+                        }
+                        e
+                    })?;
                 // Read at the end of the connect, so an unlock that happened while
                 // connecting is not missed.
+                let driver = DriverHandle {
+                    kind,
+                    inner: Arc::from(d),
+                };
                 if ro.load(Ordering::SeqCst) {
-                    d.set_read_only(true);
+                    driver.set_read_only(true);
                 }
-                Ok(d)
+                Ok(driver)
             }
             .await;
             match &res {
@@ -493,70 +622,37 @@ impl AnyDriver {
             res
         }
     }
-
-    /// Server-side read-only mode for every session this driver hands out
-    /// (SQLite: `PRAGMA query_only`)
-    /// (MySQL / MariaDB, PostgreSQL). Oracle has no session-wide default: the
-    /// classifier is its only guard.
-    pub fn set_read_only(&self, on: bool) {
-        match self {
-            AnyDriver::Mysql(d) => d.set_read_only(on),
-            AnyDriver::Postgres(d) => d.set_read_only(on),
-            AnyDriver::Sqlite(d) => d.set_read_only(on),
-            AnyDriver::Oracle(_) => {}
-            // No session-wide read-only switch: the classifier is the guard.
-            AnyDriver::SqlServer(_) => {}
-        }
-    }
-
-    pub fn is_sqlite(&self) -> bool {
-        matches!(self, AnyDriver::Sqlite(_))
-    }
-
-    pub fn is_oracle(&self) -> bool {
-        matches!(self, AnyDriver::Oracle(_))
-    }
-
-    /// One pinned server connection (for a transaction).
-    pub async fn session(&self) -> Result<Box<dyn Driver>, DbError> {
-        match self {
-            AnyDriver::Mysql(d) => Ok(Box::new(d.session().await?)),
-            AnyDriver::Postgres(d) => Ok(Box::new(d.session().await?)),
-            AnyDriver::Oracle(d) => Ok(Box::new(d.session().await?)),
-            AnyDriver::SqlServer(d) => Ok(Box::new(d.session().await?)),
-            AnyDriver::Sqlite(d) => Ok(Box::new(d.session().await?)),
-        }
-    }
-
-    fn inner(&self) -> &dyn Driver {
-        match self {
-            AnyDriver::Mysql(d) => d,
-            AnyDriver::Postgres(d) => d,
-            AnyDriver::Oracle(d) => d,
-            AnyDriver::SqlServer(d) => d,
-            AnyDriver::Sqlite(d) => d,
-        }
-    }
 }
 
-impl Driver for AnyDriver {
+impl Driver for DriverHandle {
     fn kind(&self) -> &'static str {
-        self.inner().kind()
+        self.inner.kind()
     }
     fn query(&self, sql: String, opts: QueryOptions) -> QueryHandle {
-        self.inner().query(sql, opts)
+        self.inner.query(sql, opts)
     }
     fn kill_session(&self, session_id: u64) -> QueryHandle {
-        self.inner().kill_session(session_id)
+        self.inner.kill_session(session_id)
     }
     fn execute(&self, sql: String, params: Vec<Param>, opts: QueryOptions) -> QueryHandle {
-        self.inner().execute(sql, params, opts)
+        self.inner.execute(sql, params, opts)
     }
     fn quote_identifier(&self, name: &str) -> String {
-        self.inner().quote_identifier(name)
+        self.inner.quote_identifier(name)
     }
     fn catalog(&self) -> Option<&dyn Catalog> {
-        self.inner().catalog()
+        self.inner.catalog()
+    }
+    fn ident_fold(&self) -> db_core::complete::Fold {
+        self.inner.ident_fold()
+    }
+    fn set_read_only(&self, on: bool) {
+        self.inner.set_read_only(on);
+    }
+    fn session(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>> {
+        self.inner.session()
     }
 }
 

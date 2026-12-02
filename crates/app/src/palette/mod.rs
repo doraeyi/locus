@@ -979,7 +979,7 @@ impl Locus {
             ));
             it.env = Some(c.env);
             conns.push(it);
-            if c.kind != locus_core::connection::store::DbKind::Sqlite {
+            if !locus_core::connection::engine::spec(c.kind).uses_file_path {
                 let mut a = PalItem::new(
                     Group::Connections,
                     t!("act.palette", name = c.name.clone()).into_owned(),
@@ -1054,10 +1054,7 @@ impl Locus {
     }
 
     fn quote(kind: DbKind, name: &str) -> String {
-        match kind {
-            DbKind::Mysql => format!("`{}`", name.replace('`', "``")),
-            _ => format!("\"{}\"", name.replace('"', "\"\"")),
-        }
+        locus_core::connection::engine::spec(kind).quote_identifier(name)
     }
 
     /// Enter on a palette entry.

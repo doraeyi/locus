@@ -17,6 +17,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use locus_core::connection::engine::{self, DatabaseField};
 use locus_core::connection::store::{DbKind, SavedConnection, Tls, new_id, parse_url};
 use rust_i18n::t;
 use std::rc::Rc;
@@ -48,16 +49,6 @@ enum Page {
     /// MCP access of this connection.
     Mcp,
 }
-
-/// Engines the form offers: kind, label, badge letter, badge hue.
-pub const ENGINES: &[(DbKind, &str, &str, f32)] = &[
-    (DbKind::Mysql, "MySQL / MariaDB", "M", 0.55),
-    (DbKind::Postgres, "PostgreSQL", "P", 0.62),
-    (DbKind::Oracle, "Oracle", "O", 0.02),
-    (DbKind::SqlServer, "SQL Server", "S", 0.0),
-    (DbKind::Sqlite, "SQLite", "S", 0.58),
-    (DbKind::Redis, "Redis", "R", 0.0),
-];
 
 /// Accent palette for connections (#rrggbb).
 pub const CONN_COLORS: &[&str] = &[
@@ -280,7 +271,7 @@ impl ConnForm {
             |s: &Entity<InputState>, v: String, window: &mut Window, cx: &mut Context<Self>| {
                 s.update(cx, |s, cx| s.set_value(v, window, cx))
             };
-        if c.kind == DbKind::Sqlite {
+        if engine::spec(c.kind).uses_file_path {
             // Only the file path: host, user and password stay untouched.
             set(
                 &self.database,
@@ -329,16 +320,17 @@ impl ConnForm {
                 s.set_value(new.default_port().to_string(), window, cx)
             });
         }
-        if new == DbKind::Oracle || new == DbKind::Sqlite || new == DbKind::Redis {
+        let spec = engine::spec(new);
+        if !spec.enables_tls_on_selection {
             self.tls = Tls::Disabled;
         }
-        if new == DbKind::Sqlite && self.page == Page::Ssh {
+        if !spec.supports_ssh && self.page == Page::Ssh {
             self.page = Page::General;
         }
-        if new == DbKind::Sqlite && self.page == Page::Tls {
+        if !spec.supports_tls && self.page == Page::Tls {
             self.page = Page::General;
         }
-        if new == DbKind::Redis && self.page == Page::Mcp {
+        if !spec.supports_mcp && self.page == Page::Mcp {
             self.page = Page::General;
         }
         self.kind = new;
@@ -429,7 +421,7 @@ impl ConnForm {
         self.trust = None;
         let ssh_target = c.ssh.as_ref().map(|s| (s.host.clone(), s.port));
         let rt = self.rt.clone();
-        if c.kind == DbKind::Redis {
+        if engine::spec(c.kind).database_field == DatabaseField::RedisIndex {
             let (rt2, cfg) = (
                 rt.clone(),
                 locus_core::redis::redis::config(&c, password.clone()),
@@ -468,15 +460,7 @@ impl ConnForm {
                 Err(e) => Err(e),
                 Ok(d) => {
                     use db_core::Driver as _;
-                    let version_sql = if d.is_oracle() {
-                        "SELECT VERSION FROM PRODUCT_COMPONENT_VERSION WHERE ROWNUM = 1"
-                    } else if d.is_sqlite() {
-                        "SELECT sqlite_version()"
-                    } else if c.kind == DbKind::SqlServer {
-                        "SELECT @@VERSION"
-                    } else {
-                        "SELECT VERSION()"
-                    };
+                    let version_sql = engine::spec(c.kind).version_query;
                     let mut h = d.query(version_sql.into(), Default::default());
                     let mut version = String::new();
                     let mut err = None;
@@ -541,23 +525,24 @@ impl ConnForm {
         let user = v(&self.user, cx);
         let db = v(&self.database, cx);
         let port: Option<u16> = v(&self.port, cx).parse().ok().filter(|p| *p > 0);
-        let sqlite = self.kind == DbKind::Sqlite;
+        let spec = engine::spec(self.kind);
+        let file_path = spec.uses_file_path;
         self.error = if name.is_empty() {
             Some(t!("conn.err_name").into_owned())
-        } else if sqlite && db.is_empty() {
+        } else if file_path && db.is_empty() {
             Some(t!("sqlite.err_file").into_owned())
-        } else if self.kind == DbKind::Redis
+        } else if spec.database_field == DatabaseField::RedisIndex
             && !db.is_empty()
             && db.parse::<u8>().map_or(true, |d| d > 15)
         {
             Some(t!("redis.err_db").into_owned())
-        } else if sqlite {
+        } else if file_path {
             None
-        } else if host.is_empty() {
+        } else if spec.uses_host_port && host.is_empty() {
             Some(t!("conn.err_host").into_owned())
-        } else if port.is_none() {
+        } else if spec.uses_host_port && port.is_none() {
             Some(t!("conn.err_port").into_owned())
-        } else if user.is_empty() && self.kind != DbKind::Redis {
+        } else if spec.requires_user && user.is_empty() {
             Some(t!("conn.err_user").into_owned())
         } else {
             None
@@ -567,7 +552,7 @@ impl ConnForm {
             cx.notify();
             return None;
         }
-        let ssh = if sqlite {
+        let ssh = if !spec.supports_ssh {
             None
         } else {
             match self.ssh.collect(cx) {
@@ -582,7 +567,7 @@ impl ConnForm {
         };
         let pw = self.password.read(cx).value().to_string();
         // A SQLite file has no password: nothing is typed, nothing is stored.
-        let password = if sqlite || (pw.is_empty() && self.has_password) {
+        let password = if !spec.has_password || (pw.is_empty() && self.has_password) {
             None
         } else {
             Some(pw)
@@ -594,21 +579,30 @@ impl ConnForm {
                 .map(|c| c.id.clone())
                 .unwrap_or_else(new_id),
             name,
-            host: if sqlite { String::new() } else { host },
-            port: if sqlite { 0 } else { port.unwrap() },
-            user: if sqlite { String::new() } else { user },
-            database: if self.kind == DbKind::Redis {
+            host: if spec.uses_file_path {
+                String::new()
+            } else {
+                host
+            },
+            port: if spec.uses_file_path {
+                0
+            } else {
+                port.unwrap_or_default()
+            },
+            user: if spec.has_user { user } else { String::new() },
+            database: if spec.database_field == DatabaseField::RedisIndex {
                 Some(if db.is_empty() { "0".into() } else { db })
             } else {
                 (!db.is_empty()).then_some(db)
             },
             tls: self.tls,
-            allow_legacy_certs: self.kind == DbKind::SqlServer && self.allow_legacy_certs,
+            allow_legacy_certs: engine::spec(self.kind).supports_legacy_certificates
+                && self.allow_legacy_certs,
             kind: self.kind,
             color: self.color.clone(),
             icon: self.icon.clone(),
             env: self.env,
-            read_only: self.kind == DbKind::Sqlite && self.read_only,
+            read_only: spec.uses_file_path && self.read_only,
             ssh,
             mcp: self.mcp,
         };
@@ -672,15 +666,15 @@ impl ConnForm {
 
     fn render_general(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let db_label = match self.kind {
-            DbKind::Oracle => t!("conn.service"),
-            DbKind::Postgres => t!("conn.database_pg"),
-            DbKind::Mysql => t!("conn.database"),
-            DbKind::SqlServer => t!("conn.database"),
-            DbKind::Sqlite => t!("sqlite.file"),
-            DbKind::Redis => t!("redis.db_index"),
+        let spec = engine::spec(self.kind);
+        let db_label = match spec.database_field {
+            DatabaseField::Service => t!("conn.service"),
+            DatabaseField::PostgresDatabase => t!("conn.database_pg"),
+            DatabaseField::Database => t!("conn.database"),
+            DatabaseField::FilePath => t!("sqlite.file"),
+            DatabaseField::RedisIndex => t!("redis.db_index"),
         };
-        if self.kind == DbKind::Sqlite {
+        if spec.uses_file_path {
             return v_flex()
                 .gap(px(S6))
                 .child(field(
@@ -746,15 +740,16 @@ impl ConnForm {
                 )
                 .into_any_element();
         }
-        v_flex()
+        let mut form = v_flex()
             .gap(px(S6))
             .child(field(
                 cx,
                 t!("conn.name").into_owned(),
                 Input::new(&self.name).px(px(crate::shell::scale::S5)),
             ))
-            .child(self.render_env(cx))
-            .child(
+            .child(self.render_env(cx));
+        if spec.uses_host_port {
+            form = form.child(
                 h_flex()
                     .gap(px(S6))
                     .items_start()
@@ -775,31 +770,36 @@ impl ConnForm {
                         .w(px(110.))
                         .flex_none(),
                     ),
-            )
-            .child(
-                h_flex()
-                    .gap(px(S6))
-                    .items_start()
-                    .child(
-                        field(
-                            cx,
-                            t!("conn.user").into_owned(),
-                            Input::new(&self.user).px(px(crate::shell::scale::S5)),
-                        )
-                        .flex_1(),
+            );
+        }
+        if spec.has_user || spec.has_password {
+            let mut credentials = h_flex().gap(px(S6)).items_start();
+            if spec.has_user {
+                credentials = credentials.child(
+                    field(
+                        cx,
+                        t!("conn.user").into_owned(),
+                        Input::new(&self.user).px(px(crate::shell::scale::S5)),
                     )
-                    .child(
-                        field(
-                            cx,
-                            t!("conn.password").into_owned(),
-                            Input::new(&self.password)
-                                .px(px(crate::shell::scale::S5))
-                                .mask_toggle(),
-                        )
-                        .flex_1(),
-                    ),
-            )
-            .child(
+                    .flex_1(),
+                );
+            }
+            if spec.has_password {
+                credentials = credentials.child(
+                    field(
+                        cx,
+                        t!("conn.password").into_owned(),
+                        Input::new(&self.password)
+                            .px(px(crate::shell::scale::S5))
+                            .mask_toggle(),
+                    )
+                    .flex_1(),
+                );
+            }
+            form = form.child(credentials);
+        }
+        if spec.has_password {
+            form = form.child(
                 div()
                     .mt_neg_1()
                     .text_xs()
@@ -812,13 +812,14 @@ impl ConnForm {
                         }
                         .to_string(),
                     ),
-            )
-            .child(field(
-                cx,
-                db_label.into_owned(),
-                Input::new(&self.database).px(px(crate::shell::scale::S5)),
-            ))
-            .into_any_element()
+            );
+        }
+        form.child(field(
+            cx,
+            db_label.into_owned(),
+            Input::new(&self.database).px(px(crate::shell::scale::S5)),
+        ))
+        .into_any_element()
     }
 
     fn render_tls(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -875,7 +876,7 @@ impl ConnForm {
             ))
             .children(warning)
             .when(
-                self.kind == DbKind::SqlServer && self.tls != Tls::Disabled,
+                engine::spec(self.kind).supports_legacy_certificates && self.tls != Tls::Disabled,
                 |v| {
                     v.child(
                         v_flex()
@@ -898,12 +899,12 @@ impl ConnForm {
                     )
                 },
             )
-            .when(self.kind == DbKind::Oracle, |v| {
+            .when_some(engine::spec(self.kind).tls_note_key, |v, key| {
                 v.child(
                     div()
                         .text_size(px(TX_SM))
                         .text_color(crate::shell::theme::tokens(cx).tx3)
-                        .child(t!("conn.tls_oracle_note").to_string()),
+                        .child(t!(key).to_string()),
                 )
             })
             .into_any_element()
@@ -1136,9 +1137,9 @@ impl ConnForm {
                 .text_color(crate::shell::theme::tokens(cx).tx3)
                 .child(t!("conn.engine").to_uppercase()),
         );
-        for (i, (kind, label, letter, hue)) in ENGINES.iter().enumerate() {
-            let selected = self.kind == *kind;
-            let k = *kind;
+        for (i, spec) in engine::specs().iter().enumerate() {
+            let selected = self.kind == spec.kind;
+            let k = spec.kind;
             engines = engines.child(
                 h_flex()
                     .id(("engine", i))
@@ -1162,10 +1163,10 @@ impl ConnForm {
                             .text_xs()
                             .font_semibold()
                             .text_color(gpui_kit::white())
-                            .bg(hsla(*hue, 0.6, 0.45, 1.0))
-                            .child(*letter),
+                            .bg(hsla(spec.badge_hue, 0.6, 0.45, 1.0))
+                            .child(spec.badge_letter),
                     )
-                    .child(div().text_sm().truncate().child(*label))
+                    .child(div().text_sm().truncate().child(spec.label))
                     .on_click(cx.listener(move |this, _, window, cx| this.set_kind(k, window, cx))),
             );
         }
@@ -1248,10 +1249,10 @@ impl ConnForm {
                 Page::General,
                 cx,
             ))
-            .when(self.kind != DbKind::Sqlite, |v| {
+            .when(engine::spec(self.kind).supports_ssh, |v| {
                 v.child(tab("page-ssh", t!("ssh.page").into_owned(), Page::Ssh, cx))
             })
-            .when(self.kind != DbKind::Sqlite, |v| {
+            .when(engine::spec(self.kind).supports_tls, |v| {
                 v.child(tab(
                     "page-tls",
                     t!("conn.page_tls").into_owned(),
@@ -1265,7 +1266,7 @@ impl ConnForm {
                 Page::Appearance,
                 cx,
             ))
-            .when(self.kind != DbKind::Redis, |v| {
+            .when(engine::spec(self.kind).supports_mcp, |v| {
                 v.child(tab(
                     "page-mcp",
                     t!("mcp.form_page").into_owned(),
@@ -1381,7 +1382,7 @@ impl ConnForm {
 impl ConnForm {
     /// Opens the MCP page (Settings › MCP › Edit).
     pub fn show_mcp_page(&mut self, cx: &mut Context<Self>) {
-        if self.kind != DbKind::Redis {
+        if engine::spec(self.kind).supports_mcp {
             self.page = Page::Mcp;
             cx.notify();
         }

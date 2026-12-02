@@ -941,6 +941,22 @@ impl Driver for PgDriver {
         kill_session(&self.inner, session_id)
     }
 
+    fn set_read_only(&self, on: bool) {
+        PgDriver::set_read_only(self, on);
+    }
+
+    fn session(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>,
+    > {
+        Box::pin(async move { Ok(Box::new(PgDriver::session(self).await?) as Box<dyn Driver>) })
+    }
+
+    fn ident_fold(&self) -> db_core::complete::Fold {
+        db_core::complete::Fold::Lower
+    }
+
     fn quote_identifier(&self, name: &str) -> String {
         quote_identifier(name)
     }

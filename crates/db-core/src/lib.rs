@@ -37,6 +37,7 @@ pub use error::{DbError, ErrorKind};
 pub use stream::{Canceller, EventSink, QueryControl, QueryHandle, SinkClosed, channel, finished};
 
 use std::time::Duration;
+use std::{future::Future, pin::Pin};
 
 /// Rows per batch unless the caller asks otherwise. The sidecar protocol
 /// measured in the POC uses the same size.
@@ -179,6 +180,27 @@ pub trait Driver: Send + Sync + 'static {
     /// Kill a whole server session by the id from [`QueryEvent::Started`].
     /// Used to clean up after a driver or sidecar crash.
     fn kill_session(&self, session_id: u64) -> QueryHandle;
+
+    /// Identifier folding for unquoted names sent to completion.
+    fn ident_fold(&self) -> complete::Fold {
+        complete::Fold::Keep
+    }
+
+    /// Enable or disable server-side read-only mode when supported.
+    fn set_read_only(&self, _on: bool) {}
+
+    /// Open one pinned connection for a transaction or other multi-statement
+    /// operation. Drivers that do not support sessions return an explicit error.
+    fn session(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>> {
+        Box::pin(async {
+            Err(DbError::new(
+                ErrorKind::Internal,
+                "this driver does not support pinned sessions",
+            ))
+        })
+    }
 
     /// Run one statement with bound parameters (`?` placeholders in `sql`,
     /// in order). Values never get spliced into the SQL text. Used for the

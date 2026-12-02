@@ -63,14 +63,7 @@ fn env_str(env: Env) -> &'static str {
 }
 
 fn kind_str(k: DbKind) -> &'static str {
-    match k {
-        DbKind::Mysql => "mysql",
-        DbKind::Postgres => "postgres",
-        DbKind::Oracle => "oracle",
-        DbKind::Sqlite => "sqlite",
-        DbKind::SqlServer => "sqlserver",
-        DbKind::Redis => "redis",
-    }
+    locus_core::connection::engine::spec(k).id
 }
 
 fn str_arg<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
@@ -352,7 +345,9 @@ impl Core {
         let all = self.visible();
         for c in &all {
             let db = match c.kind {
-                DbKind::Sqlite => c.database.clone().unwrap_or_default(),
+                _ if locus_core::connection::engine::spec(c.kind).uses_file_path => {
+                    c.database.clone().unwrap_or_default()
+                }
                 _ => {
                     let mut s = format!("{}:{}", c.host, c.port);
                     if let Some(d) = c.database.as_deref().filter(|d| !d.is_empty()) {
@@ -647,11 +642,23 @@ impl Core {
         if stmts.len() != 1 {
             return Err("explain takes exactly one statement".into());
         }
-        let engine = match c.kind {
-            DbKind::Mysql => Engine::Mysql,
-            DbKind::Postgres => Engine::Postgres,
-            DbKind::Sqlite => Engine::Sqlite,
-            k => return Err(format!("explain is not supported for {} yet", kind_str(k))),
+        let spec = locus_core::connection::engine::spec(c.kind);
+        if !spec.supports_explain {
+            return Err(format!(
+                "explain is not supported for {} yet",
+                kind_str(c.kind)
+            ));
+        }
+        let engine = match spec.sql_dialect {
+            Some(locus_core::connection::engine::SqlDialect::Mysql) => Engine::Mysql,
+            Some(locus_core::connection::engine::SqlDialect::Postgres) => Engine::Postgres,
+            Some(locus_core::connection::engine::SqlDialect::Sqlite) => Engine::Sqlite,
+            _ => {
+                return Err(format!(
+                    "explain is not supported for {} yet",
+                    kind_str(c.kind)
+                ));
+            }
         };
         let variants = plan::explain_sql(engine, &stmts[0], false);
         // What is sent is the EXPLAIN text: it goes through the same decision.

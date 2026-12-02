@@ -40,7 +40,10 @@ pub fn decide(conn: &SavedConnection, stmts: &[Classified]) -> Verdict {
             Verdict::Send { read_only: true }
         }
         McpAccess::ReadWrite => {
-            if conn.kind == DbKind::Sqlite && conn.read_only && writes.is_some() {
+            if locus_core::connection::engine::spec(conn.kind).uses_file_path
+                && conn.read_only
+                && writes.is_some()
+            {
                 return Verdict::Refuse(format!(
                     "connection '{name}' opens its SQLite file read-only; writes refused"
                 ));
@@ -64,12 +67,7 @@ pub fn decide(conn: &SavedConnection, stmts: &[Classified]) -> Verdict {
 /// `PRAGMA query_only` through the driver; SQL Server relies on the
 /// classifier alone).
 pub fn read_only_txn(kind: DbKind) -> Option<(&'static str, &'static str)> {
-    match kind {
-        DbKind::Mysql => Some(("START TRANSACTION READ ONLY", "ROLLBACK")),
-        DbKind::Postgres => Some(("BEGIN READ ONLY", "ROLLBACK")),
-        DbKind::Oracle => Some(("SET TRANSACTION READ ONLY", "ROLLBACK")),
-        DbKind::Sqlite | DbKind::SqlServer | DbKind::Redis => None,
-    }
+    locus_core::connection::engine::spec(kind).mcp_read_only_transaction
 }
 
 #[cfg(test)]

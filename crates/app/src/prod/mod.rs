@@ -52,14 +52,7 @@ fn alpha(mut c: Hsla, a: f32) -> Hsla {
 }
 
 fn engine_label(kind: DbKind) -> &'static str {
-    match kind {
-        DbKind::Mysql => "MySQL / MariaDB",
-        DbKind::Postgres => "PostgreSQL",
-        DbKind::Oracle => "Oracle",
-        DbKind::SqlServer => "SQL Server",
-        DbKind::Sqlite => "SQLite",
-        DbKind::Redis => "Redis",
-    }
+    locus_core::connection::engine::spec(kind).label
 }
 
 fn env_str(env: Env) -> &'static str {
@@ -236,7 +229,7 @@ impl Locus {
     /// Entry of every path that sends SQL on a connection.
     pub(crate) fn gate(&mut self, g: Gated, window: &mut Window, cx: &mut Context<Self>) {
         // A read-only SQLite file refuses every write: say so before any confirm dialog.
-        if g.conn.kind == locus_core::connection::store::DbKind::Sqlite
+        if locus_core::connection::engine::spec(g.conn.kind).uses_file_path
             && g.conn.read_only
             && guard::WriteInfo::of(&g.classified).is_some()
         {
@@ -795,7 +788,7 @@ impl Locus {
     // ---- header chip and bar -------------------------------------------------
 
     fn chip_text(&self, c: &SavedConnection) -> String {
-        if c.kind == locus_core::connection::store::DbKind::Sqlite && c.read_only {
+        if locus_core::connection::engine::spec(c.kind).uses_file_path && c.read_only {
             return t!("wavea.chip_ro").into_owned();
         }
         if c.env != Env::Prod {
@@ -823,7 +816,7 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let prod = c.env == Env::Prod;
         let locked = self.conn_locked(c);
-        let sqlite_ro = c.kind == locus_core::connection::store::DbKind::Sqlite && c.read_only;
+        let sqlite_ro = locus_core::connection::engine::spec(c.kind).uses_file_path && c.read_only;
         let (bg, fg, icon) = if sqlite_ro {
             (t.on, t.tx3, "lock")
         } else if !prod {

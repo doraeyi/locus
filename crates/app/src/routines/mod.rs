@@ -46,12 +46,7 @@ pub struct Source {
 
 /// `None` for engines without stored routines (SQLite: its triggers are shown as DDL).
 pub fn dialect_of(kind: DbKind) -> Option<Dialect> {
-    match kind {
-        DbKind::Mysql => Some(Dialect::Mysql),
-        DbKind::Postgres => Some(Dialect::Postgres),
-        DbKind::Oracle => Some(Dialect::Oracle),
-        DbKind::Sqlite | DbKind::SqlServer | DbKind::Redis => None,
-    }
+    locus_core::connection::engine::spec(kind).routine_dialect
 }
 
 /// Runs one statement with bound parameters and returns its rows as text.

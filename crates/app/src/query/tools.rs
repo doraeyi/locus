@@ -4,6 +4,19 @@ use db_core::classify::{StatementKind, classify, classify_script};
 use locus_core::connection::store::DbKind;
 use locus_core::query::plan::Engine;
 
+fn explain_engine(kind: DbKind) -> Option<Engine> {
+    let spec = locus_core::connection::engine::spec(kind);
+    if !spec.supports_explain {
+        return None;
+    }
+    match spec.sql_dialect {
+        Some(locus_core::connection::engine::SqlDialect::Mysql) => Some(Engine::Mysql),
+        Some(locus_core::connection::engine::SqlDialect::Postgres) => Some(Engine::Postgres),
+        Some(locus_core::connection::engine::SqlDialect::Sqlite) => Some(Engine::Sqlite),
+        _ => None,
+    }
+}
+
 impl Locus {
     /// Formats the selection, else the whole editor text, as one undo step.
     pub(crate) fn format_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -78,12 +91,7 @@ impl Locus {
         if tab.read(cx).diagram.is_some() || tab.read(cx).structure.is_some() {
             return None;
         }
-        match self.active_conn(cx)?.kind {
-            DbKind::Mysql => Some(Engine::Mysql),
-            DbKind::Postgres => Some(Engine::Postgres),
-            DbKind::Sqlite => Some(Engine::Sqlite),
-            DbKind::Oracle | DbKind::SqlServer | DbKind::Redis => None,
-        }
+        explain_engine(self.active_conn(cx)?.kind)
     }
 
     /// Explain (read only) or Explain Analyze (runs the statement: goes through the gate).
@@ -102,18 +110,16 @@ impl Locus {
             crate::shell::toast::show(t!("error.no_connection").to_string(), cx);
             return;
         };
-        let engine = match conn.kind {
-            DbKind::Mysql => Engine::Mysql,
-            DbKind::Postgres => Engine::Postgres,
-            DbKind::Sqlite if analyze => {
+        let Some(engine) = explain_engine(conn.kind) else {
+            if locus_core::connection::engine::spec(conn.kind).sql_dialect
+                == Some(locus_core::connection::engine::SqlDialect::Sqlite)
+                && analyze
+            {
                 crate::shell::toast::show(t!("sqlite.explain_no_analyze").to_string(), cx);
                 return;
             }
-            DbKind::Sqlite => Engine::Sqlite,
-            DbKind::Oracle | DbKind::SqlServer | DbKind::Redis => {
-                crate::shell::toast::show(t!("explain.unsupported_engine").to_string(), cx);
-                return;
-            }
+            crate::shell::toast::show(t!("explain.unsupported_engine").to_string(), cx);
+            return;
         };
         if tab.read(cx).busy(cx) || tab.read(cx).ap.applying {
             return;
@@ -187,11 +193,8 @@ impl Locus {
         let Some(conn) = self.conns.iter().find(|c| c.id == entry.conn_id).cloned() else {
             return;
         };
-        let engine = match conn.kind {
-            DbKind::Mysql => Engine::Mysql,
-            DbKind::Postgres => Engine::Postgres,
-            DbKind::Sqlite => Engine::Sqlite,
-            DbKind::Oracle | DbKind::SqlServer | DbKind::Redis => return,
+        let Some(engine) = explain_engine(conn.kind) else {
+            return;
         };
         let stmt = entry.sql.trim().trim_end_matches(';').trim().to_string();
         if stmt.is_empty()

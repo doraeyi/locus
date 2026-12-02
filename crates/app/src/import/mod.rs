@@ -84,7 +84,7 @@ impl Locus {
         let Some(conn) = self.conns.iter().find(|c| c.id == conn_id).cloned() else {
             return;
         };
-        if conn.kind == locus_core::connection::store::DbKind::Redis {
+        if !locus_core::connection::engine::spec(conn.kind).is_sql {
             return;
         }
         let Some(driver) = self.pool.open_driver(&conn_id) else {

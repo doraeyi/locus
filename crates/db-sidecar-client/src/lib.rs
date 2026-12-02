@@ -449,6 +449,24 @@ impl Driver for SidecarDriver {
         self.inner.clone().kill_session_handle(session_id)
     }
 
+    fn session(
+        &self,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>,
+    > {
+        Box::pin(
+            async move { Ok(Box::new(SidecarDriver::session(self).await?) as Box<dyn Driver>) },
+        )
+    }
+
+    fn ident_fold(&self) -> db_core::complete::Fold {
+        if self.inner.driver == "oracle" {
+            db_core::complete::Fold::Upper
+        } else {
+            db_core::complete::Fold::Keep
+        }
+    }
+
     fn quote_identifier(&self, name: &str) -> String {
         quote(&self.inner.driver, name)
     }

@@ -210,7 +210,7 @@ async fn query_cancel_and_reconnect_through_the_tunnel() {
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
-    let d = AnyDriver::Mysql(driver);
+    let d = AnyDriver::from_driver(DbKind::Mysql, driver);
     assert_eq!(rows(&d, "SELECT 1 UNION SELECT 2").await.unwrap(), 2);
 
     // Cancel (KILL QUERY goes over a second connection, through the same tunnel).

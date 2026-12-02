@@ -284,7 +284,7 @@ impl SettingsPage {
             );
             let sql_conns: Vec<_> = conns
                 .iter()
-                .filter(|c| c.kind != locus_core::connection::store::DbKind::Redis)
+                .filter(|c| locus_core::connection::engine::spec(c.kind).supports_mcp)
                 .collect();
             if sql_conns.is_empty() {
                 rows.push(

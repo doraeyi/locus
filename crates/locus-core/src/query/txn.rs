@@ -17,6 +17,7 @@
 //! | Lost connection | server rolls back | server rolls back | (file: rolled back) | server rolls back |
 
 use crate::connection::driver::AnyDriver;
+use crate::connection::engine;
 use db_core::classify::{Classified, StatementKind};
 use db_core::{DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions};
 use std::sync::Arc;
@@ -37,40 +38,18 @@ pub enum TxMode {
     Manual,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Engine {
-    Mysql,
-    Postgres,
-    Sqlite,
-    Oracle,
-    SqlServer,
-}
+pub use crate::connection::engine::TransactionEngine as Engine;
 
 impl Engine {
     pub fn of(d: &AnyDriver) -> Engine {
-        match d {
-            AnyDriver::Mysql(_) => Engine::Mysql,
-            AnyDriver::Postgres(_) => Engine::Postgres,
-            AnyDriver::Sqlite(_) => Engine::Sqlite,
-            AnyDriver::Oracle(_) => Engine::Oracle,
-            AnyDriver::SqlServer(_) => Engine::SqlServer,
-        }
+        engine::spec(d.engine_kind())
+            .transaction_engine
+            .expect("Redis does not have a SQL transaction engine")
     }
 
     /// The statement commits an open transaction before (and after) it runs.
     pub fn implicit_commit(self, c: &Classified) -> bool {
-        match self {
-            Engine::Mysql => {
-                matches!(c.kind, StatementKind::Ddl | StatementKind::Grant)
-                    || matches!(
-                        c.keyword.as_str(),
-                        "LOCK" | "UNLOCK" | "ANALYZE" | "OPTIMIZE" | "REPAIR" | "FLUSH"
-                    )
-            }
-            Engine::Oracle => matches!(c.kind, StatementKind::Ddl | StatementKind::Grant),
-            // SQL Server: DDL is transactional.
-            Engine::Postgres | Engine::Sqlite | Engine::SqlServer => false,
-        }
+        engine::transaction_spec(self).implicitly_commits(c)
     }
 }
 

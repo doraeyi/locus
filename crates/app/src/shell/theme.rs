@@ -287,15 +287,19 @@ pub fn tokens(cx: &App) -> &'static Tokens {
 /// Short label and colour of an engine badge (tokens `db`).
 pub fn db_badge(kind: DbKind, mariadb: bool, cx: &App) -> (&'static str, Hsla) {
     let d = &tokens(cx).db;
-    match (kind, mariadb) {
-        (DbKind::Mysql, true) => ("Ma", d[0]),
-        (DbKind::Mysql, false) => ("My", d[1]),
-        (DbKind::Postgres, _) => ("Pg", d[2]),
-        (DbKind::Oracle, _) => ("Or", d[3]),
-        (DbKind::SqlServer, _) => ("Ms", d[5]),
-        (DbKind::Sqlite, _) => ("Sq", d[4]),
-        (DbKind::Redis, _) => ("Re", d[6]),
-    }
+    let spec = locus_core::connection::engine::spec(kind);
+    let label = if mariadb {
+        spec.mariadb_badge_label.unwrap_or(spec.badge_label)
+    } else {
+        spec.badge_label
+    };
+    let color_index = if mariadb {
+        spec.mariadb_theme_color_index
+            .unwrap_or(spec.theme_color_index)
+    } else {
+        spec.theme_color_index
+    };
+    (label, d[color_index])
 }
 
 /// Badge colours: background (colour at 15 %), text (the light tokens are already darkened).

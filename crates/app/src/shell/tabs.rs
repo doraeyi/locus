@@ -24,7 +24,7 @@ impl Locus {
         if let Some(id) = conn.as_ref().filter(|id| {
             self.conns
                 .iter()
-                .any(|c| &c.id == *id && c.kind == locus_core::connection::store::DbKind::Redis)
+                .any(|c| &c.id == *id && !locus_core::connection::engine::spec(c.kind).is_sql)
         }) {
             self.open_redis(
                 id.clone(),

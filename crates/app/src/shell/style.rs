@@ -265,7 +265,7 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
 
 pub(crate) fn tls_warning(tls: Tls, kind: locus_core::connection::store::DbKind) -> Option<String> {
     // A local file has no network: nothing travels in plain text.
-    if kind == locus_core::connection::store::DbKind::Sqlite {
+    if locus_core::connection::engine::spec(kind).uses_file_path {
         return None;
     }
     match tls {

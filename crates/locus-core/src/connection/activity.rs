@@ -4,6 +4,7 @@
 //! `fetch`, which only reads.
 
 use crate::connection::driver::AnyDriver;
+use crate::connection::engine;
 use crate::connection::store::DbKind;
 use db_core::{Cell, Driver as _, QueryEvent};
 
@@ -14,26 +15,12 @@ pub const SESSION_CAP: usize = 1000;
 /// Rows of the variables / status lists (Oracle).
 pub const LIST_CAP: usize = 2000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Engine {
-    /// MySQL and MariaDB.
-    Mysql,
-    Postgres,
-    Oracle,
-    Redis,
-}
+pub use crate::connection::engine::ActivityEngine as Engine;
 
 impl Engine {
     /// `None` for SQLite (no server, no sessions) and SQL Server (not built yet).
     pub fn of(kind: DbKind) -> Option<Engine> {
-        match kind {
-            DbKind::Mysql => Some(Engine::Mysql),
-            DbKind::Postgres => Some(Engine::Postgres),
-            DbKind::Oracle => Some(Engine::Oracle),
-            DbKind::Redis => Some(Engine::Redis),
-            // SQL Server: no activity view yet.
-            DbKind::Sqlite | DbKind::SqlServer => None,
-        }
+        engine::spec(kind).activity_engine
     }
 
     /// Whether "kill query" (stop the statement, keep the session) exists.

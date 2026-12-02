@@ -2,7 +2,6 @@
 //! hover shows "new query here" and "…") and the schema list of an expanded row.
 use crate::shell::scale::*;
 use crate::shell::*;
-use locus_core::connection::store::DbKind;
 
 impl Locus {
     pub(crate) fn render_conn_row(
@@ -209,10 +208,10 @@ impl Locus {
                     this.open_conn_diagram(c.clone(), w, cx)
                 })),
             ));
-            if redis_kind != DbKind::Sqlite {
+            if !locus_core::connection::engine::spec(redis_kind).uses_file_path {
                 menu = Self::activity_menu_item(menu, &cid, &me);
             }
-            if redis_kind == DbKind::Redis {
+            if !locus_core::connection::engine::spec(redis_kind).is_sql {
                 menu = Self::redis_menu_items(menu, &cid, &me).separator();
             }
             // Group 2: Spaces (the list of Spaces is a submenu, not nine flat rows).

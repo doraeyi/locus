@@ -208,7 +208,7 @@ impl Locus {
         let Some(conn) = self.conns.iter().find(|c| c.id == id).cloned() else {
             return;
         };
-        if conn.kind == locus_core::connection::store::DbKind::Redis {
+        if !locus_core::connection::engine::spec(conn.kind).is_sql {
             let msg = t!("redis.use_browser").into_owned();
             self.objects
                 .update(cx, |o, cx| o.connect_failed(&id, msg, cx));

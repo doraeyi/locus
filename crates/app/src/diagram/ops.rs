@@ -153,7 +153,7 @@ impl Locus {
         if let Some(cur) = cc.and_then(|cc| cc.current.clone().flatten()) {
             return Some(cur);
         }
-        if c.kind == locus_core::connection::store::DbKind::Mysql
+        if locus_core::connection::engine::spec(c.kind).database_is_default_schema
             && let Some(d) = c.database.clone().filter(|d| !d.is_empty())
         {
             return Some(d);

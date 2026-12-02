@@ -1,5 +1,6 @@
 use super::*;
 use crate::results::colmenu::ColAct;
+use locus_core::connection::engine;
 use locus_core::connection::store::DbKind;
 use locus_core::grid::colfilter::{ColView, quote_ident};
 use locus_core::util::copyfmt::Dialect;
@@ -20,15 +21,8 @@ pub(crate) struct ColState {
 }
 
 fn dialects(kind: DbKind) -> (db_core::sql::SqlDialect, Dialect) {
-    use db_core::sql::SqlDialect as S;
-    match kind {
-        DbKind::Postgres => (S::Postgres, Dialect::Postgres),
-        DbKind::Oracle => (S::Oracle, Dialect::Oracle),
-        DbKind::Sqlite => (S::Sqlite, Dialect::Sqlite),
-        // T-SQL lexes like SQLite here: no `#` comments, no `` escapes.
-        DbKind::SqlServer => (S::Sqlite, Dialect::SqlServer),
-        _ => (S::Mysql, Dialect::Mysql),
-    }
+    let spec = engine::spec(kind);
+    (spec.statement_dialect, spec.copy_dialect)
 }
 
 impl QueryTab {
@@ -43,7 +37,8 @@ impl QueryTab {
         }
         c.view = ColView::default();
         c.wrapped = None;
-        c.body = (conn.kind != DbKind::Redis)
+        c.body = engine::spec(conn.kind)
+            .is_sql
             .then(|| db_core::sql::select_body(sql, d.0))
             .flatten();
         c.saved = c
@@ -54,7 +49,7 @@ impl QueryTab {
 
     /// The shell asks before a run: filters saved for this query turn it into the filtered one.
     pub fn saved_view_sql(&mut self, sql: &str, conn: &SavedConnection) -> Option<String> {
-        if self.cv.wrapped.as_deref() == Some(sql) || conn.kind == DbKind::Redis {
+        if self.cv.wrapped.as_deref() == Some(sql) || !engine::spec(conn.kind).is_sql {
             return None;
         }
         let d = dialects(conn.kind);

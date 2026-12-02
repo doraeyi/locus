@@ -193,12 +193,9 @@ fn short_version(v: &str, kind: Option<DbKind>) -> String {
         );
     }
     if v.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        let name = match kind {
-            Some(DbKind::Oracle) => "Oracle",
-            Some(DbKind::Postgres) => "PostgreSQL",
-            Some(DbKind::Sqlite) => "SQLite",
-            _ => "MySQL",
-        };
+        let name = kind.map_or("MySQL", |kind| {
+            locus_core::connection::engine::spec(kind).version_label
+        });
         return format!("{name} {}", v.split('-').next().unwrap_or(v));
     }
     v.chars().take(40).collect()

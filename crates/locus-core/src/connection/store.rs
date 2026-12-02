@@ -35,14 +35,7 @@ pub enum DbKind {
 
 impl DbKind {
     pub fn default_port(self) -> u16 {
-        match self {
-            DbKind::Mysql => 3306,
-            DbKind::Postgres => 5432,
-            DbKind::Oracle => 1521,
-            DbKind::SqlServer => 1433,
-            DbKind::Sqlite => 0,
-            DbKind::Redis => 6379,
-        }
+        crate::connection::engine::spec(self).default_port
     }
 }
 
@@ -142,7 +135,7 @@ pub struct SavedConnection {
 impl SavedConnection {
     /// What MCP clients may do on this connection (Redis has no SQL: always off).
     pub fn mcp_access(&self) -> McpAccess {
-        if self.kind == DbKind::Redis {
+        if !crate::connection::engine::spec(self.kind).supports_mcp {
             return McpAccess::Off;
         }
         self.mcp.unwrap_or_else(|| McpAccess::default_for(self.env))
@@ -165,10 +158,10 @@ impl SavedConnection {
     }
 
     pub fn subtitle(&self) -> String {
-        if self.kind == DbKind::Sqlite {
+        if crate::connection::engine::spec(self.kind).uses_file_path {
             return self.database.clone().unwrap_or_default();
         }
-        if self.kind == DbKind::Redis {
+        if !crate::connection::engine::spec(self.kind).is_sql {
             return format!(
                 "{}:{}/{}",
                 self.host,
@@ -239,7 +232,7 @@ impl Store {
         password: Option<&str>,
     ) -> Result<(), StoreError> {
         // A SQLite file has no password: never store one.
-        if c.kind == DbKind::Sqlite {
+        if !crate::connection::engine::spec(c.kind).has_password {
             return Ok(());
         }
         self.set_ssh_secret(c)?;
@@ -338,14 +331,11 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         return Some((sqlite_connection(&path), String::new()));
     }
     let (scheme, rest) = url.split_once("://")?;
-    let kind = match scheme.to_ascii_lowercase().as_str() {
-        "mysql" | "mariadb" => DbKind::Mysql,
-        "postgres" | "postgresql" => DbKind::Postgres,
-        "oracle" => DbKind::Oracle,
-        "sqlserver" | "mssql" => DbKind::SqlServer,
-        "redis" | "rediss" => DbKind::Redis,
-        _ => return None,
-    };
+    let scheme = scheme.to_ascii_lowercase();
+    let engine = crate::connection::engine::specs()
+        .iter()
+        .find(|engine| engine.url_schemes.contains(&scheme.as_str()))?;
+    let kind = engine.kind;
     let (auth, hostpart) = match rest.rsplit_once('@') {
         Some((a, h)) => (a, h),
         None => ("", rest),
@@ -378,7 +368,7 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         mcp: None,
     };
     let mut c = c;
-    if scheme.eq_ignore_ascii_case("rediss") {
+    if engine.tls_url_scheme == Some(scheme.as_str()) {
         c.tls = Tls::Required;
     }
     if kind == DbKind::Redis {
@@ -442,6 +432,8 @@ mod url_tests {
             (c.kind, c.port, c.database.as_deref()),
             (DbKind::Oracle, 1526, Some("ORCLPDB1"))
         );
+        let (c, _) = parse_url("rediss://:secret@127.0.0.1/2").unwrap();
+        assert_eq!((c.kind, c.tls), (DbKind::Redis, Tls::Required));
         let (c, _) = parse_url("mariadb://root@127.0.0.1").unwrap();
         assert_eq!(
             (c.kind, c.port, c.user.as_str()),

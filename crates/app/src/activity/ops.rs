@@ -165,8 +165,9 @@ impl Locus {
             return;
         };
         let me = cx.entity().downgrade();
-        let typed_name =
-            (conn.kind == locus_core::connection::store::DbKind::Oracle).then(|| s.label());
+        let typed_name = (locus_core::connection::engine::spec(conn.kind).activity_engine
+            == Some(locus_core::connection::engine::ActivityEngine::Oracle))
+        .then(|| s.label());
         let typed = cx.new(|cx| InputState::new(window, cx));
         let first = std::cell::Cell::new(true);
         let title = if mode == KillMode::Query {

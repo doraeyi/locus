@@ -319,12 +319,10 @@ impl QueryTab {
     }
 
     fn quote(&self, s: &str) -> String {
-        match self.dgm.driver.as_deref() {
-            Some(locus_core::connection::driver::AnyDriver::Mysql(_)) => {
-                format!("`{}`", s.replace('`', "``"))
-            }
-            _ => format!("\"{}\"", s.replace('"', "\"\"")),
-        }
+        self.dgm.driver.as_deref().map_or_else(
+            || format!("\"{}\"", s.replace('"', "\"\"")),
+            |driver| db_core::Driver::quote_identifier(driver, s),
+        )
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {

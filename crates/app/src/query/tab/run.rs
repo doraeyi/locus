@@ -210,17 +210,7 @@ impl QueryTab {
         self.last_sql = sql.to_string();
         self.cv_begin(sql, conn);
         self.trace.count_ctx = Some((
-            match conn.kind {
-                locus_core::connection::store::DbKind::Postgres => {
-                    db_core::sql::SqlDialect::Postgres
-                }
-                locus_core::connection::store::DbKind::Oracle => db_core::sql::SqlDialect::Oracle,
-                locus_core::connection::store::DbKind::Sqlite
-                | locus_core::connection::store::DbKind::SqlServer => {
-                    db_core::sql::SqlDialect::Sqlite
-                }
-                _ => db_core::sql::SqlDialect::Mysql,
-            },
+            locus_core::connection::engine::spec(conn.kind).statement_dialect,
             conn.env == locus_core::connection::store::Env::Prod,
         ));
         self.ap.error = None;

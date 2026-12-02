@@ -5,6 +5,7 @@ pub mod activity;
 pub mod audit;
 pub mod creds;
 pub mod driver;
+pub mod engine;
 pub mod guard;
 pub mod pool;
 pub mod sshcfg;
