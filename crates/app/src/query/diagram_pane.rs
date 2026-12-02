@@ -10,7 +10,7 @@ pub struct DiagramPane {
     pub view: Option<Entity<er_diagram::ErDiagram>>,
     /// Scope and hidden tables; the view is the truth once it exists.
     pub state: DiagramState,
-    pub(crate) driver: Option<Arc<locus_core::connection::driver::AnyDriver>>,
+    pub(crate) driver: Option<Arc<locus_core::connection::driver::DriverHandle>>,
     pub error: Option<String>,
     pub loading: bool,
     /// What the load is doing now (shown with the spinner text).

@@ -6,16 +6,16 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use db_core::Driver as _;
 use gpui_kit::component::Disableable as _;
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::db::Driver as _;
+use locus_core::connection::driver::DriverHandle;
+use locus_core::connection::store::DbKind;
 use locus_core::data_io::import::infer::infer_columns;
 use locus_core::data_io::import::source::{self, CsvOptions, Preview, SourceSpec};
 use locus_core::data_io::import::{
     self, ColumnMap, ConvertOptions, DateFormat, ImportJob, ImportOptions, OnError, Progress,
     Report, TargetColumn, TxScope,
 };
-use locus_core::query::txn::Engine;
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -34,8 +34,8 @@ type Shared = Arc<Mutex<Progress>>;
 pub(crate) struct ImportWizard {
     wb: WeakEntity<Locus>,
     conn: SavedConnection,
-    driver: Arc<AnyDriver>,
-    engine: Engine,
+    driver: Arc<DriverHandle>,
+    engine: DbKind,
     schema: String,
     rt: tokio::runtime::Handle,
     step: Step,
@@ -116,14 +116,14 @@ impl ImportWizard {
     fn new(
         wb: WeakEntity<Locus>,
         conn: SavedConnection,
-        driver: Arc<AnyDriver>,
+        driver: Arc<DriverHandle>,
         schema: String,
         existing: Option<String>,
         rt: tokio::runtime::Handle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let engine = Engine::of(&driver);
+        let engine = driver.engine_kind();
         let table_in = cx
             .new(|cx| InputState::new(window, cx).placeholder(t!("imp.new_table_ph").to_string()));
         let date_in =

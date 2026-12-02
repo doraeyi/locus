@@ -102,7 +102,7 @@ impl InfoPage {
                 this.loading = false;
                 match r {
                     Ok(text) => {
-                        this.sections = db_redis::parse_info(&text);
+                        this.sections = locus_core::redis::types::parse_info(&text);
                         this.error = None;
                     }
                     Err(e) => this.error = Some(e),

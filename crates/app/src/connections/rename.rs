@@ -3,12 +3,14 @@
 //! open Structure tabs what happened.
 use super::objects::RenameReq;
 use crate::shell::*;
-use db_core::{DbError, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions};
+use locus_core::connection::db::{
+    DbError, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions,
+};
 use std::rc::Rc;
 
 /// Sends one statement as text and waits for its end.
 async fn run_text(
-    driver: &locus_core::connection::driver::AnyDriver,
+    driver: &locus_core::connection::driver::DriverHandle,
     sql: String,
 ) -> Result<(), DbError> {
     let mut h = driver.query(sql, QueryOptions::default());

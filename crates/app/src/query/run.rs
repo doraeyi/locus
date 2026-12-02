@@ -109,7 +109,7 @@ impl Locus {
         let stmts = if raw_stmts.is_empty() {
             Vec::new()
         } else if prep.had_commands || prep.sql != raw {
-            db_core::sql::split_statements(&sql)
+            locus_core::query::types::split_statements(&sql)
                 .into_iter()
                 .map(|r| sql[r].to_string())
                 .collect()
@@ -181,7 +181,7 @@ impl Locus {
         shown: String,
         sql: String,
         stmts: Vec<String>,
-        bound: Vec<db_core::Param>,
+        bound: Vec<locus_core::connection::db::Param>,
         written: Vec<locus_core::workspace::history::HistParam>,
         echoes: Vec<String>,
         window: &mut Window,

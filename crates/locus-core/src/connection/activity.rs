@@ -3,8 +3,8 @@
 //! statements (with the quoting rules). No UI, no connection here except
 //! `fetch`, which only reads.
 
-use crate::connection::driver::AnyDriver;
-use crate::connection::engine;
+use crate::connection::driver::DriverHandle;
+
 use crate::connection::store::DbKind;
 use db_core::{Cell, Driver as _, QueryEvent};
 
@@ -15,18 +15,18 @@ pub const SESSION_CAP: usize = 1000;
 /// Rows of the variables / status lists (Oracle).
 pub const LIST_CAP: usize = 2000;
 
-pub use crate::connection::engine::ActivityEngine as Engine;
+/// Activity is available for server engines with session and status APIs.
+pub fn of(kind: DbKind) -> Option<DbKind> {
+    matches!(
+        kind,
+        DbKind::Mysql | DbKind::Postgres | DbKind::Oracle | DbKind::Redis
+    )
+    .then_some(kind)
+}
 
-impl Engine {
-    /// `None` for SQLite (no server, no sessions) and SQL Server (not built yet).
-    pub fn of(kind: DbKind) -> Option<Engine> {
-        engine::spec(kind).activity_engine
-    }
-
-    /// Whether "kill query" (stop the statement, keep the session) exists.
-    pub fn can_cancel(self) -> bool {
-        matches!(self, Engine::Mysql | Engine::Postgres)
-    }
+/// Whether "kill query" (stop the statement, keep the session) exists.
+pub fn can_cancel(kind: DbKind) -> bool {
+    matches!(kind, DbKind::Mysql | DbKind::Postgres)
 }
 
 /// One server session.
@@ -79,48 +79,50 @@ impl Session {
 
 /// The session list. Columns, in order: id, serial, user, host, db, state,
 /// seconds, sql, mine. Redis has no SQL (`CLIENT LIST`, see `parse_client_list`).
-pub fn sessions_sql(e: Engine) -> Option<String> {
+pub fn sessions_sql(e: DbKind) -> Option<String> {
     Some(match e {
-        Engine::Mysql => format!(
+        DbKind::Mysql => format!(
             "SELECT CAST(ID AS CHAR), NULL, USER, HOST, DB, CONCAT_WS(' / ', COMMAND, NULLIF(STATE, '')), CAST(TIME AS CHAR), INFO, CAST(ID = CONNECTION_ID() AS CHAR) \
              FROM information_schema.PROCESSLIST ORDER BY ID LIMIT {SESSION_CAP}"
         ),
-        Engine::Postgres => format!(
+        DbKind::Postgres => format!(
             "SELECT pid::text, NULL::text, usename::text, COALESCE(client_addr::text, ''), COALESCE(datname::text, ''), COALESCE(state, '')::text, \
              COALESCE(EXTRACT(EPOCH FROM (now() - CASE WHEN state = 'active' THEN query_start ELSE state_change END))::bigint, 0)::text, \
              COALESCE(query, ''), (pid = pg_backend_pid())::text \
              FROM pg_stat_activity WHERE backend_type = 'client backend' ORDER BY pid LIMIT {SESSION_CAP}"
         ),
-        Engine::Oracle => format!(
+        DbKind::Oracle => format!(
             "SELECT * FROM (SELECT TO_CHAR(s.sid), TO_CHAR(s.serial#), s.username, s.machine, s.schemaname, s.status, TO_CHAR(s.last_call_et), q.sql_text, \
              CASE WHEN s.sid = TO_NUMBER(SYS_CONTEXT('USERENV', 'SID')) THEN '1' ELSE '0' END \
              FROM v$session s LEFT JOIN v$sql q ON q.sql_id = s.sql_id AND q.child_number = s.sql_child_number \
              WHERE s.type = 'USER' ORDER BY s.sid) WHERE ROWNUM <= {SESSION_CAP}"
         ),
-        Engine::Redis => return None,
+        DbKind::Redis => return None,
+        DbKind::Sqlite | DbKind::SqlServer => return None,
     })
 }
 
 /// Variables as `name, value` rows (Redis: `CONFIG GET *`, see the app).
-pub fn variables_sql(e: Engine) -> Option<String> {
+pub fn variables_sql(e: DbKind) -> Option<String> {
     Some(match e {
-        Engine::Mysql => "SHOW GLOBAL VARIABLES".to_string(),
-        Engine::Postgres => {
+        DbKind::Mysql => "SHOW GLOBAL VARIABLES".to_string(),
+        DbKind::Postgres => {
             "SELECT name, setting || COALESCE(' ' || unit, '') FROM pg_settings ORDER BY name"
                 .to_string()
         }
-        Engine::Oracle => format!(
+        DbKind::Oracle => format!(
             "SELECT * FROM (SELECT name, value FROM v$parameter ORDER BY name) WHERE ROWNUM <= {LIST_CAP}"
         ),
-        Engine::Redis => return None,
+        DbKind::Redis => return None,
+        DbKind::Sqlite | DbKind::SqlServer => return None,
     })
 }
 
 /// Status counters as `name, value` rows (Redis: `INFO`, see the app).
-pub fn status_sql(e: Engine) -> Option<String> {
+pub fn status_sql(e: DbKind) -> Option<String> {
     Some(match e {
-        Engine::Mysql => "SHOW GLOBAL STATUS".to_string(),
-        Engine::Postgres => "SELECT d.datname || '.' || x.k, x.v FROM pg_stat_database d CROSS JOIN LATERAL (VALUES \
+        DbKind::Mysql => "SHOW GLOBAL STATUS".to_string(),
+        DbKind::Postgres => "SELECT d.datname || '.' || x.k, x.v FROM pg_stat_database d CROSS JOIN LATERAL (VALUES \
              ('numbackends', d.numbackends::text), ('xact_commit', d.xact_commit::text), ('xact_rollback', d.xact_rollback::text), \
              ('blks_read', d.blks_read::text), ('blks_hit', d.blks_hit::text), ('tup_returned', d.tup_returned::text), \
              ('tup_fetched', d.tup_fetched::text), ('tup_inserted', d.tup_inserted::text), ('tup_updated', d.tup_updated::text), \
@@ -128,8 +130,9 @@ pub fn status_sql(e: Engine) -> Option<String> {
              ('temp_bytes', d.temp_bytes::text), ('deadlocks', d.deadlocks::text)) x(k, v) \
              WHERE d.datname IS NOT NULL ORDER BY 1"
             .to_string(),
-        Engine::Oracle => format!("SELECT * FROM (SELECT name, TO_CHAR(value) FROM v$sysstat ORDER BY name) WHERE ROWNUM <= {LIST_CAP}"),
-        Engine::Redis => return None,
+        DbKind::Oracle => format!("SELECT * FROM (SELECT name, TO_CHAR(value) FROM v$sysstat ORDER BY name) WHERE ROWNUM <= {LIST_CAP}"),
+        DbKind::Redis => return None,
+        DbKind::Sqlite | DbKind::SqlServer => return None,
     })
 }
 
@@ -138,7 +141,7 @@ pub fn status_sql(e: Engine) -> Option<String> {
 pub type Rows = Vec<Vec<Option<String>>>;
 
 /// Runs a read-only statement and returns every cell as text (NULL = `None`).
-pub async fn fetch(driver: &AnyDriver, sql: String) -> Result<Rows, String> {
+pub async fn fetch(driver: &DriverHandle, sql: String) -> Result<Rows, String> {
     let mut h = driver.query(sql, Default::default());
     let mut out: Rows = Vec::new();
     let mut err = None;
@@ -176,19 +179,20 @@ fn truthy(s: &str) -> bool {
 }
 
 /// Rows of `sessions_sql` into sessions.
-pub fn parse_sessions(e: Engine, rows: &Rows) -> Vec<Session> {
+pub fn parse_sessions(e: DbKind, rows: &Rows) -> Vec<Session> {
     rows.iter()
         .map(|r| {
             let state = cell(r, 5);
             let secs = cell(r, 6).trim().parse::<u64>().ok();
             let active = match e {
-                Engine::Mysql => {
+                DbKind::Mysql => {
                     state.to_ascii_lowercase().starts_with("query")
                         || state.to_ascii_lowercase().starts_with("execute")
                 }
-                Engine::Postgres => state == "active",
-                Engine::Oracle => state == "ACTIVE",
-                Engine::Redis => false,
+                DbKind::Postgres => state == "active",
+                DbKind::Oracle => state == "ACTIVE",
+                DbKind::Redis => false,
+                DbKind::Sqlite | DbKind::SqlServer => false,
             };
             Session {
                 id: cell(r, 0),
@@ -359,27 +363,27 @@ fn num(s: &str) -> Result<u64, KillError> {
 
 /// The statement that kills `s`. Ids are parsed as numbers, so nothing the
 /// server sent can end up as SQL text.
-pub fn kill_cmd(e: Engine, s: &Session, mode: KillMode) -> Result<KillCmd, KillError> {
+pub fn kill_cmd(e: DbKind, s: &Session, mode: KillMode) -> Result<KillCmd, KillError> {
     if s.mine {
         return Err(KillError::Own);
     }
     let id = num(&s.id)?;
     match (e, mode) {
-        (Engine::Mysql, KillMode::Query) => Ok(KillCmd::Sql(format!("KILL QUERY {id}"))),
-        (Engine::Mysql, KillMode::Connection) => Ok(KillCmd::Sql(format!("KILL {id}"))),
-        (Engine::Postgres, KillMode::Query) => {
+        (DbKind::Mysql, KillMode::Query) => Ok(KillCmd::Sql(format!("KILL QUERY {id}"))),
+        (DbKind::Mysql, KillMode::Connection) => Ok(KillCmd::Sql(format!("KILL {id}"))),
+        (DbKind::Postgres, KillMode::Query) => {
             Ok(KillCmd::Sql(format!("SELECT pg_cancel_backend({id})")))
         }
-        (Engine::Postgres, KillMode::Connection) => {
+        (DbKind::Postgres, KillMode::Connection) => {
             Ok(KillCmd::Sql(format!("SELECT pg_terminate_backend({id})")))
         }
-        (Engine::Oracle, KillMode::Connection) => {
+        (DbKind::Oracle, KillMode::Connection) => {
             let serial = num(s.serial.as_deref().unwrap_or(""))?;
             Ok(KillCmd::Sql(format!(
                 "ALTER SYSTEM KILL SESSION '{id},{serial}' IMMEDIATE"
             )))
         }
-        (Engine::Redis, KillMode::Connection) => Ok(KillCmd::Redis(vec![
+        (DbKind::Redis, KillMode::Connection) => Ok(KillCmd::Redis(vec![
             "CLIENT".into(),
             "KILL".into(),
             "ID".into(),
@@ -403,25 +407,25 @@ mod tests {
     #[test]
     fn kill_statements() {
         assert_eq!(
-            kill_cmd(Engine::Mysql, &s("42"), KillMode::Query)
+            kill_cmd(DbKind::Mysql, &s("42"), KillMode::Query)
                 .unwrap()
                 .text(),
             "KILL QUERY 42"
         );
         assert_eq!(
-            kill_cmd(Engine::Mysql, &s("42"), KillMode::Connection)
+            kill_cmd(DbKind::Mysql, &s("42"), KillMode::Connection)
                 .unwrap()
                 .text(),
             "KILL 42"
         );
         assert_eq!(
-            kill_cmd(Engine::Postgres, &s("7"), KillMode::Query)
+            kill_cmd(DbKind::Postgres, &s("7"), KillMode::Query)
                 .unwrap()
                 .text(),
             "SELECT pg_cancel_backend(7)"
         );
         assert_eq!(
-            kill_cmd(Engine::Postgres, &s("7"), KillMode::Connection)
+            kill_cmd(DbKind::Postgres, &s("7"), KillMode::Connection)
                 .unwrap()
                 .text(),
             "SELECT pg_terminate_backend(7)"
@@ -429,17 +433,17 @@ mod tests {
         let mut o = s("12");
         o.serial = Some("1017".into());
         assert_eq!(
-            kill_cmd(Engine::Oracle, &o, KillMode::Connection)
+            kill_cmd(DbKind::Oracle, &o, KillMode::Connection)
                 .unwrap()
                 .text(),
             "ALTER SYSTEM KILL SESSION '12,1017' IMMEDIATE"
         );
         assert_eq!(
-            kill_cmd(Engine::Oracle, &o, KillMode::Query),
+            kill_cmd(DbKind::Oracle, &o, KillMode::Query),
             Err(KillError::Unsupported)
         );
         assert_eq!(
-            kill_cmd(Engine::Redis, &s("3"), KillMode::Connection)
+            kill_cmd(DbKind::Redis, &s("3"), KillMode::Connection)
                 .unwrap()
                 .text(),
             "CLIENT KILL ID 3"
@@ -451,33 +455,33 @@ mod tests {
         let mut me = s("5");
         me.mine = true;
         assert_eq!(
-            kill_cmd(Engine::Mysql, &me, KillMode::Query),
+            kill_cmd(DbKind::Mysql, &me, KillMode::Query),
             Err(KillError::Own)
         );
         assert_eq!(
-            kill_cmd(Engine::Mysql, &s("5; DROP TABLE x"), KillMode::Query),
+            kill_cmd(DbKind::Mysql, &s("5; DROP TABLE x"), KillMode::Query),
             Err(KillError::BadId)
         );
         assert_eq!(
-            kill_cmd(Engine::Mysql, &s("-1"), KillMode::Query),
+            kill_cmd(DbKind::Mysql, &s("-1"), KillMode::Query),
             Err(KillError::BadId)
         );
         let mut o = s("1");
         o.serial = Some("2' OR '1'='1".into());
         assert_eq!(
-            kill_cmd(Engine::Oracle, &o, KillMode::Connection),
+            kill_cmd(DbKind::Oracle, &o, KillMode::Connection),
             Err(KillError::BadId)
         );
         o.serial = None;
         assert_eq!(
-            kill_cmd(Engine::Oracle, &o, KillMode::Connection),
+            kill_cmd(DbKind::Oracle, &o, KillMode::Connection),
             Err(KillError::BadId)
         );
     }
 
     #[test]
     fn sessions_sql_is_bounded_and_read_only() {
-        for e in [Engine::Mysql, Engine::Postgres, Engine::Oracle] {
+        for e in [DbKind::Mysql, DbKind::Postgres, DbKind::Oracle] {
             let q = sessions_sql(e).unwrap();
             assert!(q.starts_with("SELECT"), "{q}");
             assert!(q.contains("1000"), "{q}");
@@ -486,13 +490,13 @@ mod tests {
             assert!(!db_core::classify::classify(&status_sql(e).unwrap()).writes);
         }
         assert!(
-            sessions_sql(Engine::Oracle)
+            sessions_sql(DbKind::Oracle)
                 .unwrap()
                 .contains("ROWNUM <= 1000")
         );
-        assert!(variables_sql(Engine::Oracle).unwrap().contains("ROWNUM"));
-        assert!(sessions_sql(Engine::Redis).is_none());
-        assert_eq!(Engine::of(DbKind::Sqlite), None);
+        assert!(variables_sql(DbKind::Oracle).unwrap().contains("ROWNUM"));
+        assert!(sessions_sql(DbKind::Redis).is_none());
+        assert_eq!(of(DbKind::Sqlite), None);
     }
 
     fn row(v: &[&str]) -> Vec<Option<String>> {
@@ -523,7 +527,7 @@ mod tests {
             ]),
             row(&["10", "", "root", "h:2", "app", "Sleep", "3", "", "1"]),
         ];
-        let v = parse_sessions(Engine::Mysql, &rows);
+        let v = parse_sessions(DbKind::Mysql, &rows);
         assert_eq!(v[0].secs, Some(75));
         assert!(v[0].active && v[0].long_running() && !v[0].mine);
         assert!(v[1].mine && !v[1].active && !v[1].long_running());
@@ -544,7 +548,7 @@ mod tests {
             "select 1 from dual",
             "0",
         ])];
-        let v = parse_sessions(Engine::Oracle, &o);
+        let v = parse_sessions(DbKind::Oracle, &o);
         assert_eq!(
             (
                 v[0].label().as_str(),
@@ -565,7 +569,7 @@ mod tests {
             "select pg_sleep(200)",
             "true",
         ])];
-        let v = parse_sessions(Engine::Postgres, &p);
+        let v = parse_sessions(DbKind::Postgres, &p);
         assert!(v[0].mine && v[0].long_running());
     }
 

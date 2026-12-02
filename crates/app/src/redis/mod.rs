@@ -4,8 +4,8 @@
 //! lock) is shared.
 use crate::shell::scale::*;
 use crate::shell::*;
-use db_redis::{Config, RedisDriver};
 use gpui_kit::component::input::{Textarea, TextareaState};
+use locus_core::redis::types::{Config, RedisDriver};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::future::Future;

@@ -14,7 +14,7 @@ impl Locus {
         let Some(conn) = self.conns.iter().find(|c| c.id == conn_id).cloned() else {
             return;
         };
-        if Engine::of(conn.kind).is_none() {
+        if act::of(conn.kind).is_none() {
             return;
         }
         self.ensure_conn_in_space(&conn_id, cx);
@@ -53,7 +53,7 @@ impl Locus {
     ) {
         let conn_id = data.conn_id.clone().unwrap_or_default();
         let conn = self.conns.iter().find(|c| c.id == conn_id).cloned();
-        let Some((conn, engine)) = conn.and_then(|c| Engine::of(c.kind).map(|e| (c, e))) else {
+        let Some((conn, engine)) = conn.and_then(|c| act::of(c.kind).map(|e| (c, e))) else {
             let view = cx.new(|cx| {
                 crate::redis::info::InfoPage::failed(t!("act.conn_missing").into_owned(), cx)
             });
@@ -72,7 +72,7 @@ impl Locus {
             .unwrap_or_default();
         let ro = self.pool.ro_flag(&conn_id);
         let rt = self.pool.rt().clone();
-        let redis = (engine == Engine::Redis).then(|| crate::redis::Ctx {
+        let redis = (engine == DbKind::Redis).then(|| crate::redis::Ctx {
             conn_id: conn.id.clone(),
             name: conn.name.clone(),
             cfg: locus_core::redis::redis::config(&conn, password.clone()),
@@ -165,9 +165,8 @@ impl Locus {
             return;
         };
         let me = cx.entity().downgrade();
-        let typed_name = (locus_core::connection::engine::spec(conn.kind).activity_engine
-            == Some(locus_core::connection::engine::ActivityEngine::Oracle))
-        .then(|| s.label());
+        let typed_name =
+            (conn.kind == locus_core::connection::store::DbKind::Oracle).then(|| s.label());
         let typed = cx.new(|cx| InputState::new(window, cx));
         let first = std::cell::Cell::new(true);
         let title = if mode == KillMode::Query {
@@ -280,7 +279,7 @@ impl Locus {
     ) {
         // The activity dialog already confirmed; the gate only adds the lock and the audit.
         // A kill changes server state whatever its text says (a SELECT of pg_terminate_backend).
-        let mut c = db_core::classify::classify("KILL 1");
+        let mut c = locus_core::query::types::classify("KILL 1");
         c.writes = true;
         c.keyword = "KILL".into();
         let preview = cmd.text();

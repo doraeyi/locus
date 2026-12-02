@@ -233,7 +233,7 @@ impl Locus {
                 if g.is_some() {
                     Ok(())
                 } else {
-                    match locus_core::connection::driver::AnyDriver::connect(
+                    match locus_core::connection::driver::DriverHandle::connect(
                         &rt, &conn, password, ro,
                     )
                     .await

@@ -11,4 +11,6 @@ pub mod split;
 pub mod sqlrefs;
 pub mod status;
 pub mod txn;
+/// Database query and SQL helpers used by the application crate.
+pub mod types;
 pub mod vars;

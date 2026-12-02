@@ -17,7 +17,7 @@ impl QueryTab {
         // Relations of the tables this query uses: a diagram limited to them.
         let query_tables = {
             let mut v: Vec<(Option<String>, String)> = Vec::new();
-            for r in db_core::sql::split_statements(&self.last_sql) {
+            for r in locus_core::query::types::split_statements(&self.last_sql) {
                 let stmt = &self.last_sql[r];
                 for (_, schema, table) in locus_core::query::sqlrefs::table_refs(stmt) {
                     if !v.iter().any(|(s, t)| {

@@ -1,10 +1,10 @@
 //! Run state and the status bar. A separate entity, so the 10 Hz elapsed-time
 //! tick while a query runs re-renders only the status bar.
 
-use db_core::DbError;
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use locus_core::connection::db::DbError;
 use locus_core::query::status::Phase;
 use locus_core::util::fmt;
 use rust_i18n::t;

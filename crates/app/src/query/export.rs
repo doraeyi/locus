@@ -7,7 +7,6 @@ use crate::query::tab::QueryTab;
 use crate::results::ui::dialect_of;
 use crate::shell::PopDialog;
 use crate::shell::scale::*;
-use db_core::Driver as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
@@ -17,7 +16,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::db::Driver as _;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::data_io::export::{self, ColKind, Format, Spec};
 use locus_core::data_io::export_stream::{Cancel, Progress};
 use rust_i18n::t;
@@ -31,7 +31,7 @@ pub struct ExportSource {
     /// Statement to run again for "Full query result"; `Err` says why there is none.
     pub sql: Result<String, String>,
     /// Session source for the full export (the tab's connection).
-    pub driver: Option<Arc<AnyDriver>>,
+    pub driver: Option<Arc<DriverHandle>>,
     /// Rows loaded in the grid (after filter) and the note about the filter; `None` = no grid result.
     pub loaded: Option<(usize, Option<String>)>,
     /// Default INSERT target.
@@ -332,7 +332,7 @@ impl QueryTab {
         let stmts: Vec<String> = if self.last_sql.trim().is_empty() {
             Vec::new()
         } else {
-            let ranges = db_core::sql::split_statements(&self.last_sql);
+            let ranges = locus_core::query::types::split_statements(&self.last_sql);
             ranges
                 .into_iter()
                 .map(|r| self.last_sql[r].trim().to_string())
@@ -342,7 +342,8 @@ impl QueryTab {
         let selects: Vec<&String> = stmts
             .iter()
             .filter(|s| {
-                db_core::classify::classify(s).kind == db_core::classify::StatementKind::Select
+                locus_core::query::types::classify(s).kind
+                    == locus_core::query::types::StatementKind::Select
             })
             .collect();
         let stmt = match (stmts.len(), selects.len()) {
@@ -353,8 +354,8 @@ impl QueryTab {
             }
             _ => return Err(why("exp2.full_multi")),
         };
-        let c = db_core::classify::classify(&stmt);
-        if c.kind != db_core::classify::StatementKind::Select || c.writes {
+        let c = locus_core::query::types::classify(&stmt);
+        if c.kind != locus_core::query::types::StatementKind::Select || c.writes {
             return Err(why("exp2.full_not_select"));
         }
         let _ = cx;

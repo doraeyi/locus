@@ -6,7 +6,7 @@
 //! tabs, a few commands and recent history.
 use crate::shell::scale::*;
 use crate::shell::*;
-use db_core::ObjectKind;
+use locus_core::connection::db::ObjectKind;
 use locus_core::connection::store::{DbKind, Env};
 use locus_core::util::palette_scope::{Match, Scope, fuzzy, parse_query};
 use std::ops::Range;

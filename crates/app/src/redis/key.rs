@@ -2,11 +2,11 @@
 //! sets, sorted sets and streams, each paged: a big key is never loaded whole.
 //! Writes go through the Production lock (`Ctx::locked`).
 use super::*;
-use db_redis::{KeyMeta, StreamEntry};
 use gpui_kit::component::Icon;
 use gpui_kit::component::{Disableable as _, Selectable as _};
 use locus_core::redis::redis::{self as core, ValueView};
 use locus_core::redis::redis_edit as core_edit;
+use locus_core::redis::types::{KeyMeta, StreamEntry};
 use std::ops::Range;
 
 /// Rows per page of lists and sorted sets; hash / set / stream scans use it as the batch size.

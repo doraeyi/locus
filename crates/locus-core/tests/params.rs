@@ -3,7 +3,7 @@
 //! the local MariaDB (`BENCH_DSN`, own `wb_test_params` table, dropped after).
 
 use db_core::{Cell, Driver, Outcome, Param, QueryEvent, QueryOptions};
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, SavedConnection, Tls};
 use locus_core::query::params::{ParamType, ParamValue, bind, detect, names};
 use std::collections::HashMap;
@@ -45,7 +45,7 @@ fn v(ty: ParamType, text: &str) -> ParamValue {
 }
 
 /// Named and repeated placeholders, a quoted lookalike and a NULL value.
-async fn scenario(d: &AnyDriver, kind: DbKind, table: &str) {
+async fn scenario(d: &DriverHandle, kind: DbKind, table: &str) {
     run(
         d,
         &format!("INSERT INTO {table} (id, name) VALUES (1, 'a:b'), (2, 'it''s'), (3, NULL)"),
@@ -123,7 +123,7 @@ async fn sqlite_params() {
         mcp: None,
     };
     let rt = tokio::runtime::Handle::current();
-    let d = AnyDriver::connect(&rt, &c, String::new(), Default::default())
+    let d = DriverHandle::connect(&rt, &c, String::new(), Default::default())
         .await
         .unwrap();
     run(
@@ -165,7 +165,7 @@ async fn mariadb_params() {
     let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
-    let d = AnyDriver::connect(&rt, &c, pw, Default::default())
+    let d = DriverHandle::connect(&rt, &c, pw, Default::default())
         .await
         .expect("local MariaDB: set BENCH_DSN and start the server");
     run(&d, "DROP TABLE IF EXISTS wb_test_params", vec![]).await;

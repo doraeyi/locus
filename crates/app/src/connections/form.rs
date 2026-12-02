@@ -449,7 +449,7 @@ impl ConnForm {
             return;
         }
         let t0 = std::time::Instant::now();
-        let fut = locus_core::connection::driver::AnyDriver::connect(
+        let fut = locus_core::connection::driver::DriverHandle::connect(
             &rt,
             &c,
             password,
@@ -459,23 +459,23 @@ impl ConnForm {
             let res = match fut.await {
                 Err(e) => Err(e),
                 Ok(d) => {
-                    use db_core::Driver as _;
+                    use locus_core::connection::db::Driver as _;
                     let version_sql = engine::spec(c.kind).version_query;
                     let mut h = d.query(version_sql.into(), Default::default());
                     let mut version = String::new();
                     let mut err = None;
                     while let Some(ev) = h.next().await {
                         match ev {
-                            db_core::QueryEvent::Batch(b) if b.rows() > 0 => {
-                                if let db_core::Cell::Text(v) = b.cell(0, 0) {
+                            locus_core::connection::db::QueryEvent::Batch(b) if b.rows() > 0 => {
+                                if let locus_core::connection::db::Cell::Text(v) = b.cell(0, 0) {
                                     // @@VERSION is several lines; the first one names the release.
                                     version =
                                         v.lines().next().unwrap_or_default().trim().to_string();
                                 }
                             }
-                            db_core::QueryEvent::Finished(db_core::Outcome::Failed(e)) => {
-                                err = Some(e)
-                            }
+                            locus_core::connection::db::QueryEvent::Finished(
+                                locus_core::connection::db::Outcome::Failed(e),
+                            ) => err = Some(e),
                             _ => {}
                         }
                     }

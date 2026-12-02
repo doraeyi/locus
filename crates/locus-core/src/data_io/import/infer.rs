@@ -2,7 +2,7 @@
 //! for "Import into new table".
 
 use super::convert::{ConvertOptions, TargetKind, parse_bool, parse_datetime, parse_number};
-use crate::query::txn::Engine;
+use crate::connection::store::DbKind;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ColType {
@@ -34,59 +34,62 @@ impl ColType {
     }
 
     /// The column type of a CREATE TABLE.
-    pub fn sql(&self, e: Engine) -> String {
+    pub fn sql(&self, e: DbKind) -> String {
         use ColType::*;
         match (self, e) {
-            (Int, Engine::Sqlite) => "INTEGER".into(),
-            (Int, Engine::Oracle) => "NUMBER(19)".into(),
+            (Int, DbKind::Sqlite) => "INTEGER".into(),
+            (Int, DbKind::Oracle) => "NUMBER(19)".into(),
             (Int, _) => "BIGINT".into(),
-            (Decimal { .. }, Engine::Sqlite) => "REAL".into(),
+            (Decimal { .. }, DbKind::Sqlite) => "REAL".into(),
             (Decimal { int_digits, scale }, e) => {
                 let p = (int_digits + scale).clamp(1, 38);
                 let s = (*scale).min(p);
                 match e {
-                    Engine::Postgres => format!("NUMERIC({p},{s})"),
-                    Engine::Oracle => format!("NUMBER({p},{s})"),
+                    DbKind::Postgres => format!("NUMERIC({p},{s})"),
+                    DbKind::Oracle => format!("NUMBER({p},{s})"),
                     _ => format!("DECIMAL({p},{s})"),
                 }
             }
-            (Bool, Engine::Mysql) => "TINYINT(1)".into(),
-            (Bool, Engine::Postgres) => "BOOLEAN".into(),
-            (Bool, Engine::Sqlite) => "INTEGER".into(),
-            (Bool, Engine::Oracle) => "NUMBER(1)".into(),
-            (Bool, Engine::SqlServer) => "BIT".into(),
-            (Date, Engine::Sqlite) => "TEXT".into(),
+            (Bool, DbKind::Mysql) => "TINYINT(1)".into(),
+            (Bool, DbKind::Postgres) => "BOOLEAN".into(),
+            (Bool, DbKind::Sqlite) => "INTEGER".into(),
+            (Bool, DbKind::Oracle) => "NUMBER(1)".into(),
+            (Bool, DbKind::SqlServer) => "BIT".into(),
+            (Bool, DbKind::Redis) => "TEXT".into(),
+            (Date, DbKind::Sqlite) => "TEXT".into(),
             (Date, _) => "DATE".into(),
-            (DateTime, Engine::Mysql) => "DATETIME".into(),
-            (DateTime, Engine::Postgres) | (DateTime, Engine::Oracle) => "TIMESTAMP".into(),
-            (DateTime, Engine::Sqlite) => "TEXT".into(),
-            (DateTime, Engine::SqlServer) => "DATETIME2".into(),
+            (DateTime, DbKind::Mysql) => "DATETIME".into(),
+            (DateTime, DbKind::Postgres) | (DateTime, DbKind::Oracle) => "TIMESTAMP".into(),
+            (DateTime, DbKind::Sqlite) => "TEXT".into(),
+            (DateTime, DbKind::SqlServer) => "DATETIME2".into(),
+            (DateTime, DbKind::Redis) => "TEXT".into(),
             (Text { max_len }, e) => text_type(*max_len, e),
         }
     }
 }
 
 /// Room is left above the longest preview value: later rows can be longer.
-fn text_type(max_len: u32, e: Engine) -> String {
+fn text_type(max_len: u32, e: DbKind) -> String {
     let want = max_len.saturating_mul(2).max(1);
     match e {
-        Engine::Sqlite | Engine::Postgres => "TEXT".into(),
-        Engine::Mysql => match want {
+        DbKind::Sqlite | DbKind::Postgres => "TEXT".into(),
+        DbKind::Mysql => match want {
             0..=255 => "VARCHAR(255)".into(),
             256..=1000 => "VARCHAR(1000)".into(),
             1001..=16000 => "TEXT".into(),
             _ => "LONGTEXT".into(),
         },
-        Engine::Oracle => match want {
+        DbKind::Oracle => match want {
             0..=100 => "VARCHAR2(400 CHAR)".into(),
             101..=1000 => "VARCHAR2(1000 CHAR)".into(),
             1001..=1300 => "VARCHAR2(1300 CHAR)".into(),
             _ => "CLOB".into(),
         },
-        Engine::SqlServer => match want {
+        DbKind::SqlServer => match want {
             0..=4000 => format!("NVARCHAR({})", want.clamp(255, 4000)),
             _ => "NVARCHAR(MAX)".into(),
         },
+        DbKind::Redis => "TEXT".into(),
     }
 }
 
@@ -209,28 +212,28 @@ mod tests {
             int_digits: 4,
             scale: 2,
         };
-        assert_eq!(t.sql(Engine::Mysql), "DECIMAL(6,2)");
-        assert_eq!(t.sql(Engine::Postgres), "NUMERIC(6,2)");
-        assert_eq!(t.sql(Engine::Oracle), "NUMBER(6,2)");
-        assert_eq!(t.sql(Engine::Sqlite), "REAL");
-        assert_eq!(ColType::Int.sql(Engine::Oracle), "NUMBER(19)");
-        assert_eq!(ColType::Bool.sql(Engine::Postgres), "BOOLEAN");
-        assert_eq!(ColType::DateTime.sql(Engine::Mysql), "DATETIME");
+        assert_eq!(t.sql(DbKind::Mysql), "DECIMAL(6,2)");
+        assert_eq!(t.sql(DbKind::Postgres), "NUMERIC(6,2)");
+        assert_eq!(t.sql(DbKind::Oracle), "NUMBER(6,2)");
+        assert_eq!(t.sql(DbKind::Sqlite), "REAL");
+        assert_eq!(ColType::Int.sql(DbKind::Oracle), "NUMBER(19)");
+        assert_eq!(ColType::Bool.sql(DbKind::Postgres), "BOOLEAN");
+        assert_eq!(ColType::DateTime.sql(DbKind::Mysql), "DATETIME");
         assert_eq!(
-            ColType::Text { max_len: 10 }.sql(Engine::Mysql),
+            ColType::Text { max_len: 10 }.sql(DbKind::Mysql),
             "VARCHAR(255)"
         );
         assert_eq!(
-            ColType::Text { max_len: 20000 }.sql(Engine::Mysql),
+            ColType::Text { max_len: 20000 }.sql(DbKind::Mysql),
             "LONGTEXT"
         );
         assert_eq!(
-            ColType::Text { max_len: 50 }.sql(Engine::Oracle),
+            ColType::Text { max_len: 50 }.sql(DbKind::Oracle),
             "VARCHAR2(400 CHAR)"
         );
-        assert_eq!(ColType::Text { max_len: 5000 }.sql(Engine::Oracle), "CLOB");
+        assert_eq!(ColType::Text { max_len: 5000 }.sql(DbKind::Oracle), "CLOB");
         assert_eq!(
-            ColType::Text { max_len: 5000 }.sql(Engine::Postgres),
+            ColType::Text { max_len: 5000 }.sql(DbKind::Postgres),
             "TEXT"
         );
     }

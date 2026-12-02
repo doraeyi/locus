@@ -5,3 +5,5 @@
 
 pub mod redis;
 pub mod redis_edit;
+/// Redis values and reply types used by the application crate.
+pub mod types;

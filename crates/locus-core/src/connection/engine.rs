@@ -21,32 +21,6 @@ pub enum DatabaseField {
     RedisIndex,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TransactionEngine {
-    Mysql,
-    Postgres,
-    Sqlite,
-    Oracle,
-    SqlServer,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SqlDialect {
-    Mysql,
-    Postgres,
-    Oracle,
-    Sqlite,
-    SqlServer,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ActivityEngine {
-    Mysql,
-    Postgres,
-    Oracle,
-    Redis,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct EngineSpec {
     pub kind: DbKind,
@@ -77,15 +51,12 @@ pub struct EngineSpec {
     pub through_sidecar: bool,
     pub identifier_fold: Fold,
     pub quote_style: QuoteStyle,
-    pub sql_dialect: Option<SqlDialect>,
     pub statement_dialect: db_core::sql::SqlDialect,
     pub copy_dialect: crate::util::copyfmt::Dialect,
     pub routine_dialect: Option<db_core::dictionary::Dialect>,
-    pub activity_engine: Option<ActivityEngine>,
     pub mcp_read_only_transaction: Option<(&'static str, &'static str)>,
     pub supports_transactions: bool,
     pub supports_manual_transactions: bool,
-    pub transaction_engine: Option<TransactionEngine>,
     pub supports_routines: bool,
     pub supports_explain: bool,
     pub version_query: &'static str,
@@ -156,15 +127,12 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: false,
         identifier_fold: Fold::Keep,
         quote_style: QuoteStyle::Backtick,
-        sql_dialect: Some(SqlDialect::Mysql),
         statement_dialect: db_core::sql::SqlDialect::Mysql,
         copy_dialect: crate::util::copyfmt::Dialect::Mysql,
         routine_dialect: Some(db_core::dictionary::Dialect::Mysql),
-        activity_engine: Some(ActivityEngine::Mysql),
         mcp_read_only_transaction: Some(("START TRANSACTION READ ONLY", "ROLLBACK")),
         supports_transactions: true,
         supports_manual_transactions: true,
-        transaction_engine: Some(TransactionEngine::Mysql),
         supports_routines: true,
         supports_explain: true,
         version_query: "SELECT VERSION()",
@@ -201,15 +169,12 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: false,
         identifier_fold: Fold::Lower,
         quote_style: QuoteStyle::DoubleQuote,
-        sql_dialect: Some(SqlDialect::Postgres),
         statement_dialect: db_core::sql::SqlDialect::Postgres,
         copy_dialect: crate::util::copyfmt::Dialect::Postgres,
         routine_dialect: Some(db_core::dictionary::Dialect::Postgres),
-        activity_engine: Some(ActivityEngine::Postgres),
         mcp_read_only_transaction: Some(("BEGIN READ ONLY", "ROLLBACK")),
         supports_transactions: true,
         supports_manual_transactions: true,
-        transaction_engine: Some(TransactionEngine::Postgres),
         supports_routines: true,
         supports_explain: true,
         version_query: "SELECT VERSION()",
@@ -246,15 +211,12 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: true,
         identifier_fold: Fold::Upper,
         quote_style: QuoteStyle::DoubleQuote,
-        sql_dialect: Some(SqlDialect::Oracle),
         statement_dialect: db_core::sql::SqlDialect::Oracle,
         copy_dialect: crate::util::copyfmt::Dialect::Oracle,
         routine_dialect: Some(db_core::dictionary::Dialect::Oracle),
-        activity_engine: Some(ActivityEngine::Oracle),
         mcp_read_only_transaction: Some(("SET TRANSACTION READ ONLY", "ROLLBACK")),
         supports_transactions: true,
         supports_manual_transactions: true,
-        transaction_engine: Some(TransactionEngine::Oracle),
         supports_routines: true,
         supports_explain: false,
         version_query: "SELECT VERSION FROM PRODUCT_COMPONENT_VERSION WHERE ROWNUM = 1",
@@ -291,15 +253,12 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: true,
         identifier_fold: Fold::Keep,
         quote_style: QuoteStyle::Bracket,
-        sql_dialect: Some(SqlDialect::SqlServer),
         statement_dialect: db_core::sql::SqlDialect::Sqlite,
         copy_dialect: crate::util::copyfmt::Dialect::SqlServer,
         routine_dialect: None,
-        activity_engine: None,
         mcp_read_only_transaction: None,
         supports_transactions: true,
         supports_manual_transactions: true,
-        transaction_engine: Some(TransactionEngine::SqlServer),
         supports_routines: false,
         supports_explain: false,
         version_query: "SELECT @@VERSION",
@@ -336,15 +295,12 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: false,
         identifier_fold: Fold::Keep,
         quote_style: QuoteStyle::DoubleQuote,
-        sql_dialect: Some(SqlDialect::Sqlite),
         statement_dialect: db_core::sql::SqlDialect::Sqlite,
         copy_dialect: crate::util::copyfmt::Dialect::Sqlite,
         routine_dialect: None,
-        activity_engine: None,
         mcp_read_only_transaction: None,
         supports_transactions: true,
         supports_manual_transactions: true,
-        transaction_engine: Some(TransactionEngine::Sqlite),
         supports_routines: false,
         supports_explain: true,
         version_query: "SELECT sqlite_version()",
@@ -381,15 +337,12 @@ const SPECS: [EngineSpec; 6] = [
         through_sidecar: false,
         identifier_fold: Fold::Keep,
         quote_style: QuoteStyle::None,
-        sql_dialect: None,
         statement_dialect: db_core::sql::SqlDialect::Mysql,
         copy_dialect: crate::util::copyfmt::Dialect::Mysql,
         routine_dialect: None,
-        activity_engine: Some(ActivityEngine::Redis),
         mcp_read_only_transaction: None,
         supports_transactions: false,
         supports_manual_transactions: false,
-        transaction_engine: None,
         supports_routines: false,
         supports_explain: false,
         version_query: "",
@@ -408,13 +361,6 @@ pub fn spec(kind: DbKind) -> &'static EngineSpec {
 
 pub fn specs() -> &'static [EngineSpec] {
     &SPECS
-}
-
-pub fn transaction_spec(engine: TransactionEngine) -> &'static EngineSpec {
-    SPECS
-        .iter()
-        .find(|spec| spec.transaction_engine == Some(engine))
-        .expect("every transaction engine has an engine descriptor")
 }
 
 #[cfg(test)]

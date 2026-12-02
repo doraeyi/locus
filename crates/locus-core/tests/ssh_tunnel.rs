@@ -3,7 +3,7 @@
 //! Credentials: `BENCH_DSN`; the test is skipped without it.
 
 use db_core::{Driver, Outcome, QueryEvent};
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::sshcfg::{SshAuth, SshConfig, fingerprint};
 use locus_core::connection::store::{DbKind, SavedConnection, Tls, parse_dsn};
 use locus_core::connection::tunnel::{self, CODE_HOST_CHANGED, CODE_HOST_UNKNOWN};
@@ -167,7 +167,7 @@ async fn trust(kh: &Path, port: u16) -> String {
     tunnel::trust_pending(kh, "127.0.0.1", port).unwrap()
 }
 
-async fn rows(d: &AnyDriver, sql: &str) -> Result<usize, db_core::DbError> {
+async fn rows(d: &DriverHandle, sql: &str) -> Result<usize, db_core::DbError> {
     let mut h = d.query(sql.into(), Default::default());
     let mut n = 0;
     while let Some(ev) = h.next().await {
@@ -210,7 +210,7 @@ async fn query_cancel_and_reconnect_through_the_tunnel() {
     )
     .await
     .unwrap_or_else(|e| panic!("{e}"));
-    let d = AnyDriver::from_driver(DbKind::Mysql, driver);
+    let d = DriverHandle::from_driver(DbKind::Mysql, driver);
     assert_eq!(rows(&d, "SELECT 1 UNION SELECT 2").await.unwrap(), 2);
 
     // Cancel (KILL QUERY goes over a second connection, through the same tunnel).
@@ -272,7 +272,7 @@ async fn query_cancel_and_reconnect_through_the_tunnel() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn anydriver_connects_through_the_tunnel() {
-    // Same path the app takes: SavedConnection with `ssh` -> AnyDriver::connect.
+    // Same path the app takes: SavedConnection with `ssh` -> DriverHandle::connect.
     let Some((base, pw)) = db() else {
         return eprintln!("skipped: no BENCH_DSN");
     };
@@ -284,14 +284,15 @@ async fn anydriver_connects_through_the_tunnel() {
     let kh = dir.join("known_hosts");
     trust(&kh, srv.port).await;
     let c = ssh_conn(&base, "t-any", srv.port, "pw");
-    let d = AnyDriver::connect_with_known_hosts(&rt, &c, pw, Default::default(), Some(kh.clone()))
-        .await
-        .unwrap_or_else(|e| panic!("{e}"));
+    let d =
+        DriverHandle::connect_with_known_hosts(&rt, &c, pw, Default::default(), Some(kh.clone()))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(rows(&d, "SELECT 1").await.unwrap(), 1);
 
     // Wrong SSH password: the SSH step fails, the message says so.
     let bad = ssh_conn(&base, "t-any-bad", srv.port, "nope");
-    let e = AnyDriver::connect_with_known_hosts(
+    let e = DriverHandle::connect_with_known_hosts(
         &rt,
         &bad,
         String::new(),
@@ -303,7 +304,7 @@ async fn anydriver_connects_through_the_tunnel() {
     .unwrap();
     assert!(e.message.starts_with("SSH tunnel: login failed"), "{e}");
     // Wrong database password: the database step fails, the tunnel is up.
-    let e = AnyDriver::connect_with_known_hosts(
+    let e = DriverHandle::connect_with_known_hosts(
         &rt,
         &c,
         "wrong".into(),

@@ -279,7 +279,7 @@ impl Locus {
                 match g.as_ref() {
                     Some(d) => Ok(d.clone()),
                     None => {
-                        match locus_core::connection::driver::AnyDriver::connect(
+                        match locus_core::connection::driver::DriverHandle::connect(
                             &rt, &conn, password, ro,
                         )
                         .await
@@ -317,7 +317,7 @@ impl Locus {
         &mut self,
         conn_id: String,
         schema: String,
-        kind: db_core::DbObjectKind,
+        kind: locus_core::connection::db::DbObjectKind,
         name: String,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -325,7 +325,9 @@ impl Locus {
         let Some(d) = self.pool.open_driver(&conn_id) else {
             return;
         };
-        let Some(fut) = db_core::Driver::catalog(&*d).map(|c| c.ddl(&schema, kind, &name)) else {
+        let Some(fut) =
+            locus_core::connection::db::Driver::catalog(&*d).map(|c| c.ddl(&schema, kind, &name))
+        else {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {

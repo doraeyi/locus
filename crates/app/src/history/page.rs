@@ -245,8 +245,10 @@ impl HistoryPage {
             return Some((e, t.clone()));
         }
         let cut: String = e.sql.chars().take(DETAIL_MAX).collect();
-        let mut text =
-            db_core::format::format_sql(&cut, &db_core::format::FormatOptions::default());
+        let mut text = locus_core::query::types::format_sql(
+            &cut,
+            &locus_core::query::types::FormatOptions::default(),
+        );
         if text.trim().is_empty() {
             text = cut;
         }

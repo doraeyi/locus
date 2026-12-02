@@ -1,15 +1,15 @@
-//! The results grid: a `TableDelegate` over a growing `db_core::ResultSet`.
+//! The results grid: a `TableDelegate` over a growing `locus_core::connection::db::ResultSet`.
 //! Cells are read straight from the columnar batches; nothing is converted to
 //! a row-of-strings copy. Staged edits (feature 7) sit beside the result set
 //! and are drawn over it; the result set itself is never changed.
 
-use db_core::{Batch, BatchBuilder, Cell, ColumnMeta, Param, ResultSet};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use locus_core::connection::db::{Batch, BatchBuilder, Cell, ColumnMeta, Param, ResultSet};
 use locus_core::query::apply::Statement;
 use rust_i18n::t;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1379,10 +1379,10 @@ pub struct FkCtx {
     pub table: String,
     /// Table column name of each result column.
     pub cols: Vec<String>,
-    pub fks: Vec<db_core::ForeignKey>,
+    pub fks: Vec<locus_core::connection::db::ForeignKey>,
     /// Result columns that are part of a key of this table (cheap test while drawing).
     pub out_cols: Vec<bool>,
-    pub driver: std::sync::Arc<locus_core::connection::driver::AnyDriver>,
+    pub driver: std::sync::Arc<locus_core::connection::driver::DriverHandle>,
     pub dialect: locus_core::util::copyfmt::Dialect,
 }
 
@@ -1415,7 +1415,7 @@ impl ResultGrid {
         }
     }
 
-    pub fn set_fks(&mut self, fks: Vec<db_core::ForeignKey>) {
+    pub fn set_fks(&mut self, fks: Vec<locus_core::connection::db::ForeignKey>) {
         if let Some(f) = &mut self.fk {
             f.out_cols = (0..f.cols.len())
                 .map(|c| !locus_core::grid::fknav::outgoing(&fks, &f.table, &f.cols, c).is_empty())
@@ -1456,7 +1456,7 @@ impl ResultGrid {
         if !f.out_cols.get(c).copied().unwrap_or(false) {
             return Vec::new();
         }
-        let q = |s: &str| db_core::Driver::quote_identifier(&*f.driver, s);
+        let q = |s: &str| locus_core::connection::db::Driver::quote_identifier(&*f.driver, s);
         locus_core::grid::fknav::outgoing(&f.fks, &f.table, &f.cols, c)
             .into_iter()
             .filter_map(|l| {
@@ -1483,7 +1483,7 @@ impl ResultGrid {
     /// "Show referencing rows" for cell (`r`, `c`): one entry per table that references the key.
     pub fn nav_in(&self, r: usize, c: usize) -> Vec<NavItem> {
         let Some(f) = &self.fk else { return Vec::new() };
-        let q = |s: &str| db_core::Driver::quote_identifier(&*f.driver, s);
+        let q = |s: &str| locus_core::connection::db::Driver::quote_identifier(&*f.driver, s);
         locus_core::grid::fknav::incoming(&f.fks, &f.schema, &f.table, &f.cols, c)
             .into_iter()
             .take(MAX_REFERENCING)

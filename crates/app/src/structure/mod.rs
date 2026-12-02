@@ -9,8 +9,8 @@
 //! header (`ui::render_structure_header`, next to Refresh) and a statement
 //! builder that would go through the Production gate like `routines`.
 use crate::shell::*;
-use db_core::structure::TableStructure;
-use db_core::{DbObjectKind, Driver as _};
+use locus_core::connection::db::TableStructure;
+use locus_core::connection::db::{DbObjectKind, Driver as _};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -79,12 +79,15 @@ fn cache() -> &'static Mutex<HashMap<StructureRef, Entry>> {
 
 /// Reads the structure and the DDL (table first, then view).
 async fn read(
-    driver: Arc<locus_core::connection::driver::AnyDriver>,
+    driver: Arc<locus_core::connection::driver::DriverHandle>,
     r: StructureRef,
-) -> Result<Entry, db_core::DbError> {
-    let cat = driver
-        .catalog()
-        .ok_or_else(|| db_core::DbError::new(db_core::ErrorKind::Internal, "no catalog"))?;
+) -> Result<Entry, locus_core::connection::db::DbError> {
+    let cat = driver.catalog().ok_or_else(|| {
+        locus_core::connection::db::DbError::new(
+            locus_core::connection::db::ErrorKind::Internal,
+            "no catalog",
+        )
+    })?;
     let st = cat.structure(&r.schema, &r.table, CAP).await?;
     let ddl = match cat.ddl(&r.schema, DbObjectKind::Table, &r.table).await {
         Ok(d) => Ok(d),

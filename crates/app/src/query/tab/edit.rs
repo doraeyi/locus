@@ -23,7 +23,7 @@ impl QueryTab {
     fn check_result_editable(
         &self,
         table: Entity<TableState<ResultGrid>>,
-        driver: &Arc<locus_core::connection::driver::AnyDriver>,
+        driver: &Arc<locus_core::connection::driver::DriverHandle>,
         default_db: &Option<String>,
         single_result: bool,
         cx: &mut Context<Self>,
@@ -45,13 +45,13 @@ impl QueryTab {
         // SELECT names its table; columns are then taken by name.
         if single_result
             && origins.iter().all(Option::is_none)
-            && let Some(tr) = db_core::sql::single_table(self.base_sql())
+            && let Some(tr) = locus_core::query::types::single_table(self.base_sql())
             && let Some(schema) = tr.schema.clone().or_else(|| default_db.clone())
         {
             origins = cols
                 .iter()
                 .map(|c| {
-                    Some(db_core::ColumnOrigin {
+                    Some(locus_core::connection::db::ColumnOrigin {
                         schema: schema.clone(),
                         table: tr.table.clone(),
                         column: c.name.clone(),
@@ -452,10 +452,10 @@ impl QueryTab {
 /// Keys, quoting and the reason (if any) a result cannot be edited, from the table's columns.
 fn set_edit_target(
     g: &mut ResultGrid,
-    info: &[db_core::ColumnInfo],
+    info: &[locus_core::connection::db::ColumnInfo],
     names: &[String],
-    d: &Arc<locus_core::connection::driver::AnyDriver>,
-    o: &db_core::ColumnOrigin,
+    d: &Arc<locus_core::connection::driver::DriverHandle>,
+    o: &locus_core::connection::db::ColumnOrigin,
 ) {
     let mut pk: Vec<_> = info
         .iter()

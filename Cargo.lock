@@ -244,8 +244,6 @@ name = "app"
 version = "0.4.0"
 dependencies = [
  "anyhow",
- "db-core",
- "db-redis",
  "embed-resource",
  "er-diagram",
  "gpui-kit",

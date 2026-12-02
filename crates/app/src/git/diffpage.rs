@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 const LINE_H: f32 = 20.0;
 const NUM_W: f32 = 44.0;
+type R<T> = Result<T, GitError>;
 
 #[derive(Clone)]
 struct Cell {

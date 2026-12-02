@@ -11,6 +11,9 @@ The workspace is layered from low-level foundations to application UI:
 - GPUI code belongs in `app` and other UI crates that already own GPUI; it does not
   belong below `app`.
 - `app` should use database features through `locus-core` and its feature modules.
+- `app` must not list `db-*` crates as direct dependencies; its dependency-order
+  test rejects direct `db-core` / `db-redis` dependencies. Database types and
+  helpers belong behind deliberate re-exports in `locus-core` folders.
 - New database engines belong in a `db-*` crate beside `db-core`.
 - New settings belong in `locus-settings`, not in `locus-core`.
 - Feature logic belongs in the appropriate `locus-core` folder first, with GPUI
@@ -47,7 +50,9 @@ they may use lower-left folders, but do not depend on one another. The unit test
 dispatched through the registry in
 `crates/locus-core/src/connection/driver.rs`. The public `DriverHandle` stores
 an `Arc<dyn db_core::Driver>`, so query, session, quoting, and capabilities do
-not require callers to match concrete drivers.
+not require callers to match concrete drivers. Use `DbKind` and `EngineSpec`
+fields for engine identity and static behavior; do not add mirror enums whose
+variants duplicate database kinds.
 
 For a normal in-process SQL engine such as DuckDB, add or update these files:
 
@@ -80,3 +85,11 @@ requires behavior beyond the descriptor and driver capability methods.
 Shared types used by multiple modules in the same folder belong in a small model
 module rather than in a peer module. For example, workspace split layout types live
 in `workspace/model.rs`.
+
+## App source file guideline
+
+App source files should stay around 800 lines or less. Split along existing
+seams such as state/model, render, actions/operations, helpers, or per-view /
+per-section modules. Follow `x.rs` + `x/{...}.rs` patterns used by
+`query/tab.rs` and `query/tab/{edit,paging,render,run,colview}.rs`; keep
+`#[cfg(test)]` tests beside the code they test.

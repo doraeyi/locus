@@ -4,7 +4,7 @@
 //! Every MariaDB test uses its own `wb_test_txn_*` table and drops it.
 
 use db_core::{Cell, Driver, Outcome, Param, QueryEvent, QueryOptions};
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, SavedConnection, Tls};
 use locus_core::query::apply::{Statement, apply_in_tx};
 use locus_core::query::txn::{TxSession, control};
@@ -68,12 +68,12 @@ fn dsn() -> String {
     })
 }
 
-async fn mariadb() -> Arc<AnyDriver> {
+async fn mariadb() -> Arc<DriverHandle> {
     let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     Arc::new(
-        AnyDriver::connect(&rt, &c, pw, Default::default())
+        DriverHandle::connect(&rt, &c, pw, Default::default())
             .await
             .expect("local MariaDB: set BENCH_DSN and start the server"),
     )
@@ -86,7 +86,7 @@ impl Drop for Tmp {
     }
 }
 
-async fn sqlite(tag: &str) -> (Arc<AnyDriver>, Tmp) {
+async fn sqlite(tag: &str) -> (Arc<DriverHandle>, Tmp) {
     let p = std::env::temp_dir().join(format!("wb-txn-{tag}-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&p);
     db_sqlite::create_database(&p).unwrap();
@@ -94,7 +94,7 @@ async fn sqlite(tag: &str) -> (Arc<AnyDriver>, Tmp) {
     let rt = tokio::runtime::Handle::current();
     (
         Arc::new(
-            AnyDriver::connect(&rt, &c, String::new(), Default::default())
+            DriverHandle::connect(&rt, &c, String::new(), Default::default())
                 .await
                 .unwrap(),
         ),
@@ -104,7 +104,7 @@ async fn sqlite(tag: &str) -> (Arc<AnyDriver>, Tmp) {
 
 /// Begin + insert + rollback leaves no row; begin + insert + commit keeps it,
 /// and another connection does not see it before the commit.
-async fn rollback_and_commit(d: &AnyDriver, table: &str) {
+async fn rollback_and_commit(d: &DriverHandle, table: &str) {
     let s = TxSession::open(d, "c").await.unwrap();
     let tx = &*s.driver;
     s.begin().await.unwrap();
@@ -140,7 +140,7 @@ async fn rollback_and_commit(d: &AnyDriver, table: &str) {
 
 /// Apply inside an open transaction commits nothing; a failing Apply undoes
 /// only its own statements (savepoint) and the transaction's earlier work stays.
-async fn apply_joins(d: &AnyDriver, table: &str) {
+async fn apply_joins(d: &DriverHandle, table: &str) {
     let s = TxSession::open(d, "c").await.unwrap();
     let tx = &*s.driver;
     s.begin().await.unwrap();
@@ -182,7 +182,7 @@ async fn apply_joins(d: &AnyDriver, table: &str) {
 
 /// Cancelling a running statement keeps the transaction open; its earlier
 /// row is still there and commits.
-async fn cancel_keeps_tx(d: &AnyDriver, table: &str, slow: &str) {
+async fn cancel_keeps_tx(d: &DriverHandle, table: &str, slow: &str) {
     let s = TxSession::open(d, "c").await.unwrap();
     let tx = &*s.driver;
     s.begin().await.unwrap();

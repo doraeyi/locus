@@ -71,7 +71,7 @@ async fn sqlite_file(tag: &str, rows: usize) -> String {
     // Fill it through a driver, outside MCP.
     {
         let c = locus_core::connection::store::sqlite_connection(&path);
-        let d = locus_core::connection::driver::AnyDriver::connect(
+        let d = locus_core::connection::driver::DriverHandle::connect(
             &tokio::runtime::Handle::current(),
             &c,
             String::new(),
@@ -308,7 +308,7 @@ async fn read_only_also_holds_on_the_server_side() {
         client: "t",
         ct: &ct,
     };
-    let d = locus_core::connection::driver::AnyDriver::connect(
+    let d = locus_core::connection::driver::DriverHandle::connect(
         &tokio::runtime::Handle::current(),
         &c,
         String::new(),

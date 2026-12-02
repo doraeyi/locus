@@ -18,7 +18,7 @@ pub use convert::{ConvertOptions, DateFormat, TargetKind};
 pub use run::{ImportJob, ImportOptions, OnError, Progress, Report, RowError, TxScope, run};
 pub use source::{CsvOptions, SourceSpec};
 
-use crate::query::txn::Engine;
+use crate::connection::store::DbKind;
 
 /// A column of an existing target table.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,9 +37,9 @@ pub struct ColumnMap {
 }
 
 /// The kind of a column of this engine (Oracle's DATE holds a time).
-pub fn kind_of(engine: Engine, type_name: &str) -> TargetKind {
+pub fn kind_of(engine: DbKind, type_name: &str) -> TargetKind {
     let k = TargetKind::of_type(type_name);
-    if engine == Engine::Oracle && k == TargetKind::Date {
+    if engine == DbKind::Oracle && k == TargetKind::Date {
         TargetKind::DateTime
     } else {
         k
@@ -103,7 +103,7 @@ pub fn plan_new_table(
     names: &[String],
     sql_types: &[String],
     skip: &[bool],
-    engine: Engine,
+    engine: DbKind,
 ) -> (Vec<sqlgen::NewColumn>, Vec<ColumnMap>) {
     let mut cols = Vec::new();
     let mut maps = Vec::new();
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn oracle_date_has_time() {
-        assert_eq!(kind_of(Engine::Oracle, "DATE"), TargetKind::DateTime);
-        assert_eq!(kind_of(Engine::Mysql, "date"), TargetKind::Date);
+        assert_eq!(kind_of(DbKind::Oracle, "DATE"), TargetKind::DateTime);
+        assert_eq!(kind_of(DbKind::Mysql, "date"), TargetKind::Date);
     }
 }

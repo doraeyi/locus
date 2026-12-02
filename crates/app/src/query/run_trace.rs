@@ -8,7 +8,7 @@ pub struct RunTrace {
     pub(crate) stmt_mark: Instant,
     pub(crate) open_stmt: Option<usize>,
     /// Dialect and Production flag of the connection of the last run, for the row count.
-    pub(crate) count_ctx: Option<(db_core::sql::SqlDialect, bool)>,
+    pub(crate) count_ctx: Option<(locus_core::query::types::SqlDialect, bool)>,
 }
 
 impl Default for RunTrace {

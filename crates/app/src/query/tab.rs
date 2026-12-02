@@ -6,10 +6,12 @@ use crate::query::editor::SqlEditor;
 use crate::query::export::ExportJob;
 use crate::query::status::RunStatus;
 use crate::results::grid::{EditTarget, ResultGrid, open_viewer, param_text, truncate_batch};
-use db_core::{Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::menu::PopupMenu;
+use locus_core::connection::db::{
+    Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions,
+};
 use locus_core::connection::pool::{self, Slot};
 use locus_core::connection::store::SavedConnection;
 use locus_core::query::apply::Statement;
@@ -149,7 +151,7 @@ pub struct QueryTab {
     pub last_sql: String,
     /// Header-menu filters and orders (colview.rs).
     pub(crate) cv: colview::ColState,
-    pub driver: Option<Arc<locus_core::connection::driver::AnyDriver>>,
+    pub driver: Option<Arc<locus_core::connection::driver::DriverHandle>>,
     pub slot: Option<Slot>,
     job: Option<Job>,
     pub has_run: bool,
@@ -435,13 +437,13 @@ fn has_delimiter(sql: &str) -> bool {
     })
 }
 
-/// `db_core::sql::statement_at`.
+/// `locus_core::query::types::statement_at`.
 fn statement_at(sql: &str, cursor: usize) -> Option<std::ops::Range<usize>> {
-    db_core::sql::statement_at(sql, cursor)
+    locus_core::query::types::statement_at(sql, cursor)
 }
 
 fn split_statements(sql: &str) -> Vec<std::ops::Range<usize>> {
-    db_core::sql::split_statements(sql)
+    locus_core::query::types::split_statements(sql)
 }
 
 // ---- rendering ---------------------------------------------------------------

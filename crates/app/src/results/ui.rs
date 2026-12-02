@@ -4,7 +4,6 @@
 
 use crate::query::tab::{MsgKind, QueryTab};
 use crate::shell::scale::*;
-use db_core::{Cell, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -12,6 +11,9 @@ use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use locus_core::connection::db::{
+    Cell, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions,
+};
 use locus_core::connection::pool::Slot;
 use locus_core::connection::store::SavedConnection;
 use locus_core::query::plan::{self, Basis, Engine, Plan};
@@ -102,13 +104,23 @@ fn cell_text(c: Cell<'_>) -> Option<String> {
     }
 }
 
-pub(crate) fn dialect_of(d: Option<&Arc<locus_core::connection::driver::AnyDriver>>) -> Dialect {
-    match d.map(|d| locus_core::connection::engine::spec(d.engine_kind()).sql_dialect) {
-        Some(Some(locus_core::connection::engine::SqlDialect::Postgres)) => Dialect::Postgres,
-        Some(Some(locus_core::connection::engine::SqlDialect::Oracle)) => Dialect::Oracle,
-        Some(Some(locus_core::connection::engine::SqlDialect::Sqlite)) => Dialect::Sqlite,
-        Some(Some(locus_core::connection::engine::SqlDialect::SqlServer)) => Dialect::SqlServer,
-        _ => Dialect::Mysql,
+pub(crate) fn dialect_of(d: Option<&Arc<locus_core::connection::driver::DriverHandle>>) -> Dialect {
+    d.map(|d| dialect_for(d.engine_kind()))
+        .unwrap_or(Dialect::Mysql)
+}
+
+fn dialect_for(kind: locus_core::connection::store::DbKind) -> Dialect {
+    locus_core::connection::engine::spec(kind).copy_dialect
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sql_server_uses_its_copy_dialect() {
+        assert_eq!(
+            super::dialect_for(locus_core::connection::store::DbKind::SqlServer),
+            locus_core::util::copyfmt::Dialect::SqlServer
+        );
     }
 }
 
@@ -339,7 +351,7 @@ impl QueryTab {
                 match g.as_ref() {
                     Some(d) => d.clone(),
                     None => {
-                        match locus_core::connection::driver::AnyDriver::connect(
+                        match locus_core::connection::driver::DriverHandle::connect(
                             &rt, &conn, password, ro,
                         )
                         .await
@@ -690,7 +702,7 @@ impl QueryTab {
         let several = self.out.results.len() > 1;
         let names: Vec<Option<String>> = self.out.results.iter().map(|r| r.name.clone()).collect();
         let names = if several {
-            db_core::tabname::dedupe(&names)
+            locus_core::query::types::dedupe(&names)
         } else {
             names
         };
@@ -1296,7 +1308,7 @@ impl QueryTab {
             .sum();
         let kinds = {
             let mut v: Vec<String> = Vec::new();
-            for c in db_core::classify::classify_script(&self.last_sql) {
+            for c in locus_core::query::types::classify_script(&self.last_sql) {
                 let k = if c.keyword.is_empty() {
                     "?".to_string()
                 } else {

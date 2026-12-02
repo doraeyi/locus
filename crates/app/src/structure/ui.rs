@@ -3,8 +3,8 @@
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
-use db_core::structure::{StructForeignKey, TableStructure};
 use gpui_kit::component::input::Editor;
+use locus_core::connection::db::{StructForeignKey, TableStructure};
 use std::rc::Rc;
 
 const SECTIONS: [(Section, &str); 6] = [

@@ -8,7 +8,7 @@ use crate::host::{ConfirmRequest, Event, Host};
 use db_core::classify::classify;
 use db_core::{Catalog, DbObjectKind, Driver, ErrorKind, ObjectKind};
 use locus_core::connection::audit;
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, Env, McpAccess, SavedConnection};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -35,7 +35,7 @@ const CANCELLED: &str = "cancelled by the client";
 struct Open {
     /// The saved settings it was opened with; an edit opens a new one.
     fingerprint: String,
-    driver: Arc<AnyDriver>,
+    driver: Arc<DriverHandle>,
 }
 
 pub struct Core {
@@ -153,7 +153,7 @@ impl Core {
         ))
     }
 
-    async fn driver(&self, c: &SavedConnection) -> Result<Arc<AnyDriver>, String> {
+    async fn driver(&self, c: &SavedConnection) -> Result<Arc<DriverHandle>, String> {
         let ro = c.mcp_access() == McpAccess::ReadOnly;
         let key = format!("{}#{}", c.id, if ro { "ro" } else { "rw" });
         let mut probe = c.clone();
@@ -172,7 +172,7 @@ impl Core {
             .map_err(|e| format!("saved password could not be read: {e}"))?
             .unwrap_or_default();
         let flag = Arc::new(AtomicBool::new(ro));
-        let d = AnyDriver::connect(&self.rt, c, password, flag)
+        let d = DriverHandle::connect(&self.rt, c, password, flag)
             .await
             .map_err(|e| format!("could not connect to '{}': {}", c.name, exec::db_error(&e)))?;
         let d = Arc::new(d);
@@ -649,11 +649,11 @@ impl Core {
                 kind_str(c.kind)
             ));
         }
-        let engine = match spec.sql_dialect {
-            Some(locus_core::connection::engine::SqlDialect::Mysql) => Engine::Mysql,
-            Some(locus_core::connection::engine::SqlDialect::Postgres) => Engine::Postgres,
-            Some(locus_core::connection::engine::SqlDialect::Sqlite) => Engine::Sqlite,
-            _ => {
+        let engine = match c.kind {
+            DbKind::Mysql => Engine::Mysql,
+            DbKind::Postgres => Engine::Postgres,
+            DbKind::Sqlite => Engine::Sqlite,
+            DbKind::Oracle | DbKind::SqlServer | DbKind::Redis => {
                 return Err(format!(
                     "explain is not supported for {} yet",
                     kind_str(c.kind)

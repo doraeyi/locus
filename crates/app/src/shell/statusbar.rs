@@ -141,7 +141,7 @@ impl Locus {
                     )
                     .children(self.conn_version(&c.id).map(|v| {
                         let cid = c.id.clone();
-                        let can = locus_core::connection::activity::Engine::of(c.kind).is_some();
+                        let can = locus_core::connection::activity::of(c.kind).is_some();
                         div()
                             .id("status-version")
                             .when(can, |d| {

@@ -6,11 +6,11 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use db_core::classify::{Classified, classify, classify_script};
 use gpui_kit::component::Disableable as _;
 use locus_core::connection::audit;
 use locus_core::connection::guard::{self, Decision, UnlockMode, WriteInfo};
 use locus_core::connection::store::{DbKind, Env};
+use locus_core::query::types::{Classified, classify, classify_script};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;

@@ -11,8 +11,12 @@ const LOG: locus_log::Logger = locus_log::scoped!("txn");
 
 impl QueryTab {
     /// Updates the transaction after a run on the pinned session ended.
-    pub(crate) fn tx_after_run(&mut self, outcome: &db_core::Outcome, cx: &mut Context<Self>) {
-        if let db_core::Outcome::Failed(e) = outcome
+    pub(crate) fn tx_after_run(
+        &mut self,
+        outcome: &locus_core::connection::db::Outcome,
+        cx: &mut Context<Self>,
+    ) {
+        if let locus_core::connection::db::Outcome::Failed(e) = outcome
             && e.kind == ErrorKind::Connect
             && !self.tx.open
         {
@@ -24,19 +28,19 @@ impl QueryTab {
         let now = Instant::now();
         let k = self.out.messages.len().min(classes.len());
         let effect = match outcome {
-            db_core::Outcome::Done { .. } => {
+            locus_core::connection::db::Outcome::Done { .. } => {
                 for c in &classes {
                     self.tx.statement_done(engine, c, now);
                 }
                 Effect::None
             }
-            db_core::Outcome::Failed(e) => {
+            locus_core::connection::db::Outcome::Failed(e) => {
                 for c in &classes[..k] {
                     self.tx.statement_done(engine, c, now);
                 }
                 self.tx.statement_failed(engine, e, now)
             }
-            db_core::Outcome::Cancelled => {
+            locus_core::connection::db::Outcome::Cancelled => {
                 for c in &classes[..k] {
                     self.tx.statement_done(engine, c, now);
                 }
@@ -81,7 +85,7 @@ impl QueryTab {
         // SQL Server keeps the transaction after a cancelled or failed
         // statement unless the server ended it (XACT_ABORT ON, severe
         // errors): ask it instead of assuming.
-        if engine == locus_core::query::txn::Engine::SqlServer
+        if engine == locus_core::connection::store::DbKind::SqlServer
             && self.tx.open
             && matches!(effect, Effect::StatementUndone)
             && let Some(session) = self.txn.session.clone()

@@ -4,7 +4,7 @@
 //! the test into a temp directory.
 
 use db_core::{Cell, Driver, Outcome, QueryEvent, QueryOptions};
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, SavedConnection, Tls};
 use locus_core::data_io::import::infer::infer_columns;
 use locus_core::data_io::import::source::{self, CsvOptions, SourceSpec};
@@ -12,7 +12,6 @@ use locus_core::data_io::import::{
     ColumnMap, ConvertOptions, ImportJob, ImportOptions, OnError, Report, TargetKind, TxScope,
     plan_new_table, run,
 };
-use locus_core::query::txn::Engine;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -96,8 +95,8 @@ impl Drop for TmpDir {
 }
 
 struct Target {
-    d: Arc<AnyDriver>,
-    engine: Engine,
+    d: Arc<DriverHandle>,
+    engine: DbKind,
     schema: Option<String>,
 }
 
@@ -504,14 +503,14 @@ async fn sqlite_import() {
     let c = conn(DbKind::Sqlite, "", 0, "", Some(p.display().to_string()));
     let rt = tokio::runtime::Handle::current();
     let d = Arc::new(
-        AnyDriver::connect(&rt, &c, String::new(), Default::default())
+        DriverHandle::connect(&rt, &c, String::new(), Default::default())
             .await
             .unwrap(),
     );
     suite(
         Target {
             d,
-            engine: Engine::Sqlite,
+            engine: DbKind::Sqlite,
             schema: None,
         },
         TmpDir::new("sqlite"),
@@ -526,7 +525,7 @@ async fn mariadb_import() {
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     let d = Arc::new(
-        AnyDriver::connect(&rt, &c, pw, Default::default())
+        DriverHandle::connect(&rt, &c, pw, Default::default())
             .await
             .expect("local MariaDB: set BENCH_DSN and start the server"),
     );
@@ -534,7 +533,7 @@ async fn mariadb_import() {
     sql(&*d, "CREATE DATABASE wbimport").await;
     let t = Target {
         d: d.clone(),
-        engine: Engine::Mysql,
+        engine: DbKind::Mysql,
         schema: Some("wbimport".into()),
     };
     // Always drop the schema, also when an assertion fails.

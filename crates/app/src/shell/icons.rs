@@ -95,8 +95,8 @@ const GLYPHS: &[(&str, &str)] = glyphs![
 ];
 
 /// The glyph of a database object kind: group folders, leaf rows and palette results.
-pub fn object_glyph(kind: db_core::DbObjectKind) -> &'static str {
-    use db_core::DbObjectKind as K;
+pub fn object_glyph(kind: locus_core::connection::db::DbObjectKind) -> &'static str {
+    use locus_core::connection::db::DbObjectKind as K;
     match kind {
         K::Table => "table",
         K::View => "eye",
@@ -116,7 +116,7 @@ pub fn object_glyph(kind: db_core::DbObjectKind) -> &'static str {
 }
 
 /// [`object_glyph`] as an icon.
-pub fn object_icon(kind: db_core::DbObjectKind) -> Icon {
+pub fn object_icon(kind: locus_core::connection::db::DbObjectKind) -> Icon {
     icon(object_glyph(kind))
 }
 

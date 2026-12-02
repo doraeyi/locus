@@ -10,10 +10,10 @@
 
 use super::meta;
 use crate::query::tab::{QueryTab, TabEvent, empty};
-use db_core::DbObjectKind;
 use er_diagram::{Density, Depth, EdgeStyle, ErDiagram, ErDiagramEvent, Scope};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
+use locus_core::connection::db::DbObjectKind;
 use locus_core::query::status::error_title;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
@@ -169,7 +169,7 @@ fn write_prefs(p: &DiagramPrefs) {
 
 /// `TableStructure` (driver) -> `TableDetail` (diagram): indexes, column
 /// defaults and comments.
-pub fn table_detail(st: &db_core::structure::TableStructure) -> er_diagram::TableDetail {
+pub fn table_detail(st: &locus_core::connection::db::TableStructure) -> er_diagram::TableDetail {
     er_diagram::TableDetail {
         indexes: st
             .indexes
@@ -310,7 +310,7 @@ impl QueryTab {
 
     /// The driver can produce CREATE TABLE text.
     pub fn diagram_supports_ddl(&self) -> bool {
-        use db_core::Driver as _;
+        use locus_core::connection::db::Driver as _;
         self.dgm
             .driver
             .as_ref()
@@ -321,7 +321,7 @@ impl QueryTab {
     fn quote(&self, s: &str) -> String {
         self.dgm.driver.as_deref().map_or_else(
             || format!("\"{}\"", s.replace('"', "\"\"")),
-            |driver| db_core::Driver::quote_identifier(driver, s),
+            |driver| locus_core::connection::db::Driver::quote_identifier(driver, s),
         )
     }
 
@@ -550,7 +550,7 @@ impl QueryTab {
         let keys = v.read(cx).visible_tables();
         let n = keys.len();
         cx.spawn_in(window, async move |this, cx| {
-            use db_core::Driver as _;
+            use locus_core::connection::db::Driver as _;
             let mut out = Vec::new();
             let mut err = None;
             if let Some(cat) = driver.catalog() {
@@ -590,7 +590,7 @@ impl QueryTab {
     /// that takes longer than [`LOAD_TIMEOUT`] ends with a message.
     pub fn load_diagram(
         &mut self,
-        driver: Arc<locus_core::connection::driver::AnyDriver>,
+        driver: Arc<locus_core::connection::driver::DriverHandle>,
         persist: bool,
         cx: &mut Context<Self>,
     ) {
@@ -627,41 +627,42 @@ impl QueryTab {
         }));
         let task = cx.spawn(async move |this, cx| {
             let t0 = std::time::Instant::now();
-            let res: Result<(er_diagram::DiagramModel, bool), db_core::DbError> = async {
-                let meta = match meta::cached(&conn, &schema) {
-                    Some(m) => m,
-                    None => {
-                        let generation = meta::generation();
-                        let _ = this.update(cx, |t, cx| {
-                            t.dgm.progress = Some(t!("diagram.step_read").into_owned());
-                            cx.notify();
-                        });
-                        let (cols, fks) = meta::read(driver.clone(), schema.clone()).await?;
-                        let n = cols.tables.len();
-                        let _ = this.update(cx, |t, cx| {
-                            t.dgm.progress =
-                                Some(t!("diagram.step_build", n = n.to_string()).into_owned());
-                            cx.notify();
-                        });
-                        let s = schema.clone();
-                        let m = cx
-                            .background_executor()
-                            .spawn(async move {
-                                Arc::new(meta::build(&s, &cols.tables, &fks, cols.truncated))
-                            })
-                            .await;
-                        meta::store(&conn, &schema, m.clone(), generation);
-                        m
-                    }
-                };
-                let truncated = meta.truncated;
-                let model = cx
-                    .background_executor()
-                    .spawn(async move { meta.model.clone() })
-                    .await;
-                Ok((model, truncated))
-            }
-            .await;
+            let res: Result<(er_diagram::DiagramModel, bool), locus_core::connection::db::DbError> =
+                async {
+                    let meta = match meta::cached(&conn, &schema) {
+                        Some(m) => m,
+                        None => {
+                            let generation = meta::generation();
+                            let _ = this.update(cx, |t, cx| {
+                                t.dgm.progress = Some(t!("diagram.step_read").into_owned());
+                                cx.notify();
+                            });
+                            let (cols, fks) = meta::read(driver.clone(), schema.clone()).await?;
+                            let n = cols.tables.len();
+                            let _ = this.update(cx, |t, cx| {
+                                t.dgm.progress =
+                                    Some(t!("diagram.step_build", n = n.to_string()).into_owned());
+                                cx.notify();
+                            });
+                            let s = schema.clone();
+                            let m = cx
+                                .background_executor()
+                                .spawn(async move {
+                                    Arc::new(meta::build(&s, &cols.tables, &fks, cols.truncated))
+                                })
+                                .await;
+                            meta::store(&conn, &schema, m.clone(), generation);
+                            m
+                        }
+                    };
+                    let truncated = meta.truncated;
+                    let model = cx
+                        .background_executor()
+                        .spawn(async move { meta.model.clone() })
+                        .await;
+                    Ok((model, truncated))
+                }
+                .await;
             let loaded = t0.elapsed();
             let (whole, own) = if persist {
                 let own = (state.scope != Scope::All)
@@ -746,7 +747,7 @@ impl QueryTab {
     /// few: a schema of thousands of tables would queue thousands of calls.
     /// Tables whose structure fails just keep their plain columns.
     fn load_diagram_details(&mut self, view: Entity<ErDiagram>, cx: &mut Context<Self>) {
-        use db_core::Driver as _;
+        use locus_core::connection::db::Driver as _;
         let (Some(driver), Some((_, schema))) = (self.dgm.driver.clone(), self.diagram.clone())
         else {
             return;
@@ -1069,7 +1070,7 @@ mod tests {
 
 #[cfg(test)]
 mod insight_tests {
-    use db_core::{ColumnInfo, ForeignKey};
+    use locus_core::connection::db::{ColumnInfo, ForeignKey};
 
     fn c(n: &str, pk: bool) -> ColumnInfo {
         ColumnInfo {

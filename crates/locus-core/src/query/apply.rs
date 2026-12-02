@@ -1,9 +1,9 @@
 //! Apply staged grid edits: one transaction on one pinned server connection
-//! (`AnyDriver::session`), every value a bound parameter. Each UPDATE /
+//! (`DriverHandle::session`), every value a bound parameter. Each UPDATE /
 //! DELETE / INSERT must affect exactly one row; anything else, or any error,
 //! rolls the whole transaction back and the edits stay staged.
 
-use crate::connection::driver::AnyDriver;
+use crate::connection::driver::DriverHandle;
 use db_core::{DbError, Driver, Outcome, Param, QueryEvent, QueryOptions};
 use rust_i18n::t;
 use std::sync::Arc;
@@ -61,7 +61,7 @@ fn describe(e: &DbError) -> String {
     }
 }
 
-pub async fn apply(driver: Arc<AnyDriver>, stmts: Vec<Statement>) -> Result<(), String> {
+pub async fn apply(driver: Arc<DriverHandle>, stmts: Vec<Statement>) -> Result<(), String> {
     let session = driver.session().await.map_err(|e| describe(&e))?;
     let s: &dyn Driver = &*session;
     exec(s, "START TRANSACTION".into(), Vec::new())

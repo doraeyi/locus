@@ -92,7 +92,7 @@ impl QueryTab {
                 let mut g = slot.lock().await;
                 match g.as_ref() {
                     Some(d) => d.clone(),
-                    None => match locus_core::connection::driver::AnyDriver::connect(&rt, &conn, password, ro).await {
+                    None => match locus_core::connection::driver::DriverHandle::connect(&rt, &conn, password, ro).await {
                         Ok(d) => {
                             let d = Arc::new(d);
                             *g = Some(d.clone());
@@ -256,7 +256,7 @@ impl QueryTab {
 
     pub(super) fn query_started(
         &mut self,
-        driver: Arc<locus_core::connection::driver::AnyDriver>,
+        driver: Arc<locus_core::connection::driver::DriverHandle>,
         canceller: Canceller,
         cx: &mut Context<Self>,
     ) {
@@ -311,7 +311,7 @@ impl QueryTab {
         let stmt_sql = self.stmt_text(index);
         let stmt_kind = stmt_sql
             .as_deref()
-            .map(|s| format!("{:?}", db_core::classify::classify(s).kind))
+            .map(|s| format!("{:?}", locus_core::query::types::classify(s).kind))
             .unwrap_or_else(|| "Unknown".to_string());
         if self.trace.stmts.len() > 1
             && let Some(sql) = stmt_sql.as_deref()
@@ -420,13 +420,13 @@ impl QueryTab {
     /// A statement returned columns: a new result grid with its right-click, width and double-click handling.
     fn on_columns(
         &mut self,
-        cols: Vec<db_core::ColumnMeta>,
+        cols: Vec<locus_core::connection::db::ColumnMeta>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.close_open(MsgKind::Rows);
         let sql = self.stmt_text(self.next_index()).unwrap_or_default();
-        let name = db_core::tabname::result_name(&sql, &cols);
+        let name = locus_core::query::types::result_name(&sql, &cols);
         let tab_weak = cx.entity().downgrade();
         let table = cx.new(|cx| {
             let mut g = ResultGrid::new();
@@ -488,7 +488,7 @@ impl QueryTab {
             note: None,
             rows: 0,
             name,
-            tip: db_core::tabname::elide(&sql),
+            tip: locus_core::query::types::elide(&sql),
             _sub: sub,
         });
         self.trace.open_stmt = Some(self.out.results.len() - 1);
@@ -499,7 +499,7 @@ impl QueryTab {
     }
 
     /// A batch of rows: kept up to the memory cap, appended to the open result.
-    fn on_batch(&mut self, b: db_core::Batch, cx: &mut Context<Self>) {
+    fn on_batch(&mut self, b: locus_core::connection::db::Batch, cx: &mut Context<Self>) {
         if self.out.truncated.is_some() {
             return;
         }
@@ -743,12 +743,12 @@ impl QueryTab {
 async fn manual_runner(
     this: &WeakEntity<QueryTab>,
     cx: &mut AsyncWindowContext,
-    driver: &Arc<locus_core::connection::driver::AnyDriver>,
+    driver: &Arc<locus_core::connection::driver::DriverHandle>,
     tx_sess: Option<locus_core::query::txn::TxSession>,
     tx_conn: &str,
     tx_begin: bool,
-    tx_classes: Vec<db_core::classify::Classified>,
-) -> Option<Arc<dyn db_core::Driver>> {
+    tx_classes: Vec<locus_core::query::types::Classified>,
+) -> Option<Arc<dyn locus_core::connection::db::Driver>> {
     let session = match tx_sess {
         Some(s) => s,
         None => match locus_core::query::txn::TxSession::open(driver, tx_conn).await {

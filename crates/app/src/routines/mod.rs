@@ -1,16 +1,18 @@
 //! Source tabs: the stored source of a package, procedure, function,
 //! trigger, type or event, edited in the SQL editor and saved back with
 //! "Compile" (Oracle) / "Save to database". The SQL and parsing live in
-//! `db_core::routine`; this file runs it through the normal query path and
+//! `locus_core::query::types::routine`; this file runs it through the normal query path and
 //! the Production gate.
 use crate::shell::scale::*;
 use crate::shell::*;
-use db_core::dictionary::{Dialect, Row, Stmt};
-use db_core::routine::{self, CompileError, Part};
-use db_core::{Cell, DbObjectKind, Driver as _, Outcome, QueryEvent, QueryOptions};
 use gpui_kit::component::Disableable as _;
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::db::{
+    Cell, DbObjectKind, Driver as _, Outcome, QueryEvent, QueryOptions,
+};
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::DbKind;
+use locus_core::query::types::{CompileError, Part, routine};
+use locus_core::query::types::{Dialect, Row, Stmt};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -50,7 +52,7 @@ pub fn dialect_of(kind: DbKind) -> Option<Dialect> {
 }
 
 /// Runs one statement with bound parameters and returns its rows as text.
-async fn fetch(driver: &AnyDriver, s: Stmt) -> Result<Vec<Row>, DbError> {
+async fn fetch(driver: &DriverHandle, s: Stmt) -> Result<Vec<Row>, DbError> {
     let mut h = driver.execute(s.sql, s.params, QueryOptions::default());
     let mut cols = 0;
     let mut rows = Vec::new();
@@ -79,7 +81,7 @@ async fn fetch(driver: &AnyDriver, s: Stmt) -> Result<Vec<Row>, DbError> {
 }
 
 /// Sends one statement as text (no parameters: a body may hold `?`).
-async fn run_text(driver: &AnyDriver, sql: String) -> Result<(), DbError> {
+async fn run_text(driver: &DriverHandle, sql: String) -> Result<(), DbError> {
     let mut h = driver.query(sql, QueryOptions::default());
     while let Some(ev) = h.next().await {
         match ev {
@@ -96,7 +98,7 @@ async fn run_text(driver: &AnyDriver, sql: String) -> Result<(), DbError> {
 
 /// The current source of one part, as an editable CREATE statement.
 pub async fn read_source(
-    driver: Arc<AnyDriver>,
+    driver: Arc<DriverHandle>,
     r: SourceRef,
     part: Part,
 ) -> Result<String, DbError> {
@@ -124,7 +126,7 @@ pub async fn read_source(
     }
 }
 
-async fn read_status(driver: &AnyDriver, r: &SourceRef) -> HashMap<Part, String> {
+async fn read_status(driver: &DriverHandle, r: &SourceRef) -> HashMap<Part, String> {
     let mut out = HashMap::new();
     let Some(s) = (r.dialect == Dialect::Oracle)
         .then(|| routine::oracle_status_stmt(&r.schema, r.kind, &r.name))
@@ -153,7 +155,7 @@ struct Opened {
     status: HashMap<Part, String>,
 }
 
-async fn read_all(driver: Arc<AnyDriver>, r: SourceRef) -> Result<Opened, DbError> {
+async fn read_all(driver: Arc<DriverHandle>, r: SourceRef) -> Result<Opened, DbError> {
     let spec = read_source(driver.clone(), r.clone(), Part::Spec).await?;
     let body = if routine::has_body(r.dialect, r.kind) {
         Some(read_source(driver.clone(), r.clone(), Part::Body).await?)
@@ -173,7 +175,7 @@ struct Saved {
 }
 
 async fn save(
-    driver: Arc<AnyDriver>,
+    driver: Arc<DriverHandle>,
     r: SourceRef,
     part: Part,
     statements: Vec<String>,
@@ -927,7 +929,7 @@ impl Locus {
         let classified = plan
             .statements
             .iter()
-            .map(|s| db_core::classify::classify(s))
+            .map(|s| locus_core::query::types::classify(s))
             .collect();
         let preview = plan.statements.join("\n;\n");
         let go: crate::prod::Cont = {

@@ -16,8 +16,9 @@
 //! | DDL | commits the transaction (implicit commit) | transactional | transactional | commits the transaction |
 //! | Lost connection | server rolls back | server rolls back | (file: rolled back) | server rolls back |
 
-use crate::connection::driver::AnyDriver;
+use crate::connection::driver::DriverHandle;
 use crate::connection::engine;
+use crate::connection::store::DbKind;
 use db_core::classify::{Classified, StatementKind};
 use db_core::{DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions};
 use std::sync::Arc;
@@ -38,19 +39,8 @@ pub enum TxMode {
     Manual,
 }
 
-pub use crate::connection::engine::TransactionEngine as Engine;
-
-impl Engine {
-    pub fn of(d: &AnyDriver) -> Engine {
-        engine::spec(d.engine_kind())
-            .transaction_engine
-            .expect("Redis does not have a SQL transaction engine")
-    }
-
-    /// The statement commits an open transaction before (and after) it runs.
-    pub fn implicit_commit(self, c: &Classified) -> bool {
-        engine::transaction_spec(self).implicitly_commits(c)
-    }
+pub fn engine_of(d: &DriverHandle) -> DbKind {
+    d.engine_kind()
 }
 
 /// Why the last transaction ended without the user's Commit / Rollback.
@@ -145,7 +135,7 @@ impl TxState {
     }
 
     /// One statement of a run finished without error.
-    pub fn statement_done(&mut self, engine: Engine, c: &Classified, now: Instant) {
+    pub fn statement_done(&mut self, engine: DbKind, c: &Classified, now: Instant) {
         if !self.manual() {
             return;
         }
@@ -166,7 +156,7 @@ impl TxState {
             return;
         }
         self.statements += 1;
-        if engine.implicit_commit(c) {
+        if engine::spec(engine).implicitly_commits(c) {
             self.end(Some(Ended::ImplicitCommit));
         }
     }
@@ -180,7 +170,7 @@ impl TxState {
     }
 
     /// The statement failed with `e` inside the transaction.
-    pub fn statement_failed(&mut self, engine: Engine, e: &DbError, now: Instant) -> Effect {
+    pub fn statement_failed(&mut self, engine: DbKind, e: &DbError, now: Instant) -> Effect {
         if !self.manual() {
             return Effect::None;
         }
@@ -192,16 +182,16 @@ impl TxState {
             return Effect::None;
         }
         match engine {
-            Engine::Postgres => {
+            DbKind::Postgres => {
                 self.aborted = true;
                 Effect::Aborted
             }
-            Engine::Mysql if e.code == Some(1213) => {
+            DbKind::Mysql if e.code == Some(1213) => {
                 self.end(Some(Ended::ServerRollback));
                 Effect::RolledBack
             }
             // Deadlock victim: SQL Server rolled the transaction back.
-            Engine::SqlServer if e.code == Some(1205) => {
+            DbKind::SqlServer if e.code == Some(1205) => {
                 self.end(Some(Ended::ServerRollback));
                 Effect::RolledBack
             }
@@ -212,7 +202,7 @@ impl TxState {
     /// The user cancelled `c` while it ran inside the transaction.
     pub fn statement_cancelled(
         &mut self,
-        engine: Engine,
+        engine: DbKind,
         c: Option<&Classified>,
         now: Instant,
     ) -> Effect {
@@ -221,11 +211,11 @@ impl TxState {
         }
         self.touch(now);
         match engine {
-            Engine::Postgres => {
+            DbKind::Postgres => {
                 self.aborted = true;
                 Effect::Aborted
             }
-            Engine::Sqlite
+            DbKind::Sqlite
                 if c.is_some_and(|c| {
                     matches!(
                         c.kind,
@@ -316,15 +306,15 @@ pub fn classify(sql: &str) -> Vec<Classified> {
 #[derive(Clone)]
 pub struct TxSession {
     pub driver: Arc<dyn Driver>,
-    pub engine: Engine,
+    pub engine: DbKind,
     pub conn_id: String,
 }
 
 impl TxSession {
-    pub async fn open(d: &AnyDriver, conn_id: &str) -> Result<TxSession, DbError> {
+    pub async fn open(d: &DriverHandle, conn_id: &str) -> Result<TxSession, DbError> {
         match d.session().await {
             Ok(s) => {
-                let engine = Engine::of(d);
+                let engine = engine_of(d);
                 locus_log::debug!(LOG => "txn session opened conn={} engine={:?}", conn_id, engine);
                 Ok(TxSession {
                     driver: Arc::from(s),
@@ -346,7 +336,7 @@ impl TxSession {
 
     pub async fn begin(&self) -> Result<(), DbError> {
         let sql = match self.engine {
-            Engine::SqlServer => "BEGIN TRANSACTION",
+            DbKind::SqlServer => "BEGIN TRANSACTION",
             _ => BEGIN,
         };
         match control(&*self.driver, sql).await {
@@ -372,7 +362,7 @@ impl TxSession {
     /// (`XACT_ABORT ON`, deadlock, severe errors). `None` for other engines
     /// or when the check itself fails.
     pub async fn still_open(&self) -> Option<bool> {
-        if self.engine != Engine::SqlServer {
+        if self.engine != DbKind::SqlServer {
             return None;
         }
         let mut h = self
@@ -469,7 +459,7 @@ mod tests {
         let mut s = TxState::default();
         assert!(!s.needs_begin(&classify("INSERT INTO t VALUES (1)")));
         s.statement_done(
-            Engine::Mysql,
+            DbKind::Mysql,
             &c("INSERT INTO t VALUES (1)"),
             Instant::now(),
         );
@@ -488,7 +478,7 @@ mod tests {
         let now = Instant::now();
         s.began(now);
         for st in &stmts {
-            s.statement_done(Engine::Mysql, st, now);
+            s.statement_done(DbKind::Mysql, st, now);
         }
         assert!(s.open && s.statements == 3 && s.needs_prompt());
         assert!(!s.needs_begin(&stmts), "already open");
@@ -499,10 +489,10 @@ mod tests {
     #[test]
     fn ddl_commits_on_mysql_and_oracle_only() {
         for (e, ends) in [
-            (Engine::Mysql, true),
-            (Engine::Oracle, true),
-            (Engine::Postgres, false),
-            (Engine::Sqlite, false),
+            (DbKind::Mysql, true),
+            (DbKind::Oracle, true),
+            (DbKind::Postgres, false),
+            (DbKind::Sqlite, false),
         ] {
             let mut s = manual();
             s.began(Instant::now());
@@ -518,16 +508,16 @@ mod tests {
         let mut s = manual();
         s.began(Instant::now());
         s.statement_done(
-            Engine::Postgres,
+            DbKind::Postgres,
             &c("ROLLBACK TO SAVEPOINT a"),
             Instant::now(),
         );
         assert!(s.open);
-        s.statement_done(Engine::Postgres, &c("COMMIT"), Instant::now());
+        s.statement_done(DbKind::Postgres, &c("COMMIT"), Instant::now());
         assert!(!s.open && s.ended == Some(Ended::Typed));
-        s.statement_done(Engine::Postgres, &c("BEGIN"), Instant::now());
+        s.statement_done(DbKind::Postgres, &c("BEGIN"), Instant::now());
         assert!(s.open, "a typed BEGIN opens");
-        s.statement_done(Engine::Postgres, &c("ROLLBACK"), Instant::now());
+        s.statement_done(DbKind::Postgres, &c("ROLLBACK"), Instant::now());
         assert!(!s.open);
     }
 
@@ -538,7 +528,7 @@ mod tests {
         let mut s = manual();
         s.began(now);
         assert_eq!(
-            s.statement_failed(Engine::Postgres, &q, now),
+            s.statement_failed(DbKind::Postgres, &q, now),
             Effect::Aborted
         );
         assert!(s.open && s.aborted);
@@ -546,13 +536,13 @@ mod tests {
         let mut s = manual();
         s.began(now);
         assert_eq!(
-            s.statement_failed(Engine::Mysql, &q, now),
+            s.statement_failed(DbKind::Mysql, &q, now),
             Effect::StatementUndone
         );
         let mut dl = DbError::new(ErrorKind::Query, "deadlock");
         dl.code = Some(1213);
         assert_eq!(
-            s.statement_failed(Engine::Mysql, &dl, now),
+            s.statement_failed(DbKind::Mysql, &dl, now),
             Effect::RolledBack
         );
         assert!(!s.open && s.ended == Some(Ended::ServerRollback));
@@ -560,16 +550,16 @@ mod tests {
         let mut s = manual();
         s.began(now);
         assert_eq!(
-            s.statement_cancelled(Engine::Mysql, Some(&c("UPDATE t SET a = 1")), now),
+            s.statement_cancelled(DbKind::Mysql, Some(&c("UPDATE t SET a = 1")), now),
             Effect::StatementUndone
         );
         assert!(s.open, "KILL QUERY keeps the MySQL transaction");
         assert_eq!(
-            s.statement_cancelled(Engine::Sqlite, Some(&c("SELECT 1")), now),
+            s.statement_cancelled(DbKind::Sqlite, Some(&c("SELECT 1")), now),
             Effect::StatementUndone
         );
         assert_eq!(
-            s.statement_cancelled(Engine::Sqlite, Some(&c("DELETE FROM t")), now),
+            s.statement_cancelled(DbKind::Sqlite, Some(&c("DELETE FROM t")), now),
             Effect::RolledBack
         );
         assert!(!s.open);
@@ -578,7 +568,7 @@ mod tests {
         s.began(now);
         assert_eq!(
             s.statement_failed(
-                Engine::Oracle,
+                DbKind::Oracle,
                 &DbError::new(ErrorKind::Connect, "gone"),
                 now
             ),
@@ -606,7 +596,7 @@ mod tests {
         assert!(!s.idle_warning_due(t0 + Duration::from_secs(30), lim));
         assert!(s.idle_warning_due(t0 + lim, lim));
         assert!(!s.idle_warning_due(t0 + lim * 2, lim), "once");
-        s.statement_done(Engine::Mysql, &c("INSERT INTO t VALUES (1)"), t0 + lim * 2);
+        s.statement_done(DbKind::Mysql, &c("INSERT INTO t VALUES (1)"), t0 + lim * 2);
         assert!(
             s.idle_warning_due(t0 + lim * 3, lim),
             "again after activity"

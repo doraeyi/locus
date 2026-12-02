@@ -3,8 +3,9 @@
 //! KILL ends the session. Only touches its own sessions.
 
 use db_core::{Driver, QueryEvent, QueryOptions};
-use locus_core::connection::activity::{self as act, Engine, KillMode};
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::activity::{self as act, KillMode};
+use locus_core::connection::driver::DriverHandle;
+use locus_core::connection::store::DbKind;
 use locus_core::connection::store::Tls;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,25 +24,25 @@ fn dsn() -> String {
     })
 }
 
-async fn connect() -> Arc<AnyDriver> {
+async fn connect() -> Arc<DriverHandle> {
     let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     Arc::new(
-        AnyDriver::connect(&rt, &c, pw, Default::default())
+        DriverHandle::connect(&rt, &c, pw, Default::default())
             .await
             .expect("local MariaDB: set BENCH_DSN and start the server"),
     )
 }
 
-async fn list(d: &AnyDriver) -> Vec<act::Session> {
-    let rows = act::fetch(d, act::sessions_sql(Engine::Mysql).unwrap())
+async fn list(d: &DriverHandle) -> Vec<act::Session> {
+    let rows = act::fetch(d, act::sessions_sql(DbKind::Mysql).unwrap())
         .await
         .expect("list query");
-    act::parse_sessions(Engine::Mysql, &rows)
+    act::parse_sessions(DbKind::Mysql, &rows)
 }
 
-async fn gone(d: &AnyDriver, id: &str) -> bool {
+async fn gone(d: &DriverHandle, id: &str) -> bool {
     let start = Instant::now();
     while start.elapsed() < slack(Duration::from_secs(5)) {
         if !list(d).await.iter().any(|s| s.id == id) {
@@ -87,7 +88,7 @@ async fn list_kill_query_kill_connection() {
     assert!(!s.mine && s.sql.contains("wb_test_activity"), "{s:?}");
 
     // Kill query: the statement stops, the session stays.
-    let kill = act::kill_cmd(Engine::Mysql, &s, KillMode::Query).unwrap();
+    let kill = act::kill_cmd(DbKind::Mysql, &s, KillMode::Query).unwrap();
     act::fetch(&observer, kill.text())
         .await
         .expect("KILL QUERY");
@@ -106,7 +107,7 @@ async fn list_kill_query_kill_connection() {
     assert!(!after.active, "{after:?}");
 
     // Kill connection: the session is gone.
-    let kill = act::kill_cmd(Engine::Mysql, &after, KillMode::Connection).unwrap();
+    let kill = act::kill_cmd(DbKind::Mysql, &after, KillMode::Connection).unwrap();
     act::fetch(&observer, kill.text()).await.expect("KILL");
     assert!(
         gone(&observer, &id).await,
@@ -116,12 +117,12 @@ async fn list_kill_query_kill_connection() {
     // Our own session is refused.
     let me = list(&observer).await.into_iter().find(|s| s.mine).unwrap();
     assert_eq!(
-        act::kill_cmd(Engine::Mysql, &me, KillMode::Connection),
+        act::kill_cmd(DbKind::Mysql, &me, KillMode::Connection),
         Err(act::KillError::Own)
     );
 
     // Variables and status read fine.
-    let vars = act::fetch(&observer, act::variables_sql(Engine::Mysql).unwrap())
+    let vars = act::fetch(&observer, act::variables_sql(DbKind::Mysql).unwrap())
         .await
         .unwrap();
     assert!(
@@ -129,7 +130,7 @@ async fn list_kill_query_kill_connection() {
             .iter()
             .any(|(k, _)| k == "max_connections")
     );
-    let st = act::fetch(&observer, act::status_sql(Engine::Mysql).unwrap())
+    let st = act::fetch(&observer, act::status_sql(DbKind::Mysql).unwrap())
         .await
         .unwrap();
     assert!(act::parse_pairs(&st).iter().any(|(k, _)| k == "Uptime"));

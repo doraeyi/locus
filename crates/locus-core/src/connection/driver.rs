@@ -1,5 +1,5 @@
 //! The driver of one open connection: MySQL / MariaDB in process, or Oracle
-//! through the Go sidecar. Everything above this file works on `AnyDriver`
+//! through the Go sidecar. Everything above this file works on `DriverHandle`
 //! through the `Driver` trait.
 
 use crate::connection::engine;
@@ -21,9 +21,6 @@ pub struct DriverHandle {
     kind: DbKind,
     inner: Arc<dyn Driver>,
 }
-
-/// Backwards-compatible name for the trait-object driver handle.
-pub type AnyDriver = DriverHandle;
 
 impl DriverHandle {
     pub fn from_driver(kind: DbKind, driver: impl Driver) -> Self {
@@ -532,7 +529,7 @@ impl DriverHandle {
         conn: &SavedConnection,
         password: String,
         ro: Arc<AtomicBool>,
-    ) -> impl std::future::Future<Output = Result<AnyDriver, DbError>> + Send + 'static {
+    ) -> impl std::future::Future<Output = Result<DriverHandle, DbError>> + Send + 'static {
         Self::connect_with_known_hosts(rt, conn, password, ro, locus_paths::known_hosts_file())
     }
 
@@ -544,7 +541,7 @@ impl DriverHandle {
         password: String,
         ro: Arc<AtomicBool>,
         known_hosts: Option<PathBuf>,
-    ) -> impl std::future::Future<Output = Result<AnyDriver, DbError>> + Send + 'static {
+    ) -> impl std::future::Future<Output = Result<DriverHandle, DbError>> + Send + 'static {
         let mut opts = conn.options(password);
         let tunnel_spec = tunnel_spec(conn, known_hosts);
         let rt = rt.clone();
@@ -567,7 +564,7 @@ impl DriverHandle {
                 has_ssh,
                 has_tls
             );
-            let res: Result<AnyDriver, DbError> = async {
+            let res: Result<DriverHandle, DbError> = async {
                 // SSH step first: the driver then connects to the local end of the tunnel.
                 let tunnel = match tunnel_spec {
                     Some(spec) => {
@@ -684,7 +681,7 @@ mod tests {
             ssh: None,
             mcp: None,
         };
-        let d = AnyDriver::connect(
+        let d = DriverHandle::connect(
             &tokio::runtime::Handle::current(),
             &conn,
             env("ORACLE_TEST_PASSWORD"),

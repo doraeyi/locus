@@ -8,7 +8,7 @@
 //! so no other test may allocate in the same binary meanwhile.
 
 use db_core::{Cell, Driver, Outcome, QueryEvent, QueryOptions};
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::Tls;
 use locus_core::data_io::export::{Format, Spec};
 use locus_core::data_io::export_stream::{Cancel, End, Progress, export_query};
@@ -30,12 +30,12 @@ fn dsn() -> String {
     })
 }
 
-async fn mariadb() -> Arc<AnyDriver> {
+async fn mariadb() -> Arc<DriverHandle> {
     let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     Arc::new(
-        AnyDriver::connect(&rt, &c, pw, Default::default())
+        DriverHandle::connect(&rt, &c, pw, Default::default())
             .await
             .expect("local MariaDB: set BENCH_DSN and start the server"),
     )
@@ -94,7 +94,7 @@ struct Run {
 /// One export on its own thread while the working set is sampled; with
 /// `stop_at_rows` the export is cancelled once that many rows were written.
 async fn run(
-    d: &Arc<AnyDriver>,
+    d: &Arc<DriverHandle>,
     sql: &str,
     format: Format,
     path: &std::path::Path,
@@ -167,7 +167,7 @@ async fn streams_500k_rows_flat_and_cancels() {
     }
 }
 
-async fn body(d: Arc<AnyDriver>) {
+async fn body(d: Arc<DriverHandle>) {
     let d = &d;
     let total: u64 = scalar(&**d, "SELECT COUNT(*) FROM wbexport.big")
         .await

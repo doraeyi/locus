@@ -34,7 +34,6 @@ pub(crate) mod welcome;
 
 pub(crate) use crate::connections::form::{ConnForm, ConnFormEvent};
 pub(crate) use crate::query::tab::{QueryTab, RunMode, TabEvent};
-pub(crate) use db_core::{DbError, ErrorKind};
 pub(crate) use gpui_kit::component::button::{Button, ButtonVariants as _};
 pub(crate) use gpui_kit::component::input::{Input, InputEvent, InputState};
 pub(crate) use gpui_kit::component::menu::{
@@ -50,6 +49,7 @@ pub(crate) use gpui_kit::component::{
 };
 pub(crate) use gpui_kit::prelude::FluentBuilder as _;
 pub(crate) use gpui_kit::*;
+pub(crate) use locus_core::connection::db::{DbError, ErrorKind};
 pub(crate) use locus_core::connection::pool::Pool;
 pub(crate) use locus_core::connection::store::{SavedConnection, Store, Tls};
 pub(crate) use locus_core::workspace::model::{LayoutData, SplitAxis};
@@ -633,7 +633,7 @@ impl Locus {
                 } => this.open_source(
                     conn_id.clone(),
                     schema.clone(),
-                    db_core::DbObjectKind::Trigger,
+                    locus_core::connection::db::DbObjectKind::Trigger,
                     name.clone(),
                     window,
                     cx,
@@ -736,7 +736,10 @@ impl Locus {
     }
 
     #[cfg(feature = "dev")]
-    pub fn tab_driver(&self, cx: &App) -> Option<Arc<locus_core::connection::driver::AnyDriver>> {
+    pub fn tab_driver(
+        &self,
+        cx: &App,
+    ) -> Option<Arc<locus_core::connection::driver::DriverHandle>> {
         self.active_tab(cx).read(cx).driver.clone()
     }
 

@@ -14,9 +14,10 @@ use super::ColumnMap;
 use super::convert::{ConvertOptions, convert};
 use super::source::{self, SourceSpec};
 use super::sqlgen::{self, NewColumn};
-use crate::connection::driver::AnyDriver;
+use crate::connection::driver::DriverHandle;
+use crate::connection::store::DbKind;
 use crate::query::apply::exec;
-use crate::query::txn::{self, Engine};
+use crate::query::txn;
 use db_core::{Driver, Param};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -65,7 +66,7 @@ impl Default for ImportOptions {
 #[derive(Clone, Debug)]
 pub struct ImportJob {
     pub source: SourceSpec,
-    pub engine: Engine,
+    pub engine: DbKind,
     pub schema: Option<String>,
     pub table: String,
     /// `Some`: CREATE TABLE first with these columns (they are the targets of `maps`).
@@ -171,7 +172,7 @@ fn msg(e: &db_core::DbError) -> String {
 
 struct Ctx<'a> {
     s: &'a dyn Driver,
-    engine: Engine,
+    engine: DbKind,
     table_q: String,
     cols: Vec<(String, super::TargetKind)>,
     per_stmt: usize,
@@ -208,7 +209,7 @@ async fn drop_if_empty(cx: &Ctx<'_>) -> bool {
 /// Runs the import. `cancel` is polled between batches. `progress` is called
 /// about five times a second and once at the end.
 pub async fn run(
-    driver: Arc<AnyDriver>,
+    driver: Arc<DriverHandle>,
     job: ImportJob,
     cancel: Arc<AtomicBool>,
     mut progress: impl FnMut(Progress) + Send,
@@ -269,7 +270,7 @@ fn snapshot(rep: &Report, _job: &ImportJob, fraction: f64, start: Instant) -> Pr
 }
 
 async fn run_inner(
-    driver: &Arc<AnyDriver>,
+    driver: &Arc<DriverHandle>,
     job: &ImportJob,
     cancel: &Arc<AtomicBool>,
     progress: &mut (impl FnMut(Progress) + Send),

@@ -3,7 +3,7 @@
 //! After a connection-level failure the slot is emptied, so the next Run
 //! connects again instead of failing forever.
 
-use crate::connection::driver::AnyDriver;
+use crate::connection::driver::DriverHandle;
 use db_core::Driver as _;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ const LOG: locus_log::Logger = locus_log::scoped!("conn");
 
 /// One saved connection's driver, opened lazily. The async mutex makes two
 /// tabs that run at the same moment share one connect instead of racing.
-pub type Slot = Arc<tokio::sync::Mutex<Option<Arc<AnyDriver>>>>;
+pub type Slot = Arc<tokio::sync::Mutex<Option<Arc<DriverHandle>>>>;
 
 pub struct Pool {
     rt: tokio::runtime::Handle,
@@ -83,7 +83,7 @@ impl Pool {
     }
 
     /// Already-open driver, if any (bench mode, edit apply).
-    pub fn open_driver(&self, conn_id: &str) -> Option<Arc<AnyDriver>> {
+    pub fn open_driver(&self, conn_id: &str) -> Option<Arc<DriverHandle>> {
         self.slots
             .get(conn_id)
             .and_then(|s| s.try_lock().ok().and_then(|g| g.clone()))
@@ -92,19 +92,19 @@ impl Pool {
 
 /// Empties `slot` if it still holds `driver` (another tab may have
 /// reconnected already).
-pub async fn invalidate(slot: &Slot, driver: &Arc<AnyDriver>) {
+pub async fn invalidate(slot: &Slot, driver: &Arc<DriverHandle>) {
     invalidate_with_reason(slot, driver, "invalidated").await;
 }
 
 /// Like [`invalidate`], recording `reason` in the log.
-pub async fn invalidate_with_reason(slot: &Slot, driver: &Arc<AnyDriver>, reason: &str) {
+pub async fn invalidate_with_reason(slot: &Slot, driver: &Arc<DriverHandle>, reason: &str) {
     invalidate_with_conn_id(slot, driver, "-", reason).await;
 }
 
 /// Like [`invalidate_with_reason`], including the saved connection id in the log.
 pub async fn invalidate_with_conn_id(
     slot: &Slot,
-    driver: &Arc<AnyDriver>,
+    driver: &Arc<DriverHandle>,
     conn_id: &str,
     reason: &str,
 ) {

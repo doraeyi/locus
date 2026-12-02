@@ -7,8 +7,8 @@
 //! cache is emptied by the schema tree's refresh and by the diagram's own
 //! reload.
 
-use db_core::{ColumnInfo, DbError, ErrorKind, ForeignKey};
 use er_diagram::{DiagramModel, Relation};
+use locus_core::connection::db::{ColumnInfo, DbError, ErrorKind, ForeignKey};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -104,10 +104,10 @@ pub fn build(
 /// The two catalog reads: columns of every table, foreign keys. Both are
 /// started before either is awaited, so they run side by side.
 pub async fn read(
-    driver: Arc<locus_core::connection::driver::AnyDriver>,
+    driver: Arc<locus_core::connection::driver::DriverHandle>,
     schema: String,
-) -> Result<(db_core::SchemaColumns, Vec<ForeignKey>), DbError> {
-    use db_core::Driver as _;
+) -> Result<(locus_core::connection::db::SchemaColumns, Vec<ForeignKey>), DbError> {
+    use locus_core::connection::db::Driver as _;
     let Some(cat) = driver.catalog() else {
         return Err(DbError::new(
             ErrorKind::Internal,
@@ -116,7 +116,7 @@ pub async fn read(
     };
     let _t = locus_log::time!(LOG => "diagram meta read").warn_if_gt(Duration::from_secs(5));
     let fks = cat.foreign_keys(&schema);
-    let cols = db_core::read_schema_columns(cat, &schema);
+    let cols = locus_core::connection::db::read_schema_columns(cat, &schema);
     let cols = cols.await.inspect_err(|e| {
         locus_log::warn!(
             LOG => "diagram columns read failed schema={} kind={:?} err={}",

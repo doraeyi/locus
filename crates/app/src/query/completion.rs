@@ -9,13 +9,13 @@
 //! the driver's runtime).
 
 use anyhow::Result;
-use db_core::complete::{Fold, PrefixSlices, fold_ident, resolve_ident};
-use db_core::{ColumnInfo, Driver as _, ObjectKind, SchemaObject};
 use gpui_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
 use gpui_kit::*;
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::db::{ColumnInfo, Driver as _, ObjectKind, SchemaObject};
+use locus_core::connection::driver::DriverHandle;
 use locus_core::query::joinsug::{self, Ctx, Rel};
 use locus_core::query::sqlrefs::{is_word, table_refs, unquote};
+use locus_core::query::types::{Fold, PrefixSlices, fold_ident, resolve_ident};
 use locus_core::workspace::saved::{self, Snippet};
 use lsp_types::{CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse};
 use parking_lot::Mutex;
@@ -112,7 +112,7 @@ pub struct ConnCache {
     pub slices: HashMap<String, PrefixSlices>,
     pub columns: HashMap<(String, String), Vec<ColumnInfo>>,
     /// Foreign keys per schema (for JOIN suggestions).
-    pub fks: HashMap<String, Vec<db_core::ForeignKey>>,
+    pub fks: HashMap<String, Vec<locus_core::connection::db::ForeignKey>>,
     /// Identifier quote character of the driver.
     pub quote: Option<char>,
 }
@@ -558,7 +558,7 @@ enum Need {
 
 /// Fetches what `needs` lists into the cache.
 /// Logs a failed catalog fetch: connection id and error kind only (the message can echo SQL).
-fn warn_catalog(conn: &str, what: &str, e: &db_core::DbError) {
+fn warn_catalog(conn: &str, what: &str, e: &locus_core::connection::db::DbError) {
     locus_log::warn!(
         LOG => "completion catalog failed conn={} what={} kind={:?} code={:?}",
         conn,
@@ -568,7 +568,7 @@ fn warn_catalog(conn: &str, what: &str, e: &db_core::DbError) {
     );
 }
 
-async fn fill(cache: Cache, conn: String, driver: Arc<AnyDriver>, needs: Vec<Need>) {
+async fn fill(cache: Cache, conn: String, driver: Arc<DriverHandle>, needs: Vec<Need>) {
     let Some(cat) = driver.catalog() else { return };
     let _t = locus_log::time!(LOG => "completion catalog fill").warn_if_gt(Duration::from_secs(5));
     for n in needs {
@@ -666,7 +666,7 @@ async fn fill(cache: Cache, conn: String, driver: Arc<AnyDriver>, needs: Vec<Nee
 async fn settle(
     me: &SqlCompletions,
     conn: &str,
-    driver: Arc<AnyDriver>,
+    driver: Arc<DriverHandle>,
     ask: &Ask,
     mut needs: Vec<Need>,
 ) -> Vec<CompletionItem> {
@@ -708,7 +708,7 @@ impl CompletionProvider for SqlCompletions {
         let end = floor(offset + WINDOW_AFTER);
         let window = text.slice(start..end).to_string();
         let cur = offset - start;
-        let range = db_core::sql::statement_at(&window, cur);
+        let range = locus_core::query::types::statement_at(&window, cur);
         let stmt = range
             .clone()
             .map(|r| window[r].to_string())
@@ -1016,7 +1016,7 @@ mod accept_tests {
 #[cfg(test)]
 mod catalog_tests {
     use super::*;
-    use db_core::complete::ObjectSlice;
+    use locus_core::query::types::ObjectSlice;
 
     fn obj(n: &str, kind: ObjectKind) -> SchemaObject {
         SchemaObject {
@@ -1224,7 +1224,7 @@ mod live_tests {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
             let driver = Arc::new(
-                AnyDriver::connect(
+                DriverHandle::connect(
                     &tokio::runtime::Handle::current(),
                     &conn,
                     password,

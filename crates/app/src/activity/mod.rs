@@ -5,9 +5,9 @@ use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
-use locus_core::connection::activity::{self as act, Engine, KillCmd, KillMode, Session, SortKey};
+use locus_core::connection::activity::{self as act, KillCmd, KillMode, Session, SortKey};
 use locus_core::connection::pool::Slot;
-use locus_core::connection::store::SavedConnection;
+use locus_core::connection::store::{DbKind, SavedConnection};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -35,7 +35,7 @@ enum Section {
 /// Everything the page needs to read from one connection.
 #[derive(Clone)]
 pub(crate) struct Source {
-    pub engine: Engine,
+    pub engine: DbKind,
     pub conn: SavedConnection,
     pub password: String,
     pub slot: Slot,
@@ -49,12 +49,14 @@ enum Loaded {
     Pairs(Vec<(String, String)>),
 }
 
-async fn driver_of(src: &Source) -> Result<Arc<locus_core::connection::driver::AnyDriver>, String> {
+async fn driver_of(
+    src: &Source,
+) -> Result<Arc<locus_core::connection::driver::DriverHandle>, String> {
     let mut g = src.slot.lock().await;
     if let Some(d) = g.as_ref() {
         return Ok(d.clone());
     }
-    let d = locus_core::connection::driver::AnyDriver::connect(
+    let d = locus_core::connection::driver::DriverHandle::connect(
         &src.rt,
         &src.conn,
         src.password.clone(),
@@ -97,7 +99,7 @@ async fn load(src: Source, section: Section) -> Result<Loaded, String> {
                     Section::Status => {
                         let text = d.info("everything").await?;
                         let mut out = Vec::new();
-                        for (sec, kvs) in db_redis::parse_info(&text) {
+                        for (sec, kvs) in locus_core::redis::types::parse_info(&text) {
                             out.extend(kvs.into_iter().map(|(k, v)| (format!("{sec}.{k}"), v)));
                         }
                         Ok(Loaded::Pairs(out))
@@ -628,7 +630,7 @@ impl ActivityPage {
                     .on_click(cx.listener(move |_, _, _, cx| Self::copy(text.clone(), cx))),
             );
         }
-        if engine.can_cancel() {
+        if act::can_cancel(engine) {
             bar = bar.child(
                 Button::new("act-kill-q")
                     .danger()

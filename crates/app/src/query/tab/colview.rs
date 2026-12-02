@@ -15,12 +15,12 @@ pub(crate) struct ColState {
     pub body: Option<String>,
     /// The SQL the last filter run sent; a run of this text keeps the filters.
     wrapped: Option<String>,
-    dialect: Option<(db_core::sql::SqlDialect, Dialect)>,
+    dialect: Option<(locus_core::query::types::SqlDialect, Dialect)>,
     conn_id: Option<String>,
     pub saved: bool,
 }
 
-fn dialects(kind: DbKind) -> (db_core::sql::SqlDialect, Dialect) {
+fn dialects(kind: DbKind) -> (locus_core::query::types::SqlDialect, Dialect) {
     let spec = engine::spec(kind);
     (spec.statement_dialect, spec.copy_dialect)
 }
@@ -39,7 +39,7 @@ impl QueryTab {
         c.wrapped = None;
         c.body = engine::spec(conn.kind)
             .is_sql
-            .then(|| db_core::sql::select_body(sql, d.0))
+            .then(|| locus_core::query::types::select_body(sql, d.0))
             .flatten();
         c.saved = c
             .body
@@ -53,7 +53,7 @@ impl QueryTab {
             return None;
         }
         let d = dialects(conn.kind);
-        let body = db_core::sql::select_body(sql, d.0)?;
+        let body = locus_core::query::types::select_body(sql, d.0)?;
         let view = locus_core::grid::colfilter_store::find(&conn.id, &body)?;
         let quote = |s: &str| quote_ident(d.1, s);
         let wrapped = view.wrap(&body, d.1, &quote);

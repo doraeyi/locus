@@ -371,7 +371,8 @@ impl QueryTab {
         if prod {
             return;
         }
-        let Some(count_sql) = db_core::sql::count_wrapper(&self.last_sql, dialect) else {
+        let Some(count_sql) = locus_core::query::types::count_wrapper(&self.last_sql, dialect)
+        else {
             return;
         };
         self.pg.count_task = Some(cx.spawn(async move |this, cx| {
@@ -384,7 +385,7 @@ impl QueryTab {
             while let Some(ev) = h.next().await {
                 match ev {
                     QueryEvent::Batch(b) if b.rows() > 0 => {
-                        if let db_core::Cell::Text(v) = b.cell(0, 0) {
+                        if let locus_core::connection::db::Cell::Text(v) = b.cell(0, 0) {
                             n = v.trim().parse::<u64>().ok();
                         }
                     }

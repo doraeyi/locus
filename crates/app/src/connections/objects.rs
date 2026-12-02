@@ -4,7 +4,7 @@
 //! rows and drawn with `uniform_list`, so only visible rows are laid out
 //! (a schema with thousands of tables scrolls without extra work per frame).
 
-use db_core::{
+use locus_core::connection::db::{
     ColumnInfo, DbObjectKind, Driver as _, InfoItem, ObjectEntry, ObjectKind, Principal,
     SchemaObject,
 };
@@ -27,7 +27,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::driver::DriverHandle;
 use rust_i18n::t;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -188,7 +188,7 @@ enum Row {
 
 pub struct ObjectTree {
     /// (id, name, open driver) of the Space's connections, set by the shell.
-    conns: Vec<(String, String, Option<Arc<AnyDriver>>)>,
+    conns: Vec<(String, String, Option<Arc<DriverHandle>>)>,
     expanded: HashSet<String>,
     schemas: HashMap<String, Load<Vec<String>>>,
     objects: HashMap<(String, String), Load<Vec<SchemaObject>>>,
@@ -245,7 +245,7 @@ impl ObjectTree {
     /// Called by the shell when the Space or a connection's state changed.
     pub fn set_conns(
         &mut self,
-        conns: Vec<(String, String, Option<Arc<AnyDriver>>)>,
+        conns: Vec<(String, String, Option<Arc<DriverHandle>>)>,
         cx: &mut Context<Self>,
     ) {
         let same = conns.len() == self.conns.len()
@@ -274,7 +274,7 @@ impl ObjectTree {
         }
     }
 
-    fn driver(&self, conn: &str) -> Option<Arc<AnyDriver>> {
+    fn driver(&self, conn: &str) -> Option<Arc<DriverHandle>> {
         self.conns
             .iter()
             .find(|c| c.0 == conn)
@@ -732,7 +732,7 @@ impl ObjectTree {
     fn push_conn_folder_rows(
         &self,
         id: &String,
-        d: &Option<Arc<AnyDriver>>,
+        d: &Option<Arc<DriverHandle>>,
         rows: &mut Vec<(usize, Row)>,
     ) {
         let sqlite = d.as_ref().is_some_and(|d| d.is_sqlite());

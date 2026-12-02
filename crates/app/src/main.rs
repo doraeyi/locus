@@ -223,3 +223,161 @@ fn main() {
     locus_log::info!(LOG => "locus stopped uptime_ms={}", t0.elapsed().as_millis());
     locus_log::flush();
 }
+
+#[cfg(test)]
+mod dependency_order_test {
+    use std::fs;
+
+    fn manifest_has_db_dependency(manifest: &str) -> bool {
+        let mut dependency_root = None;
+
+        for line in manifest.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+
+            if line.starts_with('[') && line.ends_with(']') {
+                let parts = table_path(&line[1..line.len() - 1]);
+                dependency_root = dependency_root_index(&parts);
+                if dependency_root.is_some_and(|root| {
+                    parts[root + 1..].iter().any(|part| part.starts_with("db-"))
+                }) {
+                    return true;
+                }
+                continue;
+            }
+
+            if dependency_root.is_none() {
+                continue;
+            }
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let key = unquote(key.trim());
+            if key.starts_with("db-")
+                || (key == "package" && db_package(value))
+                || inline_db_package(value)
+            {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    fn dependency_root_index(parts: &[String]) -> Option<usize> {
+        parts.iter().position(|part| {
+            (part == "dependencies" || part == "dev-dependencies")
+                && (parts.first().is_some_and(|first| first == part)
+                    || (parts.first().is_some_and(|first| first == "target")
+                        && parts.iter().position(|item| item == part).unwrap_or(0) >= 2))
+        })
+    }
+
+    fn table_path(path: &str) -> Vec<String> {
+        let mut parts = Vec::new();
+        let mut part = String::new();
+        let mut quote = None;
+        let mut escaped = false;
+
+        for ch in path.chars() {
+            if escaped {
+                part.push(ch);
+                escaped = false;
+            } else if quote == Some('"') && ch == '\\' {
+                escaped = true;
+            } else if let Some(delimiter) = quote {
+                if ch == delimiter {
+                    quote = None;
+                } else {
+                    part.push(ch);
+                }
+            } else if ch == '"' || ch == '\'' {
+                quote = Some(ch);
+            } else if ch == '.' {
+                parts.push(part.trim().to_string());
+                part.clear();
+            } else {
+                part.push(ch);
+            }
+        }
+        parts.push(part.trim().to_string());
+        parts
+    }
+
+    fn unquote(value: &str) -> &str {
+        let value = value.trim();
+        if value.len() >= 2
+            && ((value.starts_with('"') && value.ends_with('"'))
+                || (value.starts_with('\'') && value.ends_with('\'')))
+        {
+            &value[1..value.len() - 1]
+        } else {
+            value
+        }
+    }
+
+    fn db_package(value: &str) -> bool {
+        let value = value.trim();
+        let package = match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => value[1..].split(quote).next().unwrap_or_default(),
+            _ => value,
+        };
+        package.starts_with("db-")
+    }
+
+    fn inline_db_package(value: &str) -> bool {
+        let mut rest = value;
+        while let Some(index) = rest.find("package") {
+            let after_name = &rest[index + "package".len()..];
+            let before_is_boundary = index == 0
+                || !rest.as_bytes()[index - 1].is_ascii_alphanumeric()
+                    && rest.as_bytes()[index - 1] != b'_';
+            if before_is_boundary
+                && let Some(value) = after_name.trim_start().strip_prefix('=')
+                && db_package(value.trim().trim_end_matches([',', '}']))
+            {
+                return true;
+            }
+            rest = after_name;
+        }
+        false
+    }
+
+    #[test]
+    fn app_has_no_direct_db_crate_dependencies() {
+        let manifest = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+            .expect("read app Cargo.toml");
+        assert!(
+            !manifest_has_db_dependency(&manifest),
+            "app must not depend directly on db-* crates"
+        );
+    }
+
+    #[test]
+    fn dependency_guard_catches_table_headers_aliases_and_quoted_keys() {
+        assert!(manifest_has_db_dependency(
+            "[dependencies.db-redis]\nversion = \"1\"\n"
+        ));
+        assert!(manifest_has_db_dependency(
+            "[\"dependencies\".\"db-redis\"]\nversion = \"1\"\n"
+        ));
+        assert!(manifest_has_db_dependency(
+            "[target.'cfg(windows)'.dependencies.db-redis]\nversion = \"1\"\n"
+        ));
+        assert!(manifest_has_db_dependency(
+            "[dependencies]\n\"db-redis\" = \"1\"\n"
+        ));
+        assert!(manifest_has_db_dependency(
+            "[dependencies.alias]\npackage = \"db-redis\"\n"
+        ));
+        assert!(manifest_has_db_dependency(
+            "[dependencies]\nalias = { package = \"db-redis\", version = \"1\" }\n"
+        ));
+        assert!(manifest_has_db_dependency(
+            "[dependencies]\nalias = { \n package = \"db-redis\",\n version = \"1\"\n}\n"
+        ));
+        assert!(!manifest_has_db_dependency("[features]\ndb-redis = []\n"));
+    }
+}
