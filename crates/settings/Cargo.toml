@@ -1,0 +1,17 @@
+[package]
+name = "locus-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+locus-paths.workspace = true
+locus-log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sys-locale.workspace = true
+jiff.workspace = true
+
+[lints]
+workspace = true

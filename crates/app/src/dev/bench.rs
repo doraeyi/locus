@@ -25,13 +25,6 @@ const GRID_SQL: &str = "SELECT * FROM student_real";
 const STREAM_SQL: &str = "SELECT s.* FROM student_real s CROSS JOIN (SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10) k";
 const STREAM_TOTAL: u64 = 404_500;
 
-fn env_n(k: &str, d: usize) -> usize {
-    std::env::var(k)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(d)
-}
-
 #[derive(PartialEq)]
 enum Stage {
     /// Waiting for the shell's first frame.
@@ -79,8 +72,8 @@ impl Bench {
             t0,
             load_ms,
             extra,
-            warmup: env_n("BENCH_WARMUP", 120),
-            frames: env_n("BENCH_FRAMES", 900),
+            warmup: locus_settings::env::parse(&locus_settings::env::BENCH_WARMUP).unwrap_or(120),
+            frames: locus_settings::env::parse(&locus_settings::env::BENCH_FRAMES).unwrap_or(900),
             frame: 0,
             last: None,
             samples: Vec::new(),
@@ -212,7 +205,7 @@ impl Bench {
                     if self.scene == "stream" {
                         let t = Instant::now();
                         self.wb.update(cx, |wb, cx| wb.run(window, cx));
-                        if std::env::var_os("BENCH_TRACE").is_some() {
+                        if locus_settings::env::is_set(&locus_settings::env::BENCH_TRACE) {
                             eprintln!("trace run {:.3} ms", t.elapsed().as_secs_f64() * 1000.0);
                         }
                     }
@@ -376,7 +369,7 @@ impl Bench {
 
     fn finish(&mut self, cx: &mut Context<Self>) {
         let wall = self.t_start.unwrap().elapsed().as_secs_f64() * 1000.0;
-        if let Ok(p) = std::env::var("BENCH_DUMP") {
+        if let Some(p) = locus_settings::env::raw_string(&locus_settings::env::BENCH_DUMP) {
             let _ = std::fs::write(
                 p,
                 self.samples
@@ -466,7 +459,5 @@ pub fn initial_sql(scene: &str, dir: &str) -> (String, String, f64) {
 
 /// The bench connection from BENCH_DSN, if set.
 pub fn bench_connection() -> Option<(store::SavedConnection, String)> {
-    std::env::var("BENCH_DSN")
-        .ok()
-        .and_then(|d| store::parse_dsn(&d))
+    locus_settings::env::string(&locus_settings::env::BENCH_DSN).and_then(|d| store::parse_dsn(&d))
 }

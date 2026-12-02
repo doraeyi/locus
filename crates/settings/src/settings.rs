@@ -1,11 +1,13 @@
 //! `%APPDATA%\Locus\settings.json` and the language choice.
 
+use crate::datafile;
 use serde::{Deserialize, Serialize};
 
 pub const LANGUAGES: &[&str] = &["en", "zh-TW", "zh-CN"];
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Settings {
+    /// Interface language; missing = the operating-system language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     /// "light", "dark" or "system" (default).
@@ -163,28 +165,14 @@ impl Settings {
     }
 
     /// Whether test versions (RCs) are offered (missing = on for an RC build, off otherwise).
-    pub fn update_beta(&self) -> bool {
-        self.update_beta
-            .unwrap_or_else(crate::update::current_is_prerelease)
-    }
-}
-
-impl Settings {
-    /// Which placeholder styles count (Settings › Queries).
-    pub fn param_opts(&self) -> crate::params::ParamOpts {
-        crate::params::ParamOpts {
-            enabled: self.param_enabled.unwrap_or(true),
-            colon: self.param_colon.unwrap_or(true),
-            at: self.param_at.unwrap_or(false),
-            dollar: self.param_dollar.unwrap_or(false),
-            anon: self.param_anon.unwrap_or(true),
-        }
+    pub fn update_beta(&self, current_is_prerelease: bool) -> bool {
+        self.update_beta.unwrap_or(current_is_prerelease)
     }
 }
 
 impl Settings {
     pub fn load() -> Self {
-        crate::datafile::load_named::<Settings>("settings.json")
+        datafile::load_named::<Settings>("settings.json")
             .map(|mut s| {
                 s.migrate();
                 s
@@ -206,8 +194,8 @@ impl Settings {
 /// Write to a temp file and rename, so a crash never leaves half a file.
 /// Refuses a file that was unreadable at start-up (see `datafile`).
 pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    if crate::datafile::is_blocked(path) {
-        return Err(crate::datafile::refused(path));
+    if datafile::is_blocked(path) {
+        return Err(datafile::refused(path));
     }
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, bytes)?;
@@ -257,7 +245,7 @@ impl Settings {
     /// Row limit for new tabs (`None` = unlimited).
     pub fn default_limit(&self) -> Option<u64> {
         match self.row_limit {
-            None => Some(crate::spaces::DEFAULT_ROW_LIMIT),
+            None => Some(crate::DEFAULT_ROW_LIMIT),
             Some(0) => None,
             Some(n) => Some(n),
         }
@@ -361,19 +349,6 @@ impl Settings {
     /// Zero = no idle warning.
     pub fn tx_idle(&self) -> std::time::Duration {
         std::time::Duration::from_secs(self.tx_idle_minutes.unwrap_or(10) * 60)
-    }
-}
-
-impl Settings {
-    /// Options of "Format SQL" (keyword case, indent width).
-    pub fn format_options(&self) -> db_core::format::FormatOptions {
-        db_core::format::FormatOptions {
-            uppercase_keywords: self.format_uppercase.unwrap_or(true),
-            indent: match self.format_indent {
-                Some(2) => 2,
-                _ => 4,
-            },
-        }
     }
 }
 

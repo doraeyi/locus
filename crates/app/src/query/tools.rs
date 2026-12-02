@@ -11,7 +11,7 @@ impl Locus {
         if tab.read(cx).diagram.is_some() || tab.read(cx).structure.is_some() {
             return;
         }
-        let opts = crate::settings::get(cx).format_options();
+        let opts = locus_core::config_adapter::format_options(crate::settings::get(cx));
         let state = tab.read(cx).editor.read(cx).state.clone();
         let (sel, text) = {
             let s = state.read(cx);

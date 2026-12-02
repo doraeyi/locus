@@ -14,6 +14,7 @@ members = [
     "crates/git",
     "crates/paths",
     "crates/log",
+    "crates/settings",
 ]
 default-members = ["crates/app"]
 
@@ -39,6 +40,7 @@ locus-core = { path = "crates/locus-core" }
 locus-log = { path = "crates/log" }
 locus-mcp = { path = "crates/mcp" }
 locus-paths = { path = "crates/paths" }
+locus-settings = { path = "crates/settings" }
 gpui-kit = { version = "=0.9.1", features = ["tree-sitter-sql", "gpui-fast"] }
 tokio-postgres = { version = "=0.7.18", default-features = false }
 postgres-native-tls = "=0.5.3"

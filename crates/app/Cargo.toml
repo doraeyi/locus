@@ -21,6 +21,7 @@ locus-core.workspace = true
 locus-log.workspace = true
 locus-mcp.workspace = true
 locus-paths.workspace = true
+locus-settings.workspace = true
 lsp-types = { version = "=0.97.0", features = ["proposed"] }
 anyhow = "=1.0.104"
 gpui-kit.workspace = true

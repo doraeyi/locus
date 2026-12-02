@@ -79,10 +79,13 @@ impl Install {
             let Ok(exe) = std::env::current_exe() else {
                 return Install::Portable;
             };
-            let roots: Vec<PathBuf> = ["SCOOP", "SCOOP_GLOBAL"]
-                .iter()
-                .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
-                .collect();
+            let roots: Vec<PathBuf> = [
+                &locus_settings::env::SCOOP,
+                &locus_settings::env::SCOOP_GLOBAL,
+            ]
+            .iter()
+            .filter_map(|v| locus_settings::env::os_string(v).map(PathBuf::from))
+            .collect();
             Self::of(&exe, &roots)
         })
     }
@@ -133,14 +136,14 @@ pub struct State {
 
 impl State {
     pub fn load() -> Self {
-        crate::datafile::load_named::<State>(STATE_FILE).unwrap_or_default()
+        locus_settings::datafile::load_named::<State>(STATE_FILE).unwrap_or_default()
     }
 
     pub fn save(&self) -> std::io::Result<()> {
         let dir =
             locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
         std::fs::create_dir_all(&dir)?;
-        crate::settings::write_atomic(&dir.join(STATE_FILE), &serde_json::to_vec_pretty(self)?)
+        locus_settings::write_atomic(&dir.join(STATE_FILE), &serde_json::to_vec_pretty(self)?)
     }
 
     /// Whether an automatic check is due at `now` (Unix seconds). A clock that went back

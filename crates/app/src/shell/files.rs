@@ -148,7 +148,7 @@ impl Locus {
             let p2 = path.clone();
             let res = cx
                 .background_executor()
-                .spawn(async move { locus_core::settings::write_file(&p2, text.as_bytes()) })
+                .spawn(async move { locus_settings::write_file(&p2, text.as_bytes()) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| match res {
                 Ok(()) => {

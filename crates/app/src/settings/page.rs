@@ -1,6 +1,6 @@
 //! The Settings tab ("Strata v3" settings page): a search box and categories
 //! on the left, sections of rows "label / description / control" on the right.
-//! Only settings that exist in `locus_core::settings` are listed, plus a read-only
+//! Only settings that exist in `locus_settings` are listed, plus a read-only
 //! Shortcuts category generated from the real bindings (`shortcuts::listing`).
 //! Every change is saved and applied at once.
 use crate::shell::scale::*;
@@ -380,7 +380,7 @@ impl SettingsPage {
         match ctl {
             Ctl::Language => {
                 let cur = rust_i18n::locale().to_string();
-                locus_core::settings::LANGUAGES
+                locus_settings::LANGUAGES
                     .iter()
                     .copied()
                     .map(|code| Choice {
@@ -482,7 +482,7 @@ impl SettingsPage {
             }
             Ctl::Translucency => {
                 let cur = s.translucency_value();
-                locus_core::settings::TRANSLUCENCY_CHOICES
+                locus_settings::TRANSLUCENCY_CHOICES
                     .into_iter()
                     .enumerate()
                     .map(|(i, v)| {
@@ -515,7 +515,7 @@ impl SettingsPage {
                     .collect()
             }
             Ctl::RowLimit => {
-                let cur = s.row_limit.unwrap_or(locus_core::spaces::DEFAULT_ROW_LIMIT);
+                let cur = s.row_limit.unwrap_or(locus_settings::DEFAULT_ROW_LIMIT);
                 [1_000u64, 10_000, 100_000, 1_000_000, 0]
                     .into_iter()
                     .map(|n| {
@@ -602,7 +602,7 @@ impl SettingsPage {
             }
             // Stored either way: the default depends on the build (on for an RC).
             Ctl::UpdateBeta => {
-                let on = s.update_beta();
+                let on = s.update_beta(locus_core::update::current_is_prerelease());
                 vec![
                     c!(
                         "upd-beta-on".into(),
@@ -618,18 +618,30 @@ impl SettingsPage {
                     ),
                 ]
             }
-            Ctl::ParamEnabled => Self::on_off("pe", s.param_opts().enabled, |s, v| {
-                s.param_enabled = Some(v)
-            }),
-            Ctl::ParamColon => {
-                Self::on_off("pc", s.param_opts().colon, |s, v| s.param_colon = Some(v))
+            Ctl::ParamEnabled => Self::on_off(
+                "pe",
+                locus_core::params::ParamOpts::from(s).enabled,
+                |s, v| s.param_enabled = Some(v),
+            ),
+            Ctl::ParamColon => Self::on_off(
+                "pc",
+                locus_core::params::ParamOpts::from(s).colon,
+                |s, v| s.param_colon = Some(v),
+            ),
+            Ctl::ParamAt => {
+                Self::on_off("pa", locus_core::params::ParamOpts::from(s).at, |s, v| {
+                    s.param_at = Some(v)
+                })
             }
-            Ctl::ParamAt => Self::on_off("pa", s.param_opts().at, |s, v| s.param_at = Some(v)),
-            Ctl::ParamDollar => {
-                Self::on_off("pd", s.param_opts().dollar, |s, v| s.param_dollar = Some(v))
-            }
+            Ctl::ParamDollar => Self::on_off(
+                "pd",
+                locus_core::params::ParamOpts::from(s).dollar,
+                |s, v| s.param_dollar = Some(v),
+            ),
             Ctl::ParamAnon => {
-                Self::on_off("pq", s.param_opts().anon, |s, v| s.param_anon = Some(v))
+                Self::on_off("pq", locus_core::params::ParamOpts::from(s).anon, |s, v| {
+                    s.param_anon = Some(v)
+                })
             }
             Ctl::Count => {
                 let nc = s.no_count;
@@ -719,7 +731,7 @@ impl SettingsPage {
                     .collect()
             }
             Ctl::FormatCase => {
-                let up = s.format_options().uppercase_keywords;
+                let up = locus_core::config_adapter::format_options(s).uppercase_keywords;
                 vec![
                     c!(
                         "fmt-upper".into(),
@@ -791,7 +803,7 @@ impl SettingsPage {
                 ]
             }
             Ctl::FormatIndent => {
-                let n = s.format_options().indent;
+                let n = locus_core::config_adapter::format_options(s).indent;
                 vec![
                     c!("fmt-i2".into(), "2".into(), n == 2, |s: &mut Settings| s
                         .format_indent =

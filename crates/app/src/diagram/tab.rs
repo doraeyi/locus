@@ -161,7 +161,7 @@ fn write_prefs(p: &DiagramPrefs) {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(e) = locus_core::settings::write_atomic(&path, &b) {
+        if let Err(e) = locus_settings::write_atomic(&path, &b) {
             locus_log::warn!(LOG => "diagram options save failed err={e}");
         }
     }
@@ -518,7 +518,7 @@ impl QueryTab {
                     } else {
                         svg.into_bytes()
                     };
-                    locus_core::settings::write_atomic(&path, &bytes).map_err(|e| e.to_string())?;
+                    locus_settings::write_atomic(&path, &bytes).map_err(|e| e.to_string())?;
                     Ok::<_, String>(path)
                 })
                 .await;
@@ -858,7 +858,7 @@ impl QueryTab {
                                 if let Some(dir) = p.parent() {
                                     let _ = std::fs::create_dir_all(dir);
                                 }
-                                if let Err(e) = locus_core::settings::write_atomic(&p, &b) {
+                                if let Err(e) = locus_settings::write_atomic(&p, &b) {
                                     locus_log::warn!(LOG => "diagram layout save failed err={e}");
                                 }
                             }

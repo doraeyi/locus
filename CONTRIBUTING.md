@@ -21,6 +21,7 @@ Do not regenerate `Cargo.lock` and keep the `=` version pins in `Cargo.toml`; `g
 snapshot and a fresh resolve breaks the build.
 
 See [docs/logging.md](docs/logging.md) for log locations, `LOCUS_LOG` / `settings.json` filters, and `locus-log` usage.
+See [docs/configuration.md](docs/configuration.md) for all settings files and environment variables.
 
 ## Before a pull request
 

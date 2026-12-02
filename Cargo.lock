@@ -254,6 +254,7 @@ dependencies = [
  "locus-log",
  "locus-mcp",
  "locus-paths",
+ "locus-settings",
  "log",
  "lsp-types",
  "notify",
@@ -1753,6 +1754,7 @@ dependencies = [
  "db-core",
  "db-mysql",
  "locus-log",
+ "locus-settings",
  "mysql_async",
  "parking_lot 0.13.0",
  "tokio",
@@ -4820,6 +4822,7 @@ dependencies = [
  "jiff",
  "locus-log",
  "locus-paths",
+ "locus-settings",
  "log",
  "minisign-verify",
  "parking_lot 0.13.0",
@@ -4830,7 +4833,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
- "sys-locale",
  "tokio",
  "ureq",
  "uuid",
@@ -4877,6 +4879,18 @@ dependencies = [
 [[package]]
 name = "locus-paths"
 version = "0.4.0"
+
+[[package]]
+name = "locus-settings"
+version = "0.4.0"
+dependencies = [
+ "jiff",
+ "locus-log",
+ "locus-paths",
+ "serde",
+ "serde_json",
+ "sys-locale",
+]
 
 [[package]]
 name = "log"

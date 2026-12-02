@@ -3,7 +3,6 @@
 //! They are applied again when that same query is run.
 
 use crate::colfilter::ColView;
-use crate::settings;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,7 +22,7 @@ struct File {
 const NAME: &str = "colfilters.json";
 
 fn read() -> Vec<Saved> {
-    crate::datafile::load_named::<File>(NAME)
+    locus_settings::datafile::load_named::<File>(NAME)
         .map(|f| f.items)
         .unwrap_or_default()
 }
@@ -31,7 +30,7 @@ fn read() -> Vec<Saved> {
 fn write(items: Vec<Saved>) -> std::io::Result<()> {
     let d = locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
     std::fs::create_dir_all(&d)?;
-    settings::write_atomic(&d.join(NAME), &serde_json::to_vec_pretty(&File { items })?)
+    locus_settings::write_atomic(&d.join(NAME), &serde_json::to_vec_pretty(&File { items })?)
 }
 
 /// What is saved for `sql` on `conn_id`.

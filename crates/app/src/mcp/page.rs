@@ -370,7 +370,7 @@ impl SettingsPage {
         match text.parse::<u16>() {
             Ok(p) if p >= 1024 => {
                 crate::settings::update(cx, |s| {
-                    s.mcp_port = (p != locus_core::settings::MCP_DEFAULT_PORT).then_some(p)
+                    s.mcp_port = (p != locus_settings::MCP_DEFAULT_PORT).then_some(p)
                 });
                 self.reload_settings(cx);
                 cx.emit(SettingsPageEvent::Changed);

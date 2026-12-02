@@ -171,7 +171,7 @@ cargo build --release -p app       # target\release\locus.exe
 cargo test --workspace --lib --bins
 ```
 
-不要重新產生 `Cargo.lock`：`gpui-kit` 是某個時間點的快照，重新解析版本會讓建置失敗。詳見 [CONTRIBUTING.md](CONTRIBUTING.md)。原始碼的地圖在 [docs/README.md](docs/README.md)。
+不要重新產生 `Cargo.lock`：`gpui-kit` 是某個時間點的快照，重新解析版本會讓建置失敗。詳見 [CONTRIBUTING.md](CONTRIBUTING.md)。設定檔與環境變數請見[設定文件](docs/configuration.md)。原始碼的地圖在 [docs/README.md](docs/README.md)。
 
 ## 隱私
 

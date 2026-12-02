@@ -28,9 +28,7 @@ pub struct SqlEditor {
 
 impl SqlEditor {
     pub fn new(text: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let limit = std::env::var("LOCUS_SYNTAX_LIMIT")
-            .ok()
-            .and_then(|v| v.parse().ok())
+        let limit = locus_settings::env::parse(&locus_settings::env::SYNTAX_LIMIT)
             .unwrap_or(DEFAULT_SYNTAX_LIMIT);
         let plain = text.len() > limit;
         let lang = if plain { "text" } else { "sql" };

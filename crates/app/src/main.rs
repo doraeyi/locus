@@ -95,15 +95,15 @@ fn main() {
         mode,
         log::max_level()
     );
-    let settings = locus_core::settings::Settings::load();
-    let lang = match std::env::var("LOCUS_LANG") {
-        Ok(l) => locus_core::settings::normalize(&l),
-        Err(_) if scene.is_some() => locus_core::settings::system_language(),
-        Err(_) => settings
+    let settings = locus_settings::Settings::load();
+    let lang = match locus_settings::env::raw_string(&locus_settings::env::LANG) {
+        Some(l) => locus_settings::normalize(&l),
+        None if scene.is_some() => locus_settings::system_language(),
+        None => settings
             .language
             .as_deref()
-            .map(locus_core::settings::normalize)
-            .unwrap_or_else(locus_core::settings::system_language),
+            .map(locus_settings::normalize)
+            .unwrap_or_else(locus_settings::system_language),
     };
     rust_i18n::set_locale(lang);
 
@@ -150,7 +150,7 @@ fn main() {
                 tb.title = Some(rust_i18n::t!("app.title").to_string().into());
             }
             let persist = matches!(scene.as_deref(), Some("demo" | "history-type"))
-                && std::env::var_os("LOCUS_DATA_DIR").is_some();
+                && locus_paths::data_dir_override_is_set();
             let store = if scene.is_some() {
                 locus_core::store::Store::Memory {
                     passwords: Vec::new(),
@@ -168,14 +168,14 @@ fn main() {
             .expect("open window");
             #[cfg(not(feature = "dev"))]
             let _ = (&wb, t0);
-            // Data files that could not be read were kept as .bad-*.json (see locus_core::datafile).
+            // Data files that could not be read were kept as .bad-*.json (see locus_settings::datafile).
             if !keymap_errors.is_empty() {
                 shell::toast::show(
                     rust_i18n::t!("keymap.invalid", n = keymap_errors.len()).to_string(),
                     cx,
                 );
             }
-            for n in locus_core::datafile::take_notices() {
+            for n in locus_settings::datafile::take_notices() {
                 shell::toast::show(
                     rust_i18n::t!("dataerr.datafile", file = n.file, backup = n.backup).to_string(),
                     cx,
@@ -197,9 +197,9 @@ fn main() {
                         c2.id = "bench-2".into();
                         c2.name = format!("{} (2)", c.name);
                         // Test hook: LOCUS_DEMO_ENV=prod tags this second entry (named "prod-test").
-                        if let Some(e) = std::env::var("LOCUS_DEMO_ENV")
-                            .ok()
-                            .and_then(|e| serde_json::from_str(&format!("\"{e}\"")).ok())
+                        if let Some(e) =
+                            locus_settings::env::raw_string(&locus_settings::env::DEMO_ENV)
+                                .and_then(|e| serde_json::from_str(&format!("\"{e}\"")).ok())
                         {
                             c2.env = e;
                             c2.name = "prod-test".into();

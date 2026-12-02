@@ -99,6 +99,18 @@ pub struct ParamOpts {
     pub anon: bool,
 }
 
+impl From<&locus_settings::Settings> for ParamOpts {
+    fn from(settings: &locus_settings::Settings) -> Self {
+        Self {
+            enabled: settings.param_enabled.unwrap_or(true),
+            colon: settings.param_colon.unwrap_or(true),
+            at: settings.param_at.unwrap_or(false),
+            dollar: settings.param_dollar.unwrap_or(false),
+            anon: settings.param_anon.unwrap_or(true),
+        }
+    }
+}
+
 impl Default for ParamOpts {
     fn default() -> Self {
         ParamOpts {

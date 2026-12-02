@@ -2,7 +2,7 @@
 //! passwords in Credential Manager (see `creds`). The JSON never holds a
 //! password field at all.
 
-use crate::{creds, settings};
+use crate::creds;
 use db_core::{ConnectOptions, TlsMode};
 use serde::{Deserialize, Serialize};
 
@@ -216,7 +216,7 @@ impl Store {
         match self {
             Store::Memory { persist: false, .. } => Vec::new(),
             Store::Disk | Store::Memory { persist: true, .. } => {
-                crate::datafile::load_named("connections.json").unwrap_or_default()
+                locus_settings::datafile::load_named("connections.json").unwrap_or_default()
             }
         }
     }
@@ -229,7 +229,7 @@ impl Store {
             .ok_or_else(|| StoreError::Io(std::io::Error::other("APPDATA is not set")))?;
         std::fs::create_dir_all(&dir).map_err(StoreError::Io)?;
         let bytes = serde_json::to_vec_pretty(list).map_err(|e| StoreError::Io(e.into()))?;
-        settings::write_atomic(&dir.join("connections.json"), &bytes).map_err(StoreError::Io)
+        locus_settings::write_atomic(&dir.join("connections.json"), &bytes).map_err(StoreError::Io)
     }
 
     /// `None` keeps whatever password is stored.

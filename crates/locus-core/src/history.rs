@@ -3,7 +3,6 @@
 //! connection, never result data. The app wraps them in a shared
 //! entity (`app::history::History`) that the History tab shows.
 
-use crate::settings;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
@@ -149,7 +148,7 @@ pub fn cancelled_text() -> String {
 }
 
 fn is_cancel_text(s: &str) -> bool {
-    crate::settings::LANGUAGES
+    locus_settings::LANGUAGES
         .iter()
         .any(|l| s == t!("state.cancelled", locale = *l))
 }
@@ -181,7 +180,7 @@ pub fn push_capped(list: &mut Vec<Entry>, e: Entry) {
 
 /// Reads `history.json` (empty when it is missing or unreadable).
 pub fn load() -> Vec<Entry> {
-    crate::datafile::load_named("history.json").unwrap_or_default()
+    locus_settings::datafile::load_named("history.json").unwrap_or_default()
 }
 
 /// Writes `history.json` (a JSON array of entries); the next added entry
@@ -189,7 +188,7 @@ pub fn load() -> Vec<Entry> {
 pub fn save(snapshot: &[u8]) -> std::io::Result<()> {
     let d = locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
     std::fs::create_dir_all(&d)?;
-    settings::write_atomic(&d.join("history.json"), snapshot)
+    locus_settings::write_atomic(&d.join("history.json"), snapshot)
 }
 
 // ---- filtering (pure, runs off the render path) ---------------------------------

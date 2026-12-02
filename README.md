@@ -203,6 +203,7 @@ cargo test --workspace --lib --bins
 ```
 
 Do not regenerate `Cargo.lock`: `gpui-kit` is a snapshot and a fresh resolve breaks the build.
+See [configuration](docs/configuration.md) for settings files and environment variables.
 More in [CONTRIBUTING.md](CONTRIBUTING.md). A map of the source is in [docs/README.md](docs/README.md).
 
 ## Privacy

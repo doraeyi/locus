@@ -1,10 +1,10 @@
 //! The Settings tab and applying saved settings (the model is
-//! `locus_core::settings`).
+//! `locus_settings`).
 pub mod apply;
 pub mod page;
 
 use gpui_kit::*;
-use locus_core::settings::Settings;
+use locus_settings::Settings;
 use rust_i18n::t;
 use std::sync::Mutex;
 

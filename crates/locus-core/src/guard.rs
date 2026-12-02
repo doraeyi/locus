@@ -111,8 +111,7 @@ pub enum UnlockMode {
 pub fn unlock_duration() -> std::time::Duration {
     const MAX: u64 = 15 * 60;
     #[cfg(feature = "dev")]
-    let secs = std::env::var("LOCUS_UNLOCK_SECS")
-        .ok()
+    let secs = locus_settings::env::raw_string(&locus_settings::env::UNLOCK_SECS)
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|s| *s > 0)
         .map_or(MAX, |s| s.min(MAX));

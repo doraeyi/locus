@@ -239,7 +239,7 @@ impl Mcp {
     pub(crate) fn port(cx: &App) -> u16 {
         crate::settings::get(cx)
             .mcp_port
-            .unwrap_or(locus_core::settings::MCP_DEFAULT_PORT)
+            .unwrap_or(locus_settings::MCP_DEFAULT_PORT)
     }
 
     pub(crate) fn url_for(port: u16) -> String {
@@ -257,10 +257,7 @@ impl Mcp {
         }
         // Test hook of dev builds (live MCP checks): a known token, never saved.
         #[cfg(feature = "dev")]
-        if let Some(t) = std::env::var("LOCUS_MCP_TOKEN")
-            .ok()
-            .filter(|t| !t.is_empty())
-        {
+        if let Some(t) = locus_settings::env::string(&locus_settings::env::MCP_TOKEN) {
             self.token = t;
             return Ok(());
         }

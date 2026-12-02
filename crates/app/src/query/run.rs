@@ -116,7 +116,7 @@ impl Locus {
         } else {
             raw_stmts.clone()
         };
-        let opts = crate::settings::get(cx).param_opts();
+        let opts = locus_core::params::ParamOpts::from(crate::settings::get(cx));
         let phs = params::detect_with(&sql, conn.kind, &opts);
         if given.is_none() && (!phs.is_empty() || !prep.undefined.is_empty()) {
             if !phs.is_empty() && stmts.len() > 1 {

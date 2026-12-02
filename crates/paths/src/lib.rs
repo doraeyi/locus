@@ -25,6 +25,11 @@ fn data_dir_override() -> Option<PathBuf> {
     env("LOCUS_DATA_DIR").map(PathBuf::from)
 }
 
+/// Whether `LOCUS_DATA_DIR` was present, including an empty value.
+pub fn data_dir_override_is_set() -> bool {
+    std::env::var_os("LOCUS_DATA_DIR").is_some()
+}
+
 /// User data (roaming): `%APPDATA%\Locus`, or `LOCUS_DATA_DIR`.
 pub fn data_dir() -> Option<PathBuf> {
     data_dir_from(env("LOCUS_DATA_DIR"), env("APPDATA"))

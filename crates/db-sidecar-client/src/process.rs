@@ -118,7 +118,11 @@ pub(crate) async fn spawn_proc(
         Some(d) => cmd.env("SIDECAR_DATABASE", d),
         None => cmd.env_remove("SIDECAR_DATABASE"),
     };
-    if let Some(v) = godebug_for(opts, driver, std::env::var("GODEBUG").ok().as_deref()) {
+    if let Some(v) = godebug_for(
+        opts,
+        driver,
+        locus_settings::env::raw_string(&locus_settings::env::GODEBUG).as_deref(),
+    ) {
         cmd.env("GODEBUG", v);
     }
     #[cfg(windows)]

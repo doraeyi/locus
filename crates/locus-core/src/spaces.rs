@@ -2,7 +2,7 @@
 //! connection, SQL text, pinned), the active tab and the split layout.
 //! `%APPDATA%\Locus\spaces.json`. Never result data, never passwords.
 
-use crate::settings;
+pub use locus_settings::DEFAULT_ROW_LIMIT;
 use serde::{Deserialize, Serialize};
 
 /// The hue a Space draws with: its picked hue, else the preset `color` (index into `SPACE_HUES`).
@@ -91,8 +91,6 @@ pub enum TabPage {
 pub fn default_limit() -> Option<u64> {
     Some(DEFAULT_ROW_LIMIT)
 }
-
-pub const DEFAULT_ROW_LIMIT: u64 = 100_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -211,14 +209,14 @@ pub enum SidebarMode {
 
 impl SpacesFile {
     pub fn load() -> Option<Self> {
-        crate::datafile::load_named("spaces.json")
+        locus_settings::datafile::load_named("spaces.json")
     }
 
     pub fn save(&self) -> std::io::Result<()> {
         let dir =
             locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
         std::fs::create_dir_all(&dir)?;
-        settings::write_atomic(&dir.join("spaces.json"), &serde_json::to_vec_pretty(self)?)
+        locus_settings::write_atomic(&dir.join("spaces.json"), &serde_json::to_vec_pretty(self)?)
     }
 }
 

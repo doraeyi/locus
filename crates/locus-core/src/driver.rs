@@ -83,7 +83,7 @@ pub fn sidecar_exe() -> Result<PathBuf, DbError> {
     let me = std::env::current_exe().ok();
     let local = locus_paths::sidecar_dir();
     resolve_sidecar(
-        std::env::var_os("LOCUS_SIDECAR").as_deref(),
+        locus_settings::env::os_string(&locus_settings::env::SIDECAR).as_deref(),
         me.as_deref().and_then(|m| m.parent()),
         EMBEDDED_SIDECAR.get().copied(),
         local.as_deref(),

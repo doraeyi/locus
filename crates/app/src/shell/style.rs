@@ -2,7 +2,7 @@
 use super::*;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
-/// Window material index into `locus_core::settings::MATERIALS` (settings).
+/// Window material index into `locus_settings::MATERIALS` (settings).
 pub(crate) static MATERIAL: AtomicU8 = AtomicU8::new(0);
 /// Translucency choice (settings), f32 bits.
 pub(crate) static TRANSLUCENCY: AtomicU32 = AtomicU32::new(0);
@@ -34,11 +34,11 @@ pub(crate) fn mix(a: Hsla, b: Hsla, w: f32) -> Hsla {
 
 /// Alpha of the window gradient now: material, theme and translucency choice.
 pub(crate) fn glass_alpha(dark: bool) -> f32 {
-    let m = locus_core::settings::MATERIALS
+    let m = locus_settings::MATERIALS
         .get(MATERIAL.load(Ordering::Relaxed) as usize)
         .copied()
         .unwrap_or("mica");
-    locus_core::settings::glass_alpha(
+    locus_settings::glass_alpha(
         m,
         dark,
         f32::from_bits(TRANSLUCENCY.load(Ordering::Relaxed)),
@@ -220,8 +220,7 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
         2 => Some("dark".to_string()),
         _ => None,
     };
-    let pick = std::env::var("LOCUS_THEME")
-        .ok()
+    let pick = locus_settings::env::raw_string(&locus_settings::env::THEME)
         .or(space_pin)
         .or(s.theme.clone())
         .unwrap_or_default();
@@ -241,7 +240,7 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
         m.duration_slow = Duration::ZERO;
     }
     MATERIAL.store(
-        locus_core::settings::MATERIALS
+        locus_settings::MATERIALS
             .iter()
             .position(|m| *m == s.material())
             .unwrap_or(0) as u8,
@@ -437,11 +436,11 @@ impl PopDialog for Window {
 /// composited over black whatever the alpha or material is, so the experiment would only turn the
 /// sidebar darker. Delete the switch when that is fixed.
 pub(crate) fn glass_experiment() -> bool {
-    std::env::var_os("LOCUS_GLASS").is_some()
+    locus_settings::env::is_set(&locus_settings::env::GLASS)
 }
 
 fn glass_debug() -> bool {
-    std::env::var("LOCUS_GLASS").as_deref() == Ok("debug")
+    locus_settings::env::raw_string(&locus_settings::env::GLASS).as_deref() == Some("debug")
 }
 
 /// Look of the active Space, mirrored here so popups (dialogs, menus) can carry its tint.

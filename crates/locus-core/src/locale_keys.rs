@@ -99,6 +99,6 @@ mod tests {
 
     #[test]
     fn every_language_has_a_locale_file_test() {
-        assert_eq!(crate::settings::LANGUAGES, &["en", "zh-TW", "zh-CN"]);
+        assert_eq!(locus_settings::LANGUAGES, &["en", "zh-TW", "zh-CN"]);
     }
 }

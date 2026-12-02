@@ -74,9 +74,9 @@ pub fn bad_name(path: &Path, stamp: &str) -> PathBuf {
 }
 
 fn stamp() -> String {
-    crate::history::format_time(crate::history::now_secs())
-        .replace(['-', ':'], "")
-        .replace(' ', "-")
+    jiff::ZonedDateTime::now()
+        .strftime("%Y%m%d-%H%M%S")
+        .to_string()
 }
 
 /// Reads and parses `path`. On a parse error the file is renamed (see the
@@ -190,7 +190,7 @@ mod tests {
         let p = d.join("x.json");
         assert_eq!(load_path::<Doc>(&p), Loaded::Missing);
         assert!(!is_blocked(&p));
-        crate::settings::write_atomic(&p, b"{\"a\":1}").unwrap();
+        crate::write_atomic(&p, b"{\"a\":1}").unwrap();
         assert_eq!(load_path::<Doc>(&p), Loaded::Ok(Doc { a: 1 }));
     }
 
@@ -199,7 +199,7 @@ mod tests {
         let d = tmp("blocked");
         let p = d.join("y.json");
         block(&p);
-        assert!(crate::settings::write_atomic(&p, b"{}").is_err());
+        assert!(crate::write_atomic(&p, b"{}").is_err());
         assert!(!p.exists());
     }
 
@@ -210,73 +210,5 @@ mod tests {
             n,
             PathBuf::from("C:/a/saved-queries.bad-20260102-030405.json")
         );
-    }
-}
-
-#[cfg(test)]
-mod store_tests {
-    //! Each stored file type: a corrupt file is backed up (bytes kept) and an
-    //! older file without the newer fields still loads.
-    use super::*;
-    use crate::store::SavedConnection;
-    use crate::{history::Entry, saved::SavedQuery, settings::Settings, spaces::SpacesFile};
-
-    fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("locus-df2-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
-    fn corrupt<T: DeserializeOwned>(name: &str) {
-        let d = dir(name);
-        let p = d.join(format!("{name}.json"));
-        // A newer version could write an enum value this one does not know.
-        let bytes = br#"[{"env":"from-the-future"}] trailing"#;
-        std::fs::write(&p, bytes).unwrap();
-        let Loaded::Unreadable { backup, .. } = load_path::<T>(&p) else {
-            panic!("{name}: expected Unreadable");
-        };
-        assert_eq!(std::fs::read(backup).unwrap(), bytes);
-        assert!(!p.exists());
-        assert!(load_path::<T>(&p).into_value_is_missing());
-    }
-
-    impl<T> Loaded<T> {
-        fn into_value_is_missing(self) -> bool {
-            matches!(self, Loaded::Missing)
-        }
-    }
-
-    #[test]
-    fn connections_corrupt() {
-        corrupt::<Vec<SavedConnection>>("connections");
-    }
-    #[test]
-    fn spaces_corrupt() {
-        corrupt::<SpacesFile>("spaces");
-    }
-    #[test]
-    fn history_corrupt() {
-        corrupt::<Vec<Entry>>("history");
-    }
-    #[test]
-    fn saved_queries_corrupt() {
-        corrupt::<Vec<SavedQuery>>("saved-queries");
-    }
-    #[test]
-    fn settings_corrupt() {
-        corrupt::<Settings>("settings");
-    }
-
-    #[test]
-    fn older_files_without_new_fields_load() {
-        let d = dir("old");
-        let p = d.join("settings.json");
-        std::fs::write(&p, b"{}").unwrap();
-        assert!(matches!(load_path::<Settings>(&p), Loaded::Ok(_)));
-        let p = d.join("spaces.json");
-        std::fs::write(&p, br#"{"spaces":[{"id":"s","name":"P"}]}"#).unwrap();
-        assert!(matches!(load_path::<SpacesFile>(&p), Loaded::Ok(_)));
     }
 }

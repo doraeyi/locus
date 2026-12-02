@@ -51,12 +51,12 @@ pub(crate) use gpui_kit::component::{
 pub(crate) use gpui_kit::prelude::FluentBuilder as _;
 pub(crate) use gpui_kit::*;
 pub(crate) use locus_core::pool::Pool;
-pub(crate) use locus_core::settings::Settings;
 pub(crate) use locus_core::spaces::{
     LayoutData, RightPanel, SPACE_HUES, SidebarMode, SidebarView, SpaceData, SpacesFile, SplitAxis,
     TabData, default_limit,
 };
 pub(crate) use locus_core::store::{SavedConnection, Store, Tls};
+pub(crate) use locus_settings::Settings;
 pub(crate) use rust_i18n::t;
 pub(crate) use std::sync::Arc;
 pub(crate) use std::time::Duration;
@@ -210,7 +210,7 @@ pub(crate) fn conn_hue(id: &str) -> f32 {
 #[cfg(feature = "dev")]
 fn keylog(k: &gpui::Keystroke) {
     use std::io::Write as _;
-    if let Some(f) = std::env::var_os("LOCUS_KEYLOG")
+    if let Some(f) = locus_settings::env::os_string(&locus_settings::env::KEYLOG)
         && let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -271,7 +271,7 @@ impl Locus {
         // The token goes to Credential Manager only for the real data folder.
         let mcp = crate::mcp::init(
             rt.clone(),
-            matches!(store, Store::Disk) && std::env::var_os("LOCUS_DATA_DIR").is_none(),
+            matches!(store, Store::Disk) && !locus_paths::data_dir_override_is_set(),
             cx,
         );
         subs.push(cx.observe(&mcp, |_, _, cx| cx.notify()));

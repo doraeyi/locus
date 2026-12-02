@@ -3,7 +3,6 @@
 //! query only remembers the id of its connection. Pure logic: load / save,
 //! search, import / export, snippet expansion.
 
-use crate::settings;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,7 +34,7 @@ fn one() -> u32 {
 }
 
 fn read<T: for<'de> Deserialize<'de>>(name: &str) -> Vec<T> {
-    crate::datafile::load_named::<File<T>>(name)
+    locus_settings::datafile::load_named::<File<T>>(name)
         .map(|f| f.items)
         .unwrap_or_default()
 }
@@ -47,7 +46,7 @@ fn write<T: Serialize + Clone>(name: &str, items: &[T]) -> std::io::Result<()> {
         version: 1,
         items: items.to_vec(),
     };
-    settings::write_atomic(&d.join(name), &serde_json::to_vec_pretty(&f)?)
+    locus_settings::write_atomic(&d.join(name), &serde_json::to_vec_pretty(&f)?)
 }
 
 pub fn load_queries() -> Vec<SavedQuery> {

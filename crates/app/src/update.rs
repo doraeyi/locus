@@ -90,7 +90,7 @@ pub(crate) fn init(load: bool, auto: bool, cx: &mut App) -> Entity<Updates> {
     } else {
         State::default()
     };
-    let beta = crate::settings::get(cx).update_beta();
+    let beta = crate::settings::get(cx).update_beta(locus_core::update::current_is_prerelease());
     let e = cx.new(|_| Updates {
         status: Status::Idle,
         state,
@@ -102,7 +102,8 @@ pub(crate) fn init(load: bool, auto: bool, cx: &mut App) -> Entity<Updates> {
     });
     // Turning "Receive test versions" on or off asks again: the answer depends on it.
     cx.observe_global::<crate::settings::AppSettings>(|cx| {
-        let beta = crate::settings::get(cx).update_beta();
+        let beta =
+            crate::settings::get(cx).update_beta(locus_core::update::current_is_prerelease());
         if let Some(u) = entity(cx) {
             u.update(cx, |u, cx| {
                 if u.beta != beta {
