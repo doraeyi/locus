@@ -1,4 +1,4 @@
-//! Deliberate database API surface for the application crate.
+//! The db-core types the app may use. Add a name here rather than depending on db-core.
 
 pub use db_core::structure::{
     StructCheck, StructColumn, StructForeignKey, StructIndex, TableStructure,

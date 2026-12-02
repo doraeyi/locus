@@ -1,26 +1,14 @@
-//! Where Locus keeps its files: the one place that reads `APPDATA`,
-//! `LOCALAPPDATA`, `USERPROFILE` and `LOCUS_DATA_DIR`.
-//!
-//! | Folder | Default | With `LOCUS_DATA_DIR=<d>` |
-//! |---|---|---|
-//! | [`data_dir`] (settings, connections, history, logs) | `%APPDATA%\Locus` | `<d>` |
-//! | [`updates_dir`] (downloaded updates) | `%LOCALAPPDATA%\Locus\updates` | `<d>\updates` |
-//! | [`sidecar_dir`] (unpacked `sidecar.exe`) | `%LOCALAPPDATA%\Locus\sidecar` | unchanged |
-//!
-//! `LOCUS_DATA_DIR` relocates the user data so UI tests never touch the real
-//! profile. Every function returns `None` when the variable it needs is unset.
+//! Platform paths for user data, updates, sidecars and SSH known hosts.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-/// Name of the folder under `%APPDATA%` and `%LOCALAPPDATA%`.
 const APP_FOLDER: &str = "Locus";
 
 fn env(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|v| !v.is_empty())
 }
 
-/// The test override `LOCUS_DATA_DIR`, if set.
 fn data_dir_override() -> Option<PathBuf> {
     env("LOCUS_DATA_DIR").map(PathBuf::from)
 }

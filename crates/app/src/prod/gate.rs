@@ -1,8 +1,6 @@
 use super::*;
 
 impl Locus {
-    // ---- lock state --------------------------------------------------------
-
     /// Production and not unlocked.
     pub(crate) fn conn_locked(&self, c: &SavedConnection) -> bool {
         c.env == Env::Prod && !self.prod.unlocked.contains_key(&c.id)
@@ -159,8 +157,6 @@ impl Locus {
         let t = self.prod.unlocked.get(id)?.until?;
         Some(t.saturating_duration_since(Instant::now()).as_secs())
     }
-
-    // ---- the gate ----------------------------------------------------------
 
     /// Entry of every path that sends SQL on a connection.
     pub(crate) fn gate(&mut self, g: Gated, window: &mut Window, cx: &mut Context<Self>) {

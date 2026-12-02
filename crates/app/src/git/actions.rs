@@ -1,8 +1,6 @@
 use super::*;
 
 impl GitPanel {
-    // ---- running commands ----------------------------------------------------
-
     pub(crate) fn set_error(&mut self, e: GitError, cx: &mut Context<Self>) {
         match e {
             GitError::NotInstalled(p) => self.missing = Some(p),
@@ -222,8 +220,6 @@ impl GitPanel {
         })
         .detach();
     }
-
-    // ---- committing ------------------------------------------------------------
 
     /// Ctrl+Enter / the Commit button: scan for credentials, then commit.
     pub(crate) fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -462,8 +458,6 @@ impl GitPanel {
                 .child(body)
         });
     }
-
-    // ---- branches ----------------------------------------------------------------
 
     pub(crate) fn switch_branch(&mut self, name: String, remote: bool, cx: &mut Context<Self>) {
         self.run(

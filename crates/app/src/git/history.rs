@@ -1,8 +1,6 @@
 use super::*;
 
 impl GitPanel {
-    // ---- history -----------------------------------------------------------------
-
     pub(crate) fn set_view(&mut self, v: View, cx: &mut Context<Self>) {
         self.view = v;
         if v == View::History && self.commits.is_empty() && !self.commits_end {

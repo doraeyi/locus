@@ -147,9 +147,6 @@ configuration. Integration tests generally skip when their server settings are a
 
 ## Adding configuration
 
-Add a persisted preference to `Settings` in `crates/settings/src/settings.rs`, including a short
-doc comment that states its type, effective default, and behavior; use serde defaults so older
-files still load. Add runtime environment variables to `crates/settings/src/env.rs`, including
-their type, default, one-line doc, and `dev_only` status, then use the typed helper and add the
-variable to this document. Keep build-script, test, demo, `locus-paths`, and `locus-log` variables
-with their owning code and document them in the appropriate table here.
+Add persisted preferences to `Settings` with serde defaults and a doc comment for type, default and behavior.
+Declare runtime variables in `locus_settings::env` with their type, default, doc and `dev_only` status; use the typed helper and list them here.
+Document build, test, demo, path and logging variables in the table for their owning code.

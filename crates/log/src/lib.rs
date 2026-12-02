@@ -1,28 +1,4 @@
-//! The Locus logger, modelled on Zed's `zlog`.
-//!
-//! - **One logger for everything.** [`init`] installs a [`log::Log`], so the
-//!   plain `log::info!` calls of every crate, and of dependencies, go through
-//!   the same filter and sinks. Existing calls need no rewrite.
-//! - **Scopes.** A [`Logger`] names a scope under its crate
-//!   (`locus_core::pool`, `locus_mcp::http`) so it can be filtered on its own,
-//!   across modules. Make one with [`scoped!`] and log with
-//!   `info!(LOG => "...")`; without `LOG =>` the macros log under the module
-//!   path, like `log::info!`.
-//! - **Layered filters** (see [`filter`]): built-in defaults, then the
-//!   `LOCUS_LOG` (or `RUST_LOG`) variable, then the `"log"` object of
-//!   `settings.json`, which can change while the app runs
-//!   ([`set_settings_filters`]).
-//! - **Sinks** (see [`sink`]): a file rotated at [`sink::MAX_FILE_BYTES`] with
-//!   one old copy kept, and optionally stderr.
-//! - **Timers.** [`time!`] logs how long a block took at debug level, or as a
-//!   warning past a limit.
-//!
-//! ```ignore
-//! const LOG: locus_log::Logger = locus_log::scoped!("pool");
-//!
-//! locus_log::info!(LOG => "connected to {name}");
-//! let _t = locus_log::time!(LOG => "load catalog").warn_if_gt(Duration::from_secs(2));
-//! ```
+//! Shared logger with layered filters, scoped logging, file and stderr sinks, and timers.
 
 pub mod filter;
 mod panic;

@@ -1,4 +1,4 @@
-//! Product environment variables, declared here so their meaning stays visible.
+//! Product environment variables and typed accessors.
 
 use std::ffi::OsString;
 use std::str::FromStr;

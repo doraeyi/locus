@@ -1,5 +1,4 @@
-//! Saved connections, credentials, SSH/tunnels, drivers, pooling, guards,
-//! audit, and activity. May depend on `util` and `grid`.
+//! Connection state and database access. May depend on `util` and `grid`.
 
 pub mod activity;
 pub mod audit;

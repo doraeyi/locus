@@ -1,7 +1,5 @@
 use super::*;
 
-// ---- the shell side ----------------------------------------------------
-
 impl Locus {
     /// Opens (or shows) the Source tab of an object from the object tree.
     pub(crate) fn open_source(

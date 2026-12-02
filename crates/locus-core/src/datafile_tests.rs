@@ -1,4 +1,4 @@
-//! Data-file compatibility checks for the product's persisted record types.
+//! Compatibility tests for persisted data files.
 
 use locus_settings::datafile::{self, Loaded};
 use serde::de::DeserializeOwned;

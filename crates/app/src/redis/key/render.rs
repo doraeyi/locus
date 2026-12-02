@@ -4,8 +4,6 @@ use gpui_kit::component::{Disableable as _, Selectable as _};
 use std::ops::Range;
 
 impl KeyView {
-    // ---- rendering ----------------------------------------------------------------------
-
     fn cells(&self, ix: usize) -> (String, String, bool, bool) {
         // (first column, second column, editable, removable)
         match &self.body {

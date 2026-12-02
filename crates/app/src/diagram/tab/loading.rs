@@ -1,8 +1,6 @@
 use super::*;
 
 impl QueryTab {
-    // ---- loading ------------------------------------------------------------------
-
     /// Shows the diagram of the schema in the saved scope. The schema's
     /// tables, columns and keys come from the session cache or, once, from
     /// the server (a few statements for the whole schema); then the model is

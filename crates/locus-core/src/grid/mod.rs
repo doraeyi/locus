@@ -1,5 +1,4 @@
-//! Result-grid logic: filtering, selection statistics, row limits, viewers,
-//! and foreign-key navigation. May depend on `util`.
+//! Result-grid logic. May depend on `util`.
 
 pub mod colfilter;
 pub mod colfilter_store;

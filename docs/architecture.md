@@ -2,8 +2,6 @@
 
 ## Crate layers
 
-The workspace is layered from low-level foundations to application UI:
-
 `locus-paths`, `locus-log` -> `locus-settings` -> `db-core` -> `db-*` ->
 `locus-core` -> `er-diagram`, `locus-git`, `locus-mcp` -> `app`
 
@@ -13,7 +11,7 @@ The workspace is layered from low-level foundations to application UI:
 - `app` should use database features through `locus-core` and its feature modules.
 - `app` must not list `db-*` crates as direct dependencies; its dependency-order
   test rejects direct `db-core` / `db-redis` dependencies. Database types and
-  helpers belong behind deliberate re-exports in `locus-core` folders.
+  helpers belong behind explicit re-exports in `locus-core` folders.
 - New database engines belong in a `db-*` crate beside `db-core`.
 - New settings belong in `locus-settings`, not in `locus-core`.
 - Feature logic belongs in the appropriate `locus-core` folder first, with GPUI
@@ -38,9 +36,9 @@ The dependency order is:
 | `update/` | `update`, `update_install` |
 | root | `lib.rs`, `config_adapter`, `locale_keys`, `datafile_tests` |
 
-A folder may depend on folders to its left. The right-hand folders are peers:
-they may use lower-left folders, but do not depend on one another. The unit test
-`dependency_order_test::locus_core_folders_are_in_one_way_order` rejects violations.
+Folders may depend on those to their left; the right-hand folders are peers and
+must not depend on one another. `dependency_order_test::locus_core_folders_are_in_one_way_order`
+checks this.
 
 ## Adding a database engine
 
@@ -54,26 +52,15 @@ not require callers to match concrete drivers. Use `DbKind` and `EngineSpec`
 fields for engine identity and static behavior; do not add mirror enums whose
 variants duplicate database kinds.
 
-For a normal in-process SQL engine such as DuckDB, add or update these files:
+For an in-process SQL engine such as DuckDB:
 
-1. `Cargo.toml`: register `crates/db-duckdb` as a workspace member and add its
-   pinned path dependency to `[workspace.dependencies]`.
-2. `crates/db-duckdb/Cargo.toml` and `crates/db-duckdb/src/lib.rs`: implement
-   `db_core::Driver`; override only capabilities the engine supports (for
-   example `ident_fold`, `set_read_only`, and `session`).
-3. `crates/locus-core/Cargo.toml`: add the `db-duckdb` dependency.
-4. `crates/locus-core/src/connection/store.rs`: add the `DbKind` variant with
-   its serde spelling. Do not change existing variant spellings; URL schemes
-   belong in the `EngineSpec` fields below.
-5. `crates/locus-core/src/connection/engine.rs`: add one `EngineSpec` entry
-   describing its label, connection fields, SQL capabilities, quoting, and
-   other static facts, including `url_schemes` and `tls_url_scheme`.
-6. `crates/locus-core/src/connection/driver.rs`: add its connector function and
-   one `CONNECTORS` entry. The existing generic connection path handles SSH,
-   logging, and read-only initialization.
-7. `crates/app/locales/en.yml`, `crates/app/locales/zh-CN.yml`, and
-   `crates/app/locales/zh-TW.yml`: add translated strings if the descriptor or
-   form introduces new labels or notices.
+1. Add `crates/db-duckdb` to the workspace and its pinned path dependency to `[workspace.dependencies]`.
+2. Implement `db_core::Driver` in `crates/db-duckdb`; override supported capabilities such as `ident_fold`, `set_read_only` and `session`.
+3. Add `db-duckdb` to `crates/locus-core/Cargo.toml`.
+4. Add its persisted `DbKind` spelling in `crates/locus-core/src/connection/store.rs`; do not change existing spellings.
+5. Add an `EngineSpec` in `crates/locus-core/src/connection/engine.rs` for its label, fields, SQL capabilities, quoting, `url_schemes` and `tls_url_scheme`.
+6. Add its connector and `CONNECTORS` entry in `crates/locus-core/src/connection/driver.rs`; the generic path handles SSH, logging and read-only setup.
+7. Add translations to `crates/app/locales/en.yml`, `zh-CN.yml` and `zh-TW.yml` for any new labels or notices.
 
 The form's engine picker, default port, connection-field visibility, and
 ordinary database-field label are read from `EngineSpec`; only genuinely

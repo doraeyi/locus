@@ -1,5 +1,4 @@
-//! Pure formatting, text, color, keymap, and other helpers.
-//! This layer depends on no other locus-core folder.
+//! Pure helpers. This layer has no locus-core dependencies.
 
 pub mod colors;
 pub mod copyfmt;

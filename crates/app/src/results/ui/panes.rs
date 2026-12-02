@@ -281,7 +281,6 @@ impl QueryTab {
         )
     }
 }
-/// One operator of the plan: tree glyph, name, detail and the share bar.
 fn plan_node_row(
     i: usize,
     n: &plan::PlanNode,

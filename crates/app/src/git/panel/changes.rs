@@ -3,8 +3,6 @@ use gpui_kit::component::Size;
 use std::ops::Range;
 
 impl GitPanel {
-    // ---- changes ----------------------------------------------------------------------
-
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let Some(row) = self.rows.get(ix).cloned() else {

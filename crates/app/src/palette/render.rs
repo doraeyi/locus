@@ -151,7 +151,6 @@ impl Palette {
         chips
     }
 
-    /// Result list: headings, items or the empty message.
     fn palette_list(&self, scope: Scope, q: &str, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = crate::shell::theme::tokens(cx);
         let mut list = v_flex()
@@ -206,7 +205,6 @@ impl Palette {
         list
     }
 
-    /// One result row: icon or engine badge, label, badges, detail and keys.
     fn palette_item_row(
         &self,
         ri: usize,

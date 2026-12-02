@@ -1,8 +1,6 @@
 use super::*;
 
 impl QueryTab {
-    // ---- drawing --------------------------------------------------------------------
-
     /// The canvas, with the table menu while it is open.
     pub(crate) fn render_diagram(
         &mut self,

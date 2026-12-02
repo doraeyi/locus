@@ -215,7 +215,6 @@ impl ObjectTree {
             .into_any_element()
     }
 
-    /// Index, routine or trigger row.
     fn render_entry_row(
         &self,
         ix: usize,

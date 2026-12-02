@@ -1,8 +1,6 @@
 use super::*;
 
 impl ResultGrid {
-    // ---- copy --------------------------------------------------------------
-
     pub fn rows_count_all(&self) -> usize {
         self.view_rows() + self.staged.new_rows.len()
     }

@@ -1,7 +1,5 @@
 use super::*;
 
-// ---- rendering ---------------------------------------------------------------------
-
 fn strip_tab(
     id: impl Into<ElementId>,
     label: String,

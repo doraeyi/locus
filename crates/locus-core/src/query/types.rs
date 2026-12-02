@@ -1,4 +1,4 @@
-//! Deliberate SQL, classification, completion, formatting, and catalog helpers.
+//! SQL and catalog helpers exposed to the application crate.
 
 pub use db_core::classify::{Classified, StatementKind, classify, classify_script};
 pub use db_core::complete::{Fold, ObjectSlice, PrefixSlices, fold_ident, resolve_ident};

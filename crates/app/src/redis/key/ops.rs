@@ -1,8 +1,6 @@
 use super::*;
 
 impl KeyView {
-    // ---- writes -------------------------------------------------------------------------
-
     /// Sends commands one after another, then reloads. Blocked while the Production lock is on.
     pub(super) fn write(&mut self, cmds: Vec<Vec<Vec<u8>>>, cx: &mut Context<Self>) {
         self.write_cmds(cmds, false, cx);
@@ -392,8 +390,6 @@ impl KeyView {
             _ => {}
         }
     }
-
-    // ---- in-place cell edit -------------------------------------------------------------
 
     /// The bytes of one cell, when that cell can be edited.
     fn cell_bytes(&self, ix: usize, col: u8) -> Option<Vec<u8>> {

@@ -1,8 +1,6 @@
 use super::*;
 
 impl Locus {
-    // ---- dialogs -----------------------------------------------------------
-
     fn first_non_prod(&self) -> Option<String> {
         self.space()
             .connections

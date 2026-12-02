@@ -4,11 +4,7 @@
 //! Strings come from `crates/app/locales` (the same files the app embeds);
 //! the language is the process-wide `rust_i18n::set_locale` the app sets.
 //!
-//! Modules are grouped into one-way dependency layers. A layer may depend on
-//! folders to its left, but never folders to its right:
-//! `util` -> `grid` -> `connection` -> `query` ->
-//! `redis` / `data_io` / `workspace` / `update`.
-//! The right-hand folders are peers and must not depend on one another.
+//! Feature folders have one-way dependencies; peer folders do not depend on one another.
 
 rust_i18n::i18n!("../app/locales", fallback = "en");
 

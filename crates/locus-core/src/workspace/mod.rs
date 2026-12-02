@@ -1,5 +1,4 @@
-//! Persisted workspaces, history, saved queries, snippets, spaces, and themes.
-//! May depend on lower-left folders.
+//! Persisted workspace state. May depend on folders to the left.
 
 pub mod groups;
 pub mod history;

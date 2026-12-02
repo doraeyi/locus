@@ -70,7 +70,3 @@ let _t = locus_log::time!(LOG => "load catalog").warn_if_gt(Duration::from_secs(
 - The log sink escapes control characters in formatted messages so untrusted text cannot create additional log records.
 - **Hot paths**: do not log inside per-row or per-frame paths (render, grid paint, scroll).
 - **Timers**: prefer `time!(...).warn_if_gt(...)` for operations with a known acceptable duration.
-
-## What must never be logged
-
-Never log passwords, SSH passphrases or private keys, DSNs or URLs containing credentials, bound parameter values, or result cell data.

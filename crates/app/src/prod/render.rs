@@ -1,8 +1,6 @@
 use super::*;
 
 impl Locus {
-    // ---- header chip and bar -------------------------------------------------
-
     fn chip_text(&self, c: &SavedConnection) -> String {
         if locus_core::connection::engine::spec(c.kind).uses_file_path && c.read_only {
             return t!("wavea.chip_ro").into_owned();

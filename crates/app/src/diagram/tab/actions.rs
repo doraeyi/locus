@@ -1,8 +1,6 @@
 use super::*;
 
 impl QueryTab {
-    // ---- header operations ----------------------------------------------------
-
     pub fn diagram_set_depth(&mut self, depth: Depth, cx: &mut Context<Self>) {
         let (Some(v), Scope::Centre { table, .. }) =
             (self.dgm.view.clone(), self.diagram_scope(cx))

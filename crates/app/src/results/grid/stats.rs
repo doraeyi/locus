@@ -1,7 +1,5 @@
 use super::*;
 
-// ---- selection statistics --------------------------------------------------
-
 impl ResultGrid {
     /// The range changed: forget the numbers and, for two or more cells, count in short
     /// slices on the UI thread (no copy of the data, the grid stays responsive).

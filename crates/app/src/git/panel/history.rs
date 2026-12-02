@@ -2,8 +2,6 @@ use super::*;
 use std::ops::Range;
 
 impl GitPanel {
-    // ---- history ------------------------------------------------------------------------
-
     fn render_commit(&mut self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let Some(c) = self.commits.get(ix) else {

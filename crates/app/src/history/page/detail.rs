@@ -49,7 +49,6 @@ impl HistoryPage {
             .into_any_element()
     }
 
-    /// Info line (time, connection, duration, result) with Copy / Open / Re-run.
     fn detail_bar(&self, e: &Entry, info: String, known: bool, cx: &mut Context<Self>) -> Div {
         let t = crate::shell::theme::tokens(cx);
         let (sql_copy, sql_open, sql_rerun) = (e.sql.clone(), e.sql.clone(), e.sql.clone());
@@ -106,7 +105,6 @@ impl HistoryPage {
             )
     }
 
-    /// The statement (highlighted), its parameters and, for a failed run, the error.
     fn detail_body(
         &self,
         e: &Entry,

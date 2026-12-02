@@ -1,7 +1,5 @@
 use super::*;
 
-// ---- SQL colouring ----------------------------------------------------------------
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Span {
     Keyword,

@@ -1,4 +1,4 @@
-//! Release discovery and installation. May depend on lower-left folders.
+//! Release discovery and installation. May depend on folders to the left.
 
 #![allow(clippy::module_inception)]
 

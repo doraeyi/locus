@@ -3,8 +3,6 @@ use locus_git::status::tab_letter;
 use std::time::Duration;
 
 impl GitPanel {
-    // ---- folder and refresh --------------------------------------------------
-
     /// The Space changed or its folder was (un)bound.
     pub(crate) fn set_folder(&mut self, folder: Option<String>, cx: &mut Context<Self>) {
         if self.folder == folder {

@@ -1,8 +1,6 @@
 use super::*;
 
 impl GitPanel {
-    // ---- branches -------------------------------------------------------------------------
-
     /// The branch switcher: a list with a filter box, and "create" for a name that is new.
     pub(crate) fn open_branches(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(repo) = self.repo(cx) else {
@@ -39,8 +37,6 @@ impl GitPanel {
         .detach();
     }
 }
-
-// ---- branch picker --------------------------------------------------------------------
 
 /// The body of the branch dialog.
 struct BranchPicker {

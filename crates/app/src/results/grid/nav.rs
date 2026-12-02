@@ -1,7 +1,5 @@
 use super::*;
 
-// ---- foreign-key navigation ------------------------------------------------
-
 /// What a result grid needs to follow foreign keys: the one table its
 /// columns come from, and that schema's keys (filled in when the catalog answers).
 pub struct FkCtx {
