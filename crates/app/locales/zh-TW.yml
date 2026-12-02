@@ -8,7 +8,7 @@ common:
 sidebar:
   connections: 連線
   tabs: 分頁
-  add: 在這個空間加入連線
+  add: 新增連線（按右鍵可加入已儲存的連線）
   add_new: 新增連線…
   add_existing: 加入已儲存的連線
   edit: 編輯連線
@@ -94,6 +94,7 @@ toolbar:
   pick_connection: 選擇連線
   pick_connection_hint: 這個分頁使用的連線
   no_space_connections: 這個空間還沒有連線
+  db_from_conn: 資料庫在連線設定中指定
 limit:
   rows: "上限 %{n} 列"
   unlimited: 不限列數
@@ -464,9 +465,10 @@ prod:
   dur_seconds: "%{n} 秒"
   dur_next: 僅下一次執行
   dur_disc: 直到中斷連線
-  reason: 原因（寫入稽核紀錄）
+  reason: 原因（選填，寫入稽核紀錄）
   reason_ph: 例如 JIRA-4412 修正資料
-  type_name: "請輸入連線名稱以確認：%{name}"
+  type_name: "請輸入連線名稱以確認："
+  copy_name: 複製名稱
   unlock_btn: 解除鎖定
   blocked_title: 已阻擋：Production 為唯讀
   blocked_body: "這個 %{kw} 會修改 %{name}。目前連線為唯讀，語句沒有被送出。"

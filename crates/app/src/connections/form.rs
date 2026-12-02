@@ -8,7 +8,7 @@ mod render;
 mod views;
 
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg};
+use crate::shell::seg::{SegItem, seg_fill};
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};

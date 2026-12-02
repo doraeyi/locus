@@ -5,10 +5,12 @@
 //! `locus_core::connection::audit`.
 mod dialogs;
 mod gate;
+#[cfg(test)]
+pub(crate) use gate::TEST_AUDIT;
 mod render;
 
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg};
+use crate::shell::seg::{SegItem, seg_fill};
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
 use locus_core::connection::audit;

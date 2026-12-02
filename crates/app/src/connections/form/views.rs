@@ -481,7 +481,7 @@ impl ConnForm {
                     .whitespace_normal()
                     .child(t!("mcp.form_help").into_owned()),
             )
-            .child(seg(items, cx))
+            .child(seg_fill(items, cx))
             .child(
                 div()
                     .p(px(S4))
@@ -548,7 +548,7 @@ impl ConnForm {
                     .whitespace_normal()
                     .child(t!("t4.env_help").to_string()),
             )
-            .child(seg(items, cx))
+            .child(seg_fill(items, cx))
             .child(
                 div()
                     .p(px(S4))

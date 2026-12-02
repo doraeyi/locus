@@ -57,5 +57,3 @@ pub(crate) const W_DLG_L: f32 = 720.0;
 
 /// Right side panel (Schema): the user chose 264; the results toolbar drops to icons when narrow.
 pub(crate) const W_RIGHT_PANEL: f32 = 264.0;
-/// Segmented control: widest row before items wrap (`seg.rs`).
-pub(crate) const W_SEG_MAX: f32 = 420.0;

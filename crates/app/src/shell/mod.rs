@@ -2,6 +2,7 @@
 //! list, Space switcher) and the work area (one or more split panes, each a
 //! query tab with its own editor, results and status bar).
 
+pub(crate) mod bartext;
 pub(crate) mod dnd;
 pub(crate) mod files;
 pub(crate) mod groups;
@@ -29,6 +30,8 @@ pub(crate) mod tabs;
 pub(crate) mod theme;
 pub(crate) mod titlebar;
 pub(crate) mod toast;
+#[cfg(test)]
+pub(crate) mod ui_tests;
 pub(crate) mod welcome;
 
 // The shell's imports are re-exported: feature modules (`crate::query`,
@@ -63,6 +66,7 @@ pub(crate) use rust_i18n::t;
 pub(crate) use std::sync::Arc;
 pub(crate) use std::time::Duration;
 
+pub(crate) use bartext::{bar_mono, bar_text};
 pub(crate) use dnd::DropZone;
 pub(crate) use layout::Layout;
 pub(crate) use locus_core::workspace::groups::Groups;
@@ -197,6 +201,9 @@ pub struct Locus {
     pub(crate) conn_meta: std::collections::HashMap<String, crate::connections::meta::ConnMeta>,
     /// Production lock state (memory only).
     pub(crate) prod: crate::prod::ProdState,
+    /// Last measured width of the card header (`shell/header.rs`,
+    /// `diagram/ui.rs`), so its tools can drop labels when it gets narrow.
+    pub(crate) card_head_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub(crate) _subs: Vec<Subscription>,
 }
 
@@ -369,6 +376,7 @@ impl Locus {
             schema_search,
             conn_meta: Default::default(),
             prod: Default::default(),
+            card_head_w: Default::default(),
             _subs: subs,
         };
         this.init_prod_locks();

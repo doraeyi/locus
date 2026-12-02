@@ -90,9 +90,15 @@ pub fn keyword_ok(typed: &str, keyword: &str) -> bool {
 }
 
 /// Whether the unlock dialog's Unlock button is enabled: the exact connection
-/// name (case-sensitive, no trimming) and a non-empty reason.
-pub fn unlock_ok(typed_name: &str, name: &str, reason: &str) -> bool {
-    typed_name == name && !reason.trim().is_empty()
+/// name (case-sensitive, no trimming). The reason is optional.
+pub fn unlock_ok(typed_name: &str, name: &str) -> bool {
+    typed_name == name
+}
+
+/// The reason written to the audit log for an unlock: trimmed, and `None` when
+/// the user left it empty (the entry is still written, just without `reason`).
+pub fn unlock_reason(reason: &str) -> Option<&str> {
+    Some(reason.trim()).filter(|r| !r.is_empty())
 }
 
 /// How long an unlock lasts.
@@ -264,10 +270,13 @@ mod tests {
         assert!(keyword_ok("  DELETE ", "DELETE"));
         assert!(!keyword_ok("DELET", "DELETE"));
         assert!(!keyword_ok("", ""));
-        assert!(unlock_ok("prod-db", "prod-db", "JIRA-1"));
-        assert!(!unlock_ok("Prod-db", "prod-db", "JIRA-1"));
-        assert!(!unlock_ok("prod-db ", "prod-db", "JIRA-1"));
-        assert!(!unlock_ok("prod-db", "prod-db", "   "));
+        assert!(unlock_ok("prod-db", "prod-db"));
+        assert!(!unlock_ok("Prod-db", "prod-db"));
+        assert!(!unlock_ok("prod-db ", "prod-db"));
+        assert!(!unlock_ok("", "prod-db"));
+        assert_eq!(unlock_reason("  JIRA-1 "), Some("JIRA-1"));
+        assert_eq!(unlock_reason("   "), None);
+        assert_eq!(unlock_reason(""), None);
     }
 
     #[test]

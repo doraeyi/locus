@@ -47,7 +47,7 @@ impl Locus {
         if let Some(c) = self.conns.iter().find(|c| c.id == id) {
             let mut e = audit::Entry::new(&c.name, env_str(c.env), "relock");
             e.cause = Some(cause);
-            audit::append(&e);
+            audit_append(&e);
         }
         self.sync_ro(id);
         cx.notify();
@@ -77,9 +77,10 @@ impl Locus {
             UnlockMode::UntilDisconnect => "until_disconnect".into(),
         };
         let mut e = audit::Entry::new(&c.name, env_str(c.env), "unlock");
-        e.reason = Some(reason);
+        // Optional: an empty reason leaves the field out of the entry.
+        e.reason = guard::unlock_reason(reason);
         e.duration = Some(&dur);
-        audit::append(&e);
+        audit_append(&e);
         self.prod.unlocked.insert(
             id.to_string(),
             Unlock {
@@ -208,7 +209,7 @@ impl Locus {
         let mut e = audit::Entry::new(&c.name, env_str(c.env), event);
         e.keywords = info.keywords.clone();
         e.sql = Some(sql);
-        audit::append(&e);
+        audit_append(&e);
     }
 
     /// Apply of staged grid edits.
@@ -254,4 +255,23 @@ impl Locus {
     pub(crate) fn classify_run(sql: &str) -> Vec<Classified> {
         classify_script(sql)
     }
+}
+
+/// Appends one entry to `audit.log`. Unit tests keep the entries in memory
+/// instead ([`TEST_AUDIT`]), so they never write to the real data folder.
+fn audit_append(e: &audit::Entry) {
+    #[cfg(test)]
+    TEST_AUDIT.with(|a| {
+        a.borrow_mut()
+            .push(serde_json::to_value(e).unwrap_or_default())
+    });
+    #[cfg(not(test))]
+    audit::append(e);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Entries `audit_append` recorded on this test's thread.
+    pub(crate) static TEST_AUDIT: std::cell::RefCell<Vec<serde_json::Value>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }

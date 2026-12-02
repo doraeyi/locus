@@ -8,7 +8,7 @@ common:
 sidebar:
   connections: 连接
   tabs: 标签页
-  add: 在这个空间添加连接
+  add: 新建连接（右键可添加已保存的连接）
   add_new: 新建连接…
   add_existing: 添加已保存的连接
   edit: 编辑连接
@@ -94,6 +94,7 @@ toolbar:
   pick_connection: 选择连接
   pick_connection_hint: 这个标签页使用的连接
   no_space_connections: 这个空间还没有连接
+  db_from_conn: 数据库在连接设置中指定
 limit:
   rows: "上限 %{n} 行"
   unlimited: 不限行数
@@ -464,9 +465,10 @@ prod:
   dur_seconds: "%{n} 秒"
   dur_next: 仅下一次执行
   dur_disc: 直到断开连接
-  reason: 原因（写入审计日志）
+  reason: 原因（选填，写入审计日志）
   reason_ph: 例如 JIRA-4412 修正数据
-  type_name: "请输入连接名称以确认：%{name}"
+  type_name: "请输入连接名称以确认："
+  copy_name: 复制名称
   unlock_btn: 解除锁定
   blocked_title: 已拦截：Production 为只读
   blocked_body: "这条 %{kw} 会修改 %{name}。当前连接为只读，语句没有被发送。"

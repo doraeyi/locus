@@ -1,0 +1,940 @@
+//! UI integration tests of the shell's bars and controls: real views in headless
+//! windows (`gpui_kit::test`), real clicks and typing, layout read back from the
+//! frame. The shared fixtures (`open`, `locus`, `FallbackText`) are used by other
+//! modules' tests too.
+use super::*;
+use crate::shell::seg::{SegItem, seg, seg_fill};
+use gpui_kit::base::TestTextExt as _;
+use gpui_kit::base::test_support::{TextSnapshot, texts};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AnyWindowHandle, DevicePixels, FontId, FontMetrics, FontRun, GlyphId, LineLayout,
+    NoopTextSystem, PlatformTextSystem, RenderGlyphParams, TestAppContext, TestDispatcher,
+    TextRenderingMode, WindowBounds, WindowOptions,
+};
+use locus_core::connection::store::{DbKind, Env};
+use std::borrow::Cow;
+use std::cell::Cell;
+use std::rc::Rc;
+// `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
+use std::prelude::v1::test;
+
+// ---- fixtures ------------------------------------------------------------------
+
+/// Like DirectWrite on Windows: a line drawn with the CJK fallback font reports a
+/// taller ascent and descent than a Latin-only line. GPUI's own test text system
+/// gives every line the same metrics, which would hide the baseline bug.
+pub(crate) struct FallbackText(NoopTextSystem);
+
+impl FallbackText {
+    pub(crate) fn new() -> Self {
+        FallbackText(NoopTextSystem)
+    }
+}
+
+fn has_wide(s: &str) -> bool {
+    s.chars().any(|c| c as u32 >= 0x2E80)
+}
+
+impl PlatformTextSystem for FallbackText {
+    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> anyhow::Result<()> {
+        self.0.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        self.0.all_font_names()
+    }
+    fn font_id(&self, descriptor: &Font) -> anyhow::Result<FontId> {
+        self.0.font_id(descriptor)
+    }
+    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
+        self.0.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: FontId,
+        glyph_id: GlyphId,
+    ) -> anyhow::Result<Bounds<f32>> {
+        self.0.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> anyhow::Result<Size<f32>> {
+        self.0.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
+        self.0.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &RenderGlyphParams,
+    ) -> anyhow::Result<Bounds<DevicePixels>> {
+        self.0.glyph_raster_bounds(params)
+    }
+    fn rasterize_glyph(
+        &self,
+        params: &RenderGlyphParams,
+        raster_bounds: Bounds<DevicePixels>,
+    ) -> anyhow::Result<(Size<DevicePixels>, Vec<u8>)> {
+        self.0.rasterize_glyph(params, raster_bounds)
+    }
+    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
+        let mut l = self.0.layout_line(text, font_size, runs);
+        if has_wide(text) {
+            // Microsoft JhengHei-like: about 2 px lower at 13 px than a Latin line.
+            l.ascent = font_size * 1.36;
+            l.descent = font_size * 0.30;
+        }
+        l
+    }
+    fn recommended_rendering_mode(&self, font_id: FontId, font_size: Pixels) -> TextRenderingMode {
+        self.0.recommended_rendering_mode(font_id, font_size)
+    }
+}
+
+/// Runs `f` with a test app whose text system is [`FallbackText`].
+pub(crate) fn with_fallback_text(f: impl FnOnce(&mut TestAppContext)) {
+    let dispatcher = TestDispatcher::new(0);
+    let scheduler = dispatcher.scheduler().clone();
+    let mut cx =
+        TestAppContext::build_with_text_system(dispatcher, None, Arc::new(FallbackText::new()));
+    f(&mut cx);
+    cx.update(|cx| {
+        cx.background_executor().forbid_parking();
+        cx.quit();
+    });
+    scheduler.end_test();
+}
+
+/// Opens `build` in a `w` × `h` window at display scale 1 and renders a frame.
+pub(crate) fn open<V: Render>(
+    cx: &mut TestAppContext,
+    w: f32,
+    h: f32,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> (AnyWindowHandle, Entity<V>) {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::settings::init(Settings::default(), cx);
+    });
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+            Default::default(),
+            size(px(w), px(h)),
+        ))),
+        ..Default::default()
+    };
+    let (handle, view) = cx.update(|cx| gpui_kit::open_window(opts, cx, build).expect("window"));
+    cx.simulate_window_scale_factor_change(handle, 1.0);
+    cx.run_until_parked();
+    frame(cx, handle);
+    (handle, view)
+}
+
+/// Renders a frame (after an outside change) and runs queued work.
+pub(crate) fn frame(cx: &mut TestAppContext, handle: AnyWindowHandle) {
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+}
+
+/// `f` with the window of `handle`.
+pub(crate) fn in_window<R>(
+    cx: &mut TestAppContext,
+    handle: AnyWindowHandle,
+    f: impl FnOnce(&mut Window, &mut App) -> R,
+) -> R {
+    cx.update_window(handle, |_, window, cx| f(window, cx))
+        .unwrap()
+}
+
+/// The painted texts equal to `text`.
+pub(crate) fn text_named(window: &Window, text: &str) -> Vec<TextSnapshot> {
+    texts(window)
+        .into_iter()
+        .filter(|t| t.text() == text && t.visible())
+        .collect()
+}
+
+/// A tokio runtime for the views that own a connection pool. Nothing drives it
+/// (a current-thread runtime runs tasks only inside `block_on`), so no connection
+/// is ever attempted and no driver thread wakes the test scheduler.
+pub(crate) fn runtime() -> tokio::runtime::Handle {
+    thread_local! {
+        static RT: tokio::runtime::Runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+    }
+    RT.with(|rt| rt.handle().clone())
+}
+
+/// A SQLite connection to a file that does not exist (nothing connects).
+pub(crate) fn sqlite(id: &str, name: &str, env: Env) -> SavedConnection {
+    SavedConnection {
+        kind: DbKind::Sqlite,
+        id: id.into(),
+        name: name.into(),
+        host: String::new(),
+        port: 0,
+        user: String::new(),
+        database: Some("Z:/locus-ui-tests/none/demo.db".into()),
+        tls: Default::default(),
+        allow_legacy_certs: false,
+        color: None,
+        icon: None,
+        env,
+        read_only: false,
+        ssh: None,
+        mcp: None,
+    }
+}
+
+/// The whole window (`Locus`) on an in-memory store: nothing is read from or
+/// written to the data folder. `space` lists the connections of the Space; every
+/// one of `conns` is known. The first tab uses `active`.
+pub(crate) fn locus(
+    cx: &mut TestAppContext,
+    w: f32,
+    conns: Vec<SavedConnection>,
+    space: &[&str],
+    active: Option<&str>,
+) -> (AnyWindowHandle, Entity<Locus>) {
+    let space: Vec<String> = space.iter().map(|s| s.to_string()).collect();
+    let active = active.map(str::to_string);
+    let (handle, view) = open(cx, w, 800., move |window, cx| {
+        apply_theme(window, cx);
+        cx.new(|cx| {
+            let store = Store::Memory {
+                passwords: Vec::new(),
+                persist: false,
+            };
+            let mut l = Locus::new(store, runtime(), "SELECT 1;", window, cx);
+            l.conns = conns;
+            l.init_prod_locks();
+            l.spaces[0].connections = space;
+            l.sync_space_conns(0, cx);
+            let tab = l.active_tab(cx);
+            l.set_tab_connection(tab, active, cx);
+            l
+        })
+    });
+    frame(cx, handle);
+    (handle, view)
+}
+
+fn assert_close(a: Pixels, b: Pixels, what: &str) {
+    assert_within(a, b, 0.51, what);
+}
+
+/// Layout snaps to whole pixels: shares of a row can differ by one.
+fn assert_within(a: Pixels, b: Pixels, tol: f32, what: &str) {
+    assert!(
+        (f32::from(a) - f32::from(b)).abs() <= tol,
+        "{what}: {a:?} vs {b:?}"
+    );
+}
+
+// ---- segmented control ---------------------------------------------------------
+
+/// A row of segments over a shared `Cell`, as the dialogs build them: a click
+/// sets the choice (it never toggles it off).
+struct SegView {
+    fill: bool,
+    labels: Vec<&'static str>,
+    choice: Rc<Cell<usize>>,
+    width: f32,
+}
+
+impl Render for SegView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let items = self
+            .labels
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let c = self.choice.clone();
+                SegItem::new(
+                    format!("seg-{i}"),
+                    *l,
+                    self.choice.get() == i,
+                    Rc::new(move |_, _, cx| {
+                        c.set(i);
+                        cx.refresh_windows();
+                    }),
+                )
+            })
+            .collect();
+        let control = if self.fill {
+            seg_fill(items, cx)
+        } else {
+            seg(items, cx)
+        };
+        // A dialog field (fill) or a toolbar row with room to spare (toolbar).
+        let holder = if self.fill {
+            v_flex().w(px(self.width)).child(control)
+        } else {
+            h_flex()
+                .w(px(self.width))
+                .child(control)
+                .child(div().flex_1())
+        };
+        div().p(px(20.)).child(holder)
+    }
+}
+
+fn seg_view(cx: &mut TestAppContext, fill: bool) -> (AnyWindowHandle, Rc<Cell<usize>>) {
+    let choice = Rc::new(Cell::new(0));
+    let c2 = choice.clone();
+    let (h, _) = open(cx, 800., 300., move |_, cx| {
+        cx.new(|_| SegView {
+            fill,
+            // Short, long and very long labels (the unlock durations).
+            labels: vec![
+                "15 分鐘",
+                "僅下一次執行",
+                "直到中斷連線為止 (until disconnect)",
+            ],
+            choice: c2,
+            width: 600.,
+        })
+    });
+    (h, choice)
+}
+
+#[gpui_kit::test]
+fn seg_fill_splits_the_row_into_equal_segments(cx: &mut TestAppContext) {
+    let (h, _) = seg_view(cx, true);
+    in_window(cx, h, |window, _| {
+        let b: Vec<_> = (0..3)
+            .map(|i| window.find(format!("seg-{i}")).bounds())
+            .collect();
+        // Equal widths whatever the label length (zero flex basis).
+        assert_within(b[0].size.width, b[1].size.width, 1.0, "segment 0 vs 1");
+        assert_within(b[1].size.width, b[2].size.width, 1.0, "segment 1 vs 2");
+        // Together they fill the 600 px field: 2 px track padding each side, 2 px gaps.
+        let total: f32 = b.iter().map(|b| f32::from(b.size.width)).sum();
+        assert!((total - (600. - 4. - 4.)).abs() < 1.0, "total {total}");
+        // Side by side, never overlapping.
+        assert!(b[0].right() <= b[1].left() && b[1].right() <= b[2].left());
+    });
+}
+
+#[gpui_kit::test]
+fn clicking_the_selected_segment_keeps_it_selected(cx: &mut TestAppContext) {
+    let (h, choice) = seg_view(cx, true);
+    in_window(cx, h, |window, cx| {
+        assert_eq!(window.find("seg-0").selected(), Some(true));
+        window.click("seg-0", cx);
+        assert_eq!(choice.get(), 0);
+        assert_eq!(window.find("seg-0").selected(), Some(true));
+        assert_eq!(window.find("seg-1").selected(), Some(false));
+        window.click("seg-2", cx);
+        assert_eq!(choice.get(), 2);
+        window.click("seg-2", cx);
+        assert_eq!(choice.get(), 2);
+        assert_eq!(window.find("seg-2").selected(), Some(true));
+        assert_eq!(window.find("seg-0").selected(), Some(false));
+    });
+}
+
+#[gpui_kit::test]
+fn toolbar_seg_stays_sized_by_its_labels(cx: &mut TestAppContext) {
+    let (h, _) = seg_view(cx, false);
+    in_window(cx, h, |window, _| {
+        let b: Vec<_> = (0..3)
+            .map(|i| window.find(format!("seg-{i}")).bounds())
+            .collect();
+        // Longer label, wider segment.
+        assert!(b[0].size.width < b[1].size.width, "{b:?}");
+        assert!(b[1].size.width < b[2].size.width, "{b:?}");
+        // The row ends with its last segment, well before the 600 px it was offered.
+        let used = f32::from(b[2].right() - b[0].left());
+        assert!(used < 560., "toolbar seg stretched to {used}");
+        // Each segment is its label plus 12 px padding on both sides.
+        for (i, l) in ["15 分鐘", "僅下一次執行"].iter().enumerate() {
+            let label = text_named(window, l).remove(0).bounds();
+            assert_close(label.left() - b[i].left(), px(12.), "left padding");
+            assert_close(b[i].right() - label.right(), px(12.), "right padding");
+        }
+    });
+}
+
+// ---- bar_text: one baseline ----------------------------------------------------
+
+/// Where GPUI draws the baseline of a one-line label: the line box top, plus
+/// half the leading, plus the ascent, rounded to the device pixel (Windows has one
+/// vertical glyph position per pixel).
+fn painted_baseline(window: &Window, t: &TextSnapshot, size: f32, mono: bool, cx: &App) -> f32 {
+    let family = if mono {
+        cx.theme().mono_font_family.clone()
+    } else {
+        cx.theme().font_family.clone()
+    };
+    let run = TextRun {
+        len: t.text().len(),
+        font: font(family),
+        color: Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let l = window
+        .text_system()
+        .layout_line(t.text(), px(size), &[run], None);
+    let lh = f32::from(t.bounds().size.height);
+    let (a, d) = (f32::from(l.ascent), f32::from(l.descent));
+    let s = window.scale_factor();
+    ((f32::from(t.bounds().top()) + (lh - a - d) / 2. + a) * s - 0.5).ceil() / s
+}
+
+/// A 28 px bar of labels: Latin, CJK only, mixed, a 12 px chip text and a mono hint.
+const BAR: [(&str, f32, bool); 6] = [
+    ("Explain", 13., false),
+    ("手動", 13., false),
+    ("已連線 · 9 ms", 13., false),
+    ("Production · 唯讀", 12., false),
+    ("關聯 · ac", 14., false),
+    ("Ctrl+Enter", 11., true),
+];
+
+struct Bar {
+    plain: bool,
+}
+
+impl Render for Bar {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::shell::bartext::measure(window, cx);
+        let mut row = h_flex().h(px(scale::H_CONTROL)).gap(px(8.)).items_center();
+        for (text, size, mono) in BAR {
+            row = row.child(if self.plain {
+                // Before bar_text: text straight in the row.
+                div()
+                    .text_size(px(size))
+                    .when(mono, |d| d.font_family(cx.theme().mono_font_family.clone()))
+                    .child(text)
+                    .test_text(text)
+                    .into_any_element()
+            } else if mono {
+                bar_mono(text, size, cx).into_any_element()
+            } else {
+                bar_text(text, size, cx).into_any_element()
+            });
+        }
+        div().p(px(10.)).child(row)
+    }
+}
+
+fn baselines(cx: &mut TestAppContext, plain: bool, scale: f32) -> Vec<f32> {
+    let (h, _) = open(cx, 800., 200., move |_, cx| cx.new(|_| Bar { plain }));
+    cx.simulate_window_scale_factor_change(h, scale);
+    frame(cx, h);
+    in_window(cx, h, |window, cx| {
+        BAR.iter()
+            .map(|(text, size, mono)| {
+                let t = text_named(window, text).remove(0);
+                painted_baseline(window, &t, *size, *mono, cx)
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn bar_labels_share_one_baseline_with_cjk_metrics() {
+    for scale in [1.0, 1.5, 2.0] {
+        with_fallback_text(|cx| {
+            let b = baselines(cx, false, scale);
+            assert!(
+                b.iter().all(|y| (y - b[0]).abs() < 0.01),
+                "scale {scale}: baselines {b:?} for {:?}",
+                BAR.map(|l| l.0)
+            );
+        });
+    }
+}
+
+#[test]
+fn plain_labels_drift_apart_with_cjk_metrics() {
+    // The fixture reproduces the bug bar_text fixes: without it, a CJK label's
+    // baseline is pixels away from a Latin one in the same row.
+    with_fallback_text(|cx| {
+        let b = baselines(cx, true, 1.0);
+        let spread =
+            b.iter().cloned().fold(f32::MIN, f32::max) - b.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(spread >= 1.0, "baselines {b:?}");
+    });
+}
+
+// ---- SQL editor header ---------------------------------------------------------
+
+fn prod_header(cx: &mut TestAppContext, w: f32) -> (AnyWindowHandle, Entity<Locus>) {
+    locus(
+        cx,
+        w,
+        vec![sqlite("p1", "示範 · blog", Env::Prod)],
+        &["p1"],
+        Some("p1"),
+    )
+}
+
+#[gpui_kit::test]
+fn header_controls_share_one_28_px_row(cx: &mut TestAppContext) {
+    let (h, _) = prod_header(cx, 1500.);
+    in_window(cx, h, |window, _| {
+        let ids = [
+            "conn-picker",
+            "crumb-db",
+            "mode-chip",
+            "tx-mode",
+            "conn-state",
+            "run-split",
+        ];
+        let first = window.find(ids[0]).bounds();
+        for id in ids {
+            let b = window.find(id).bounds();
+            assert_close(b.size.height, px(scale::H_CONTROL), id);
+            // One centre line for the whole bar.
+            assert_close(b.center().y, first.center().y, id);
+        }
+        if let Some(e) = window.try_find("explain") {
+            assert_close(e.bounds().size.height, px(scale::H_CONTROL), "explain");
+            assert_close(e.bounds().center().y, first.center().y, "explain");
+        }
+    });
+}
+
+#[test]
+fn header_labels_share_one_baseline_with_cjk_metrics() {
+    with_fallback_text(|cx| {
+        let (h, _) = prod_header(cx, 1500.);
+        in_window(cx, h, |window, cx| {
+            let chip = t!("prod.chip_ro").into_owned();
+            let labels = [
+                ("示範 · blog", 13., false),
+                ("demo.db", 13., false),
+                ("SELECT 1;", 13., false),
+                (chip.as_str(), 12., false),
+                (t!("txn.mode_auto").as_ref(), 13., false),
+                (t!("toolbar.run").as_ref(), 13., false),
+                ("Ctrl+Enter", 11., true),
+            ]
+            .map(|(s, z, m)| (s.to_string(), z, m));
+            let mut found = Vec::new();
+            for (text, size, mono) in &labels {
+                if let Some(t) = text_named(window, text).first() {
+                    found.push((text.clone(), painted_baseline(window, t, *size, *mono, cx)));
+                }
+            }
+            assert!(found.len() >= 5, "labels found: {found:?}");
+            let y0 = found[0].1;
+            assert!(
+                found.iter().all(|(_, y)| (y - y0).abs() < 0.01),
+                "baselines: {found:?}"
+            );
+        });
+    });
+}
+
+#[gpui_kit::test]
+fn tab_title_keeps_no_slot_for_the_unsaved_dot(cx: &mut TestAppContext) {
+    // Wide enough for the whole title (the crumb title is the first to shrink).
+    let (h, l) = prod_header(cx, 2400.);
+    let saved = in_window(cx, h, |w, _| {
+        let crumb = w.find("crumb-title").bounds();
+        let title = text_named(w, "SELECT 1;").remove(0).bounds();
+        // Nothing after the title: it ends where the crumb ends.
+        assert_close(title.right(), crumb.right(), "title end");
+        crumb.size.width
+    });
+    cx.update(|cx| {
+        let tab = l.read(cx).active_tab(cx);
+        tab.update(cx, |t, cx| {
+            t.doc.modified = true;
+            cx.notify();
+        });
+        l.update(cx, |_, cx| cx.notify());
+    });
+    frame(cx, h);
+    let modified = in_window(cx, h, |w, _| w.find("crumb-title").bounds().size.width);
+    // The dot (7 px) and its gap (6 px) appear only when there are unsaved changes.
+    assert_close(modified - saved, px(7. + scale::S3), "dot slot");
+}
+
+#[gpui_kit::test]
+fn database_picker_drops_its_label_without_leaving_a_gap(cx: &mut TestAppContext) {
+    let (h, _) = prod_header(cx, 1500.);
+    let (wide, label) = in_window(cx, h, |w, _| {
+        let label = text_named(w, "demo.db");
+        assert_eq!(label.len(), 1, "the database name shows when there is room");
+        (
+            w.find("crumb-db").bounds().size.width,
+            label[0].bounds().size.width,
+        )
+    });
+    // Below HEAD_TIGHT_W: icon and caret only.
+    cx.simulate_window_resize(h, size(px(1000.), px(800.)));
+    frame(cx, h);
+    frame(cx, h);
+    let tight = in_window(cx, h, |w, _| {
+        assert!(
+            text_named(w, "demo.db").is_empty(),
+            "no database name when tight"
+        );
+        let b = w.find("crumb-db").bounds();
+        assert_close(b.size.height, px(scale::H_CONTROL), "tight height");
+        b.size.width
+    });
+    // Exactly the label and its 4 px gap went away: no empty slot is kept.
+    assert_within(wide - tight, label + px(4.), 1.0, "removed width");
+}
+
+#[gpui_kit::test]
+fn tx_mode_button_switches_between_auto_and_manual(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    let manual =
+        |cx: &mut TestAppContext| cx.update(|cx| l.read(cx).active_tab(cx).read(cx).tx.manual());
+    let before = manual(cx);
+    in_window(cx, h, |w, cx| {
+        assert_close(
+            w.find("tx-mode").bounds().size.height,
+            px(scale::H_CONTROL),
+            "tx-mode",
+        );
+        w.click("tx-mode", cx);
+    });
+    frame(cx, h);
+    assert_ne!(manual(cx), before);
+    let label = if manual(cx) {
+        t!("txn.mode_manual")
+    } else {
+        t!("txn.mode_auto")
+    };
+    in_window(cx, h, |w, _| {
+        assert_eq!(
+            text_named(w, &label).len(),
+            1,
+            "the button shows the new mode"
+        );
+    });
+    in_window(cx, h, |w, cx| w.click("tx-mode", cx));
+    frame(cx, h);
+    assert_eq!(manual(cx), before);
+}
+
+// ---- sidebar + -----------------------------------------------------------------
+
+#[gpui_kit::test]
+fn sidebar_plus_opens_the_new_connection_form(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo · dev", Env::Dev)],
+        &["d1"],
+        None,
+    );
+    assert!(cx.update(|cx| l.read(cx).form.is_none()));
+    in_window(cx, h, |w, cx| {
+        assert_close(
+            w.find("add-conn").bounds().size.height,
+            px(scale::H_CONTROL),
+            "+",
+        );
+        w.click("add-conn", cx);
+    });
+    frame(cx, h);
+    // A new connection (nothing to edit), straight away: no menu in between.
+    let editing = cx.update(|cx| l.read(cx).form.as_ref().map(|f| f.read(cx).is_edit()));
+    assert_eq!(editing, Some(false));
+}
+
+#[gpui_kit::test]
+fn sidebar_plus_right_click_offers_saved_connections(cx: &mut TestAppContext) {
+    // "other" is saved but not in this Space.
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![
+            sqlite("d1", "demo · dev", Env::Dev),
+            sqlite("o1", "other-db", Env::Dev),
+        ],
+        &["d1"],
+        None,
+    );
+    in_window(cx, h, |w, cx| w.right_click("add-conn", cx));
+    frame(cx, h);
+    let item = in_window(cx, h, |w, _| {
+        use gpui_kit::test::TestQueryExt as _;
+        let new = w.find_by_label(&t!("sidebar.add_new"));
+        assert_eq!(new.role(), Some(Role::MenuItem), "menu: new connection");
+        let other = w.find_by_label("other-db");
+        assert_eq!(
+            other.role(),
+            Some(Role::MenuItem),
+            "menu: the saved connection"
+        );
+        other.bounds().center()
+    });
+    assert!(
+        cx.update(|cx| l.read(cx).form.is_none()),
+        "right-click opens no form"
+    );
+    in_window(cx, h, |w, cx| {
+        use gpui_kit::test::TestEventExt as _;
+        w.pointer_down(item, MouseButton::Left, cx);
+        w.pointer_up(item, MouseButton::Left, cx);
+    });
+    frame(cx, h);
+    let conns = cx.update(|cx| l.read(cx).spaces[0].connections.clone());
+    assert_eq!(conns, ["d1", "o1"]);
+}
+
+// ---- Production unlock dialog --------------------------------------------------
+
+fn audit() -> Vec<serde_json::Value> {
+    crate::prod::TEST_AUDIT.with(|a| a.borrow().clone())
+}
+
+fn locked(cx: &mut TestAppContext, l: &Entity<Locus>) -> bool {
+    cx.update(|cx| {
+        let l = l.read(cx);
+        let c = l.conns[0].clone();
+        l.conn_locked(&c)
+    })
+}
+
+/// Clicks the Production chip (locked: opens the unlock dialog).
+fn open_unlock(cx: &mut TestAppContext, h: AnyWindowHandle) {
+    in_window(cx, h, |w, cx| w.click("mode-chip", cx));
+    frame(cx, h);
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("unlock-ok").is_some(), "dialog open")
+    });
+}
+
+#[gpui_kit::test]
+fn unlock_waits_for_the_exact_name_and_needs_no_reason(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    assert!(locked(cx, &l));
+    open_unlock(cx, h);
+    // Nothing typed: the button does nothing.
+    in_window(cx, h, |w, cx| w.click("unlock-ok", cx));
+    frame(cx, h);
+    assert!(locked(cx, &l));
+    // A near miss (case) is still refused. The name field has focus.
+    in_window(cx, h, |w, cx| w.input("示範 · BLOG", cx));
+    frame(cx, h);
+    in_window(cx, h, |w, cx| w.click("unlock-ok", cx));
+    frame(cx, h);
+    assert!(locked(cx, &l));
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("unlock-ok").is_some(), "dialog stays open")
+    });
+    // The exact name, reason left empty: unlocked, and logged without a reason.
+    in_window(cx, h, |w, cx| {
+        for _ in 0.."BLOG".len() {
+            w.press("backspace", cx);
+        }
+        w.input("blog", cx);
+    });
+    frame(cx, h);
+    in_window(cx, h, |w, cx| w.click("unlock-ok", cx));
+    frame(cx, h);
+    assert!(!locked(cx, &l));
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("unlock-ok").is_none(), "dialog closed")
+    });
+    let e = audit().pop().expect("an audit entry");
+    assert_eq!(e["event"], "unlock");
+    assert_eq!(e["connection"], "示範 · blog");
+    assert!(e.get("reason").is_none(), "{e}");
+}
+
+#[gpui_kit::test]
+fn unlock_goes_through_for_each_duration(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    let timed = format!(
+        "{}s",
+        locus_core::connection::guard::unlock_duration().as_secs()
+    );
+    for (i, want) in [timed.as_str(), "next_run", "until_disconnect"]
+        .iter()
+        .enumerate()
+    {
+        assert!(locked(cx, &l));
+        open_unlock(cx, h);
+        let seg = format!("unlock-dur-{i}");
+        in_window(cx, h, |w, cx| {
+            // Equal thirds of the dialog row.
+            let b: Vec<_> = (0..3)
+                .map(|j| w.find(format!("unlock-dur-{j}")).bounds().size.width)
+                .collect();
+            assert_within(b[0], b[1], 1.0, "duration 0 vs 1");
+            assert_within(b[1], b[2], 1.0, "duration 1 vs 2");
+            // Picked twice: it stays picked.
+            w.click(seg.clone(), cx);
+            w.click(seg.clone(), cx);
+            assert_eq!(w.find(seg.clone()).selected(), Some(true));
+        });
+        frame(cx, h);
+        // The click moved focus to the segment: back to the name field.
+        in_window(cx, h, |w, cx| {
+            let name = w.find("unlock-name");
+            let p = name.bounds().center();
+            use gpui_kit::test::TestEventExt as _;
+            w.pointer_down(p, MouseButton::Left, cx);
+            w.pointer_up(p, MouseButton::Left, cx);
+            w.input("示範 · blog", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| w.click("unlock-ok", cx));
+        frame(cx, h);
+        assert!(!locked(cx, &l), "duration {i}");
+        let e = audit().pop().expect("an audit entry");
+        assert_eq!(e["duration"], *want);
+        // Lock again from the chip for the next round.
+        in_window(cx, h, |w, cx| w.click("mode-chip", cx));
+        frame(cx, h);
+    }
+}
+
+#[gpui_kit::test]
+fn unlock_copy_puts_the_exact_name_on_the_clipboard(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    open_unlock(cx, h);
+    in_window(cx, h, |w, cx| w.click("unlock-name-copy", cx));
+    frame(cx, h);
+    let copied = cx.read_from_clipboard().and_then(|c| c.text());
+    assert_eq!(copied.as_deref(), Some("示範 · blog"));
+    // Pasted into the name field, it unlocks.
+    in_window(cx, h, |w, cx| {
+        let name = w.find("unlock-name");
+        let p = name.bounds().center();
+        use gpui_kit::test::TestEventExt as _;
+        w.pointer_down(p, MouseButton::Left, cx);
+        w.pointer_up(p, MouseButton::Left, cx);
+        w.press("ctrl-v", cx);
+    });
+    frame(cx, h);
+    in_window(cx, h, |w, cx| w.click("unlock-ok", cx));
+    frame(cx, h);
+    assert!(!locked(cx, &l));
+}
+
+// ---- relationship diagram header -----------------------------------------------
+
+fn diagram(cx: &mut TestAppContext, w: f32) -> AnyWindowHandle {
+    // MySQL connects on the tokio runtime, which nothing drives here: the tab
+    // stays "connecting" (SQLite would open the file on a thread of its own).
+    let mut c = sqlite("p1", "示範 · blog", Env::Prod);
+    c.kind = DbKind::Mysql;
+    c.host = "127.0.0.1".into();
+    c.port = 3306;
+    c.database = Some("blog".into());
+    let (h, l) = locus(cx, w, vec![c], &["p1"], Some("p1"));
+    cx.update_window(h, |_, window, cx| {
+        l.update(cx, |l, cx| {
+            l.open_diagram("p1".into(), "main".into(), window, cx)
+        })
+    })
+    .unwrap();
+    frame(cx, h);
+    frame(cx, h);
+    h
+}
+
+#[gpui_kit::test]
+fn diagram_title_clears_its_icon_and_the_tools(cx: &mut TestAppContext) {
+    // Wide (labels), compact (icons only) and narrow (no connection or schema).
+    for w in [1500., 1000., 820.] {
+        let h = diagram(cx, w);
+        in_window(cx, h, |win, _| {
+            let crumb = win.find("er-crumb-title").bounds();
+            let tools = win.find("er-tools").bounds();
+            assert!(
+                crumb.right() <= tools.left(),
+                "width {w}: title {crumb:?} under tools {tools:?}"
+            );
+            assert!(
+                crumb.size.width >= px(64.),
+                "width {w}: title squeezed to {crumb:?}"
+            );
+            let title = texts(win)
+                .into_iter()
+                .find(|t| {
+                    t.path()
+                        .iter()
+                        .any(|p| p.to_string().contains("er-crumb-title"))
+                })
+                .expect("diagram title text");
+            // The 14 px kind icon and its 6 px gap come first.
+            assert!(
+                title.bounds().left() >= crumb.left() + px(14. + scale::S3) - px(0.5),
+                "width {w}: title {:?} over the icon of {crumb:?}",
+                title.bounds()
+            );
+            assert!(title.bounds().right() <= crumb.right() + px(0.5));
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn diagram_tool_labels_sit_right_of_their_icons(cx: &mut TestAppContext) {
+    let h = diagram(cx, 1500.);
+    in_window(cx, h, |win, _| {
+        let export = win.find("er-export").bounds();
+        assert_close(export.size.height, px(scale::H_CONTROL), "export");
+        let label = text_named(win, &t!("erv3.export")).remove(0).bounds();
+        // Label inside the button, after the 8 px padding, the 14 px icon and the gap.
+        assert!(
+            label.left() >= export.left() + px(8. + 14.),
+            "{label:?} in {export:?}"
+        );
+        assert!(label.right() <= export.right());
+        // Compact: the label goes, the icon stays centred in a square button.
+    });
+    let h = diagram(cx, 1000.);
+    in_window(cx, h, |win, _| {
+        let export = win.find("er-export").bounds();
+        assert!(text_named(win, &t!("erv3.export")).is_empty());
+        assert_close(export.size.width, px(scale::H_CONTROL), "compact export");
+    });
+}
+
+#[gpui_kit::test]
+fn open_transaction_controls_share_the_bar_row(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 2400.);
+    let open_tx = |cx: &mut TestAppContext, aborted: bool| {
+        cx.update(|cx| {
+            let tab = l.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.tx.mode = locus_core::query::txn::TxMode::Manual;
+                t.tx.open = true;
+                t.tx.statements = 3;
+                t.tx.aborted = aborted;
+                cx.notify();
+            });
+            l.update(cx, |_, cx| cx.notify());
+        });
+        frame(cx, h);
+    };
+    open_tx(cx, false);
+    in_window(cx, h, |w, _| {
+        let row = w.find("tx-mode").bounds();
+        for id in ["tx-pill", "tx-commit-btn", "tx-rollback-btn"] {
+            let b = w.find(id).bounds();
+            assert_close(b.size.height, px(scale::H_CONTROL), id);
+            assert_close(b.center().y, row.center().y, id);
+        }
+        // Mode, pill, Commit, Rollback: left to right, not overlapping.
+        let order = ["tx-mode", "tx-pill", "tx-commit-btn", "tx-rollback-btn"]
+            .map(|id| w.find(id).bounds());
+        for p in order.windows(2) {
+            assert!(p[0].right() <= p[1].left(), "{p:?}");
+        }
+    });
+    // After an error only Rollback works: Commit refuses the click.
+    open_tx(cx, true);
+    in_window(cx, h, |w, cx| {
+        assert_eq!(w.find("tx-commit-btn").disabled(), Some(true));
+        w.click("tx-commit-btn", cx);
+    });
+    frame(cx, h);
+    assert!(cx.update(|cx| l.read(cx).active_tab(cx).read(cx).tx.open));
+}

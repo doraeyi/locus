@@ -44,16 +44,14 @@ impl Locus {
         h_flex()
             .id("mode-chip")
             .flex_none()
-            .h(px(24.))
-            .px(px(9.))
-            .gap(px(6.))
+            .h(px(crate::shell::scale::H_CONTROL))
+            .px(px(crate::shell::scale::S4))
+            .gap(px(crate::shell::scale::S3))
             .items_center()
-            .rounded(px(12.))
+            .rounded_full()
             .bg(bg)
             .text_color(fg)
-            .text_size(px(crate::shell::scale::TX_SM))
             .font_weight(FontWeight::MEDIUM)
-            .whitespace_nowrap()
             .when(prod, |d| {
                 d.cursor_pointer()
                     .tooltip(tip(if locked {
@@ -67,7 +65,12 @@ impl Locus {
                     }))
             })
             .child(crate::shell::icons::icon(icon).size(px(12.)))
-            .child(self.chip_text(c))
+            .child(crate::shell::bar_text(
+                self.chip_text(c),
+                crate::shell::scale::TX_SM,
+                cx,
+            ))
+            .test_support()
             .into_any_element()
     }
 

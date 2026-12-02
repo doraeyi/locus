@@ -9,6 +9,7 @@ impl Render for Locus {
         let t = crate::shell::theme::tokens(cx);
         let look = self.space().look();
         crate::shell::style::set_space_look(look, cx);
+        crate::shell::bartext::measure(window, cx);
         self.sync_space_appearance(window, cx);
         let mut bg = window_bg(look, cx);
         // Three colours: two gradient halves (GPUI gradients have two stops), drawn under

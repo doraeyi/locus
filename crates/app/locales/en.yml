@@ -8,7 +8,7 @@ common:
 sidebar:
   connections: Connections
   tabs: Tabs
-  add: Add a connection to this Space
+  add: New connection (right-click to add a saved one)
   add_new: New connection…
   add_existing: Add an existing connection
   edit: Edit connection
@@ -94,6 +94,7 @@ toolbar:
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
   no_space_connections: This Space has no connections yet
+  db_from_conn: The database is set on the connection
 limit:
   rows: "Limit %{n}"
   unlimited: No row limit
@@ -464,9 +465,10 @@ prod:
   dur_seconds: "%{n} seconds"
   dur_next: Next run only
   dur_disc: Until disconnect
-  reason: Reason (goes to the audit log)
+  reason: Reason (optional, goes to the audit log)
   reason_ph: e.g. JIRA-4412 fix data
-  type_name: "Type the connection name to confirm: %{name}"
+  type_name: "Type the connection name to confirm:"
+  copy_name: Copy the name
   unlock_btn: Unlock
   blocked_title: "Blocked: Production is read-only"
   blocked_body: "This %{kw} would change %{name}. The connection is read-only, so nothing was sent."

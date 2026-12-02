@@ -472,14 +472,18 @@ impl Locus {
         let mode = Button::new("tx-mode")
             .ghost()
             .small()
-            .label(
+            .h(px(scale::H_CONTROL))
+            .px(px(scale::S4))
+            .child(crate::shell::bar_text(
                 if manual {
                     t!("txn.mode_manual")
                 } else {
                     t!("txn.mode_auto")
                 }
                 .into_owned(),
-            )
+                scale::TX_BASE,
+                cx,
+            ))
             .tooltip(t!("txn.mode_tip").to_string())
             .on_click(cx.listener(|this, _, window, cx| this.tx_toggle_mode(window, cx)));
         let mut row = h_flex()
@@ -516,26 +520,34 @@ impl Locus {
                         .min_w_0()
                         .flex_shrink(2.)
                         .overflow_hidden()
-                        .h(px(22.))
-                        .px(px(9.))
-                        .gap(px(6.))
+                        .h(px(scale::H_CONTROL))
+                        .px(px(scale::S4))
+                        .gap(px(scale::S3))
                         .items_center()
-                        .rounded(px(11.))
+                        .rounded_full()
                         .bg(bg)
                         .text_color(fg)
-                        .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
-                        .whitespace_nowrap()
                         .when_some(tr.txn.note.clone(), |d, n| d.tooltip(tip(n)))
                         .child(div().size(px(6.)).rounded_full().bg(fg))
-                        .child(div().min_w_0().truncate().child(label.into_owned())),
+                        .child(
+                            crate::shell::bar_text(label.into_owned(), scale::TX_SM, cx)
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .test_support(),
                 )
                 .child(
                     Button::new("tx-commit-btn")
-                        .xsmall()
+                        .small()
                         .primary()
+                        .h(px(scale::H_CONTROL))
                         .disabled(tr.tx.aborted)
-                        .label(t!("txn.commit").to_string())
+                        .child(crate::shell::bar_text(
+                            t!("txn.commit").into_owned(),
+                            scale::TX_SM,
+                            cx,
+                        ))
                         .tooltip(t!("txn.commit_tip").to_string())
                         .on_click(
                             cx.listener(|this, _, window, cx| this.tx_end_active(true, window, cx)),
@@ -543,9 +555,14 @@ impl Locus {
                 )
                 .child(
                     Button::new("tx-rollback-btn")
-                        .xsmall()
+                        .small()
                         .danger()
-                        .label(t!("txn.rollback").to_string())
+                        .h(px(scale::H_CONTROL))
+                        .child(crate::shell::bar_text(
+                            t!("txn.rollback").into_owned(),
+                            scale::TX_SM,
+                            cx,
+                        ))
                         .tooltip(t!("txn.rollback_tip").to_string())
                         .on_click(
                             cx.listener(|this, _, window, cx| {
@@ -555,12 +572,10 @@ impl Locus {
                 );
         } else if let Some(note) = tr.txn.note.clone().filter(|_| manual) {
             row = row.child(
-                div()
+                crate::shell::bar_text(note, scale::TX_XS, cx)
                     .min_w_0()
                     .truncate()
-                    .text_size(px(scale::TX_XS))
-                    .text_color(t.tx3)
-                    .child(note),
+                    .text_color(t.tx3),
             );
         }
         row.into_any_element()

@@ -2,7 +2,7 @@
 //! the changes list, the history list and the dialogs of the panel.
 use super::*;
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg};
+use crate::shell::seg::{SegItem, seg_fill};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
 use locus_git::status::Entry;
@@ -475,7 +475,7 @@ impl GitPanel {
             .pb(px(S4))
             .gap(px(S4))
             .items_center()
-            .child(div().flex_1().child(seg(items, cx)))
+            .child(div().flex_1().child(seg_fill(items, cx)))
             .when(view == View::History, |d| {
                 d.child(
                     ib(
@@ -537,3 +537,58 @@ impl Render for GitPanel {
 mod branches;
 mod changes;
 mod history;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::ui_tests::{in_window, open, runtime};
+    use gpui_kit::TestAppContext;
+    use gpui_kit::test::TestWindowExt as _;
+    // `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
+    #[allow(unused_imports)]
+    use std::prelude::v1::test;
+
+    /// The panel's Changes / History switcher at the panel's default width.
+    struct Tabs(Entity<GitPanel>);
+
+    impl Render for Tabs {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let tabs = self.0.update(cx, |g, cx| g.render_tabs(cx));
+            div().w(px(crate::shell::scale::W_RIGHT_PANEL)).child(tabs)
+        }
+    }
+
+    #[gpui_kit::test]
+    fn changes_and_history_split_the_panel_and_switch_the_view(cx: &mut TestAppContext) {
+        let (h, tabs) = open(cx, 600., 300., |window, cx| {
+            let g = cx.new(|cx| GitPanel::new(runtime(), window, cx));
+            cx.new(|_| Tabs(g))
+        });
+        let git = cx.update(|cx| tabs.read(cx).0.clone());
+        let view = |cx: &mut TestAppContext| cx.update(|cx| git.read(cx).view);
+        in_window(cx, h, |w, cx| {
+            let a = w.find("git-seg-changes").bounds();
+            let b = w.find("git-seg-history").bounds();
+            // Equal halves of the row whatever the labels ("Changes 12" / "History").
+            assert!(
+                (f32::from(a.size.width) - f32::from(b.size.width)).abs() <= 1.0,
+                "{a:?} vs {b:?}"
+            );
+            // They fill the 264 px panel less its 12 px side padding, the track's
+            // 2 px padding and the 2 px gap between them.
+            let both = f32::from(a.size.width + b.size.width);
+            assert!((both - (264. - 24. - 4. - 2.)).abs() <= 1.0, "{both}");
+            assert_eq!(w.find("git-seg-changes").selected(), Some(true));
+            w.click("git-seg-history", cx);
+        });
+        assert!(view(cx) == View::History);
+        in_window(cx, h, |w, cx| {
+            assert_eq!(w.find("git-seg-history").selected(), Some(true));
+            // Picking the open view again keeps it.
+            w.click("git-seg-history", cx);
+        });
+        assert!(view(cx) == View::History);
+        in_window(cx, h, |w, cx| w.click("git-seg-changes", cx));
+        assert!(view(cx) == View::Changes);
+    }
+}

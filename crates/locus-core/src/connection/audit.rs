@@ -130,4 +130,20 @@ mod tests {
         assert!(v2.get("sql").is_none() && v2.get("reason").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn unlock_without_reason_is_still_logged() {
+        let dir = std::env::temp_dir().join(format!("wb-audit-unlock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut e = Entry::new("prod-db", "prod", "unlock");
+        e.reason = crate::connection::guard::unlock_reason("  ");
+        e.duration = Some("900s");
+        write_line(&dir, &e).unwrap();
+        let text = std::fs::read_to_string(dir.join("audit.log")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+        assert_eq!(v["event"], "unlock");
+        assert_eq!(v["duration"], "900s");
+        assert!(v.get("reason").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -4,6 +4,10 @@
 use super::*;
 use gpui_kit::component::Disableable as _;
 
+/// Below this header width the database picker and Explain show their icon
+/// only (the name and label move to the tooltip).
+const HEAD_TIGHT_W: f32 = 1040.0;
+
 impl Locus {
     pub(crate) fn render_card_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -36,7 +40,8 @@ impl Locus {
         let is_diagram = tr.diagram.is_some();
         let conn = self.active_conn(cx).cloned();
         let col = self.space().accent(cx);
-        let crumb = self.header_crumb(&tab, conn.as_ref(), (title, kind, col, modified), cx);
+        let tight = self.card_head_w.get() < HEAD_TIGHT_W;
+        let crumb = self.header_crumb(&tab, conn.as_ref(), (title, kind, col, modified), tight, cx);
 
         let chip = conn.as_ref().map(|c| self.render_mode_chip(c, cx));
         let tx_controls = conn.as_ref().map(|c| self.render_tx_controls(&tab, c, cx));
@@ -45,14 +50,14 @@ impl Locus {
         let state = conn.as_ref().map(|c| {
             let (s, label) = self.conn_state(&c.id, cx);
             h_flex()
+                .id("conn-state")
+                .h(px(scale::H_CONTROL))
                 .min_w_0()
                 .overflow_hidden()
                 .flex_shrink(8.)
                 .gap(px(scale::S3))
                 .items_center()
-                .text_size(px(scale::TX_BASE))
                 .text_color(t.tx3)
-                .whitespace_nowrap()
                 .child(
                     div()
                         .flex_none()
@@ -60,7 +65,8 @@ impl Locus {
                         .rounded_full()
                         .bg(crate::shell::theme::state_color(s, cx)),
                 )
-                .child(div().min_w_0().truncate().child(label))
+                .child(bar_text(label, scale::TX_BASE, cx).min_w_0().truncate())
+                .test_support()
         });
 
         // Run split button (Stop while a query runs or is paused).
@@ -76,8 +82,11 @@ impl Locus {
             self.header_run_split(&tab, prod, can_run, can_explain, cx)
         };
 
+        let probe = self.card_head_w.clone();
+        let me_id = cx.entity_id();
         h_flex()
             .id("card-header")
+            .relative()
             .flex_none()
             .h(px(scale::H_TAB + scale::S2))
             .pl(px(scale::S6))
@@ -86,13 +95,28 @@ impl Locus {
             .items_center()
             .border_b_1()
             .border_color(if prod { t.red } else { t.ln })
+            .child(
+                // Width probe: re-render only when `HEAD_TIGHT_W` is crossed.
+                canvas(
+                    move |bounds, _, cx| {
+                        let w = f32::from(bounds.size.width);
+                        let old = probe.replace(w);
+                        if (old < HEAD_TIGHT_W) != (w < HEAD_TIGHT_W) {
+                            cx.notify(me_id);
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(self.sidebar_toggle(cx))
             .child(crumb)
             .children(chip)
             .children(tx_controls)
             .children(state)
             .child(div().flex_none().w(px(1.)).h(px(20.)).bg(t.on))
-            .child(self.header_actions(run, &tab, can_explain, cx))
+            .child(self.header_actions(run, &tab, can_explain, tight, cx))
             .into_any_element()
     }
 
@@ -102,6 +126,7 @@ impl Locus {
         tab: &Entity<QueryTab>,
         conn: Option<&SavedConnection>,
         (title, kind, col, modified): (String, crate::shell::theme::TabKind, Hsla, bool),
+        tight: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let t = crate::shell::theme::tokens(cx);
@@ -124,13 +149,29 @@ impl Locus {
             .collect();
         let current = conn.as_ref().map(|c| c.id.clone());
         let tab2 = tab.clone();
+        // Connection picker: a full-height (28 px) target holding the engine
+        // badge, the name and a caret, so the whole pill opens the menu.
         let picker = Button::new("conn-picker")
             .ghost()
             .small()
-            .label(
-                conn.as_ref()
-                    .map(|c| c.name.clone())
-                    .unwrap_or_else(|| t!("toolbar.pick_connection").into_owned()),
+            .h(px(scale::H_CONTROL))
+            .px(px(scale::S3))
+            .min_w(px(112.))
+            .flex_none()
+            .dropdown_caret(true)
+            .children(conn.as_ref().map(|c| self.conn_badge(c, cx)))
+            .child(
+                bar_text(
+                    conn.as_ref()
+                        .map(|c| short_label(&c.name, 28))
+                        .unwrap_or_else(|| t!("toolbar.pick_connection").into_owned()),
+                    scale::TX_BASE,
+                    cx,
+                )
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(t.tx1),
             )
             .tooltip(t!("toolbar.pick_connection_hint").to_string())
             .dropdown_menu(move |mut menu, _, _| {
@@ -154,54 +195,64 @@ impl Locus {
                 menu
             });
 
-        // Priority when the window is narrow: connection and database keep a
-        // readable minimum width; the tab title (already in the tab strip)
-        // gives way first and can shrink to nothing.
+        // Database: same 28 px target. The database is a setting of the
+        // connection, so its menu says so and offers to edit the connection.
         let database = conn
             .as_ref()
             .and_then(|c| c.database.clone())
             .unwrap_or_else(|| "—".into());
-        let mut source = h_flex()
-            .min_w(px(96.))
-            .flex_shrink(1.)
-            .overflow_hidden()
-            .gap(px(scale::S2))
-            .items_center();
-        if let Some(c) = &conn {
-            source = source.child(self.conn_badge(c, cx));
-        }
-        source = source.child(
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .text_size(px(scale::TX_BASE))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(t.tx1)
-                .child(picker),
-        );
+        let me_db = cx.entity().downgrade();
+        let conn_db = conn.clone();
+        let db_picker = Button::new("crumb-db")
+            .ghost()
+            .small()
+            .h(px(scale::H_CONTROL))
+            .px(px(scale::S3))
+            .flex_none()
+            .dropdown_caret(true)
+            .disabled(conn.is_none())
+            .child(
+                crate::shell::icons::icon("db")
+                    .size(px(14.))
+                    .flex_none()
+                    .text_color(t.tx3),
+            )
+            .when(!tight, |b| {
+                b.child(
+                    bar_text(short_label(db_file_name(&database), 24), scale::TX_BASE, cx)
+                        .text_color(t.tx2),
+                )
+            })
+            .tooltip(database)
+            .dropdown_menu(move |menu, _, _| {
+                let me = me_db.clone();
+                let c = conn_db.clone();
+                menu.label(t!("toolbar.db_from_conn").to_string()).item(
+                    PopupMenuItem::new(t!("sidebar.edit").to_string()).on_click(
+                        move |_, window, cx| {
+                            let c = c.clone();
+                            let _ = me.update(cx, |this, cx| this.open_form(c, window, cx));
+                        },
+                    ),
+                )
+            });
+
+        // Priority when the window is narrow: the tab title (already in the tab
+        // strip) gives way first and can shrink to nothing; its chevron and the
+        // unsaved dot live inside it, so nothing is left behind when it does.
+        // The connection and database keep their size (their labels are already
+        // shortened; below `HEAD_TIGHT_W` the database shows its icon only), and
+        // the crumb never gets narrower than 120 px, so the connection picker
+        // cannot disappear.
         h_flex()
             .flex_1()
-            .min_w_0()
+            .min_w(px(120.))
             .overflow_hidden()
-            .gap(px(scale::S3))
+            .gap(px(scale::S1))
             .items_center()
-            .child(source)
+            .child(picker)
             .child(chevron())
-            .child(
-                h_flex()
-                    .id("crumb-db")
-                    .min_w(px(72.))
-                    .flex_shrink(1.)
-                    .overflow_hidden()
-                    .gap(px(scale::S3))
-                    .items_center()
-                    .text_size(px(scale::TX_BASE))
-                    .text_color(t.tx2)
-                    .tooltip(tip(database.clone()))
-                    .child(crate::shell::icons::icon("db").size(px(14.)).flex_none())
-                    .child(div().min_w_0().truncate().child(database)),
-            )
-            .child(chevron())
+            .child(db_picker)
             .child(
                 h_flex()
                     .id("crumb-title")
@@ -210,32 +261,26 @@ impl Locus {
                     .overflow_hidden()
                     .gap(px(scale::S3))
                     .items_center()
-                    .tooltip(tip(title.clone()))
+                    .tooltip(tip(if modified {
+                        format!("{title} · {}", t!("shell.unsaved"))
+                    } else {
+                        title.clone()
+                    }))
+                    .child(chevron())
                     .child(kind_icon(kind).size(px(14.)).text_color(col).flex_none())
                     .child(
-                        div()
+                        bar_text(title, scale::TX_BASE, cx)
                             .min_w_0()
                             .truncate()
-                            .text_size(px(scale::TX_BASE))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1)
-                            .child(title),
-                    ),
+                            .text_color(t.tx1),
+                    )
+                    // Unsaved: just the dot; the words live in the tooltip.
+                    .when(modified, |c| {
+                        c.child(div().flex_none().size(px(7.)).rounded_full().bg(t.acc))
+                    })
+                    .test_support(),
             )
-            // Unsaved: just the dot; the words live in its tooltip.
-            .when(modified, |c| {
-                c.child(
-                    div()
-                        .id("crumb-unsaved")
-                        .flex_none()
-                        .size(px(16.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .tooltip(tip(t!("shell.unsaved").into_owned()))
-                        .child(div().size(px(7.)).rounded_full().bg(t.acc)),
-                )
-            })
     }
 
     /// The red Stop button shown while a query runs.
@@ -264,17 +309,16 @@ impl Locus {
             .hover(|s| s.bg(t.hv))
             .tooltip(tip(t!("toolbar.cancel_hint").into_owned()))
             .child(crate::shell::style::spinner(t.red_text))
-            .child(if stopping {
-                t!("runview.status_cancelling").into_owned()
-            } else {
-                t!("shell.stop").into_owned()
-            })
-            .child(
-                div()
-                    .opacity(0.6)
-                    .child(kbd("Esc", cx))
-                    .text_color(t.red_text),
-            )
+            .child(bar_text(
+                if stopping {
+                    t!("runview.status_cancelling").into_owned()
+                } else {
+                    t!("shell.stop").into_owned()
+                },
+                scale::TX_BASE,
+                cx,
+            ))
+            .child(bar_mono("Esc", scale::TX_XS, cx).opacity(0.6))
             .on_click(cx.listener(move |_, _, _, cx| tab.update(cx, |t, cx| t.cancel(cx))))
             .into_any_element()
     }
@@ -350,6 +394,7 @@ impl Locus {
         // Production: outlined, no accent fill (the mockup's `.run.prod`).
         let fg = if prod { t.red_text } else { t.acc_fg };
         h_flex()
+            .id("run-split")
             .flex_none()
             .h(px(scale::H_CONTROL))
             .rounded(px(scale::R_MD))
@@ -377,19 +422,14 @@ impl Locus {
                     })
                     .tooltip(tip(t!("toolbar.run_hint").into_owned()))
                     .child(crate::shell::icons::icon("play").size(px(12.)))
-                    .child(t!("toolbar.run").into_owned())
-                    .child(
-                        div()
-                            .opacity(0.55)
-                            .text_size(px(scale::TX_XS))
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .child("Ctrl+Enter"),
-                    )
+                    .child(bar_text(t!("toolbar.run").into_owned(), scale::TX_BASE, cx))
+                    .child(bar_mono("Ctrl+Enter", scale::TX_XS, cx).opacity(0.55))
                     .when(can_run, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
                             this.run_tab(tab_a.clone(), RunMode::Current, None, window, cx)
                         }))
-                    }),
+                    })
+                    .test_support(),
             )
             .child(div().h_full().w(px(1.)).bg(if prod {
                 t.red
@@ -405,6 +445,7 @@ impl Locus {
                     .justify_center()
                     .child(caret),
             )
+            .test_support()
             .into_any_element()
     }
 
@@ -414,6 +455,7 @@ impl Locus {
         run: AnyElement,
         tab: &Entity<QueryTab>,
         can_explain: bool,
+        tight: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let t = crate::shell::theme::tokens(cx);
@@ -441,10 +483,17 @@ impl Locus {
                         .hover(|s| s.bg(t.hv))
                         .tooltip(tip(t!("explain.tooltip").into_owned()))
                         .child(crate::shell::icons::icon("explain").size(px(14.)))
-                        .child(t!("explain.button").into_owned())
+                        .when(!tight, |d| {
+                            d.child(bar_text(
+                                t!("explain.button").into_owned(),
+                                scale::TX_BASE,
+                                cx,
+                            ))
+                        })
                         .on_click(
                             cx.listener(|this, _, window, cx| this.explain(false, window, cx)),
-                        ),
+                        )
+                        .test_support(),
                 )
             })
             .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.on))
@@ -501,5 +550,39 @@ impl Locus {
                     this.set_right_panel(p, cx);
                 })),
             )
+    }
+}
+
+/// `s` cut to `max` characters, ending in "…" when it was longer.
+fn short_label(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out: String = s.chars().take(max.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+/// The file name of a path-like database (SQLite); other names unchanged.
+fn db_file_name(db: &str) -> &str {
+    db.rsplit(['/', '\\'])
+        .next()
+        .filter(|n| !n.is_empty())
+        .unwrap_or(db)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{db_file_name, short_label};
+
+    #[test]
+    fn labels_are_shortened() {
+        assert_eq!(short_label("blog", 24), "blog");
+        assert_eq!(short_label("abcdef", 4), "abc…");
+        assert_eq!(short_label("連線名稱很長很長", 5), "連線名稱…");
+        assert_eq!(db_file_name("C:/data/demo.db"), "demo.db");
+        assert_eq!(db_file_name(r"C:\data\demo.db"), "demo.db");
+        assert_eq!(db_file_name("blog"), "blog");
+        assert_eq!(db_file_name("dir/"), "dir/");
     }
 }
