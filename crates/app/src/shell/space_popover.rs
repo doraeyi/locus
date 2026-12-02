@@ -6,7 +6,7 @@
 //! window at once; it is saved when the drag ends, and the popover closes (keeping it) on
 //! Esc or a click outside.
 use super::*;
-use locus_core::space_theme::{self as st, Appearance, MAX_COLORS, PRESETS, SpaceColor};
+use locus_core::workspace::space_theme::{self as st, Appearance, MAX_COLORS, PRESETS, SpaceColor};
 use std::cell::Cell;
 use std::rc::Rc;
 

@@ -1,10 +1,10 @@
 //! Manual transactions of a query tab: the state after each run, Commit /
 //! Rollback, the idle warning, the header controls and the Commit /
 //! Rollback / Cancel prompt that closing, switching or quitting goes through.
-//! The state machine is `locus_core::txn`.
+//! The state machine is `locus_core::query::txn`.
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
-use locus_core::txn::{Effect, Ended, TxMode, TxState};
+use locus_core::query::txn::{Effect, Ended, TxMode, TxState};
 use std::time::Instant;
 
 const LOG: locus_log::Logger = locus_log::scoped!("txn");
@@ -81,7 +81,7 @@ impl QueryTab {
         // SQL Server keeps the transaction after a cancelled or failed
         // statement unless the server ended it (XACT_ABORT ON, severe
         // errors): ask it instead of assuming.
-        if engine == locus_core::txn::Engine::SqlServer
+        if engine == locus_core::query::txn::Engine::SqlServer
             && self.tx.open
             && matches!(effect, Effect::StatementUndone)
             && let Some(session) = self.txn.session.clone()
@@ -244,7 +244,7 @@ impl Locus {
     pub(crate) fn default_tx_mode(&self, conn: Option<&str>, current: TxMode, cx: &App) -> TxMode {
         let prod = conn
             .and_then(|id| self.conns.iter().find(|c| c.id == id))
-            .is_some_and(|c| c.env == locus_core::store::Env::Prod);
+            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         if prod && crate::settings::get(cx).prod_manual_tx() {
             TxMode::Manual
         } else {
@@ -486,7 +486,7 @@ impl Locus {
             .items_center()
             .child(mode);
         if manual && tr.tx.open {
-            let prod = conn.env == locus_core::store::Env::Prod;
+            let prod = conn.env == locus_core::connection::store::Env::Prod;
             let (bg, fg) = if prod {
                 (t.red.opacity(0.14), t.red_text)
             } else {

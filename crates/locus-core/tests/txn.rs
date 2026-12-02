@@ -1,13 +1,13 @@
-//! Manual transactions on a pinned session (`locus_core::txn`) against
+//! Manual transactions on a pinned session (`locus_core::query::txn`) against
 //! SQLite (temp file, always runs) and the local MariaDB (`BENCH_DSN`)
 //! BENCH_DSN of a local MariaDB).
 //! Every MariaDB test uses its own `wb_test_txn_*` table and drops it.
 
 use db_core::{Cell, Driver, Outcome, Param, QueryEvent, QueryOptions};
-use locus_core::apply::{Statement, apply_in_tx};
-use locus_core::driver::AnyDriver;
-use locus_core::store::{DbKind, SavedConnection, Tls};
-use locus_core::txn::{TxSession, control};
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::{DbKind, SavedConnection, Tls};
+use locus_core::query::apply::{Statement, apply_in_tx};
+use locus_core::query::txn::{TxSession, control};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -69,7 +69,7 @@ fn dsn() -> String {
 }
 
 async fn mariadb() -> Arc<AnyDriver> {
-    let (mut c, pw) = locus_core::store::parse_dsn(&dsn()).expect("BENCH_DSN");
+    let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     Arc::new(

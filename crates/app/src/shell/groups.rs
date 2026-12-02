@@ -1,8 +1,8 @@
-//! Split groups (Strata v3) on screen: the rules live in `locus_core::groups`;
+//! Split groups (Strata v3) on screen: the rules live in `locus_core::workspace::groups`;
 //! this keeps the visible layout tree and the groups in step, and holds the
 //! actions (join / leave / replace / dissolve / maximise / close the group).
 use super::*;
-use locus_core::groups::{Groups, MAX_PANES, default_layout};
+use locus_core::workspace::groups::{Groups, MAX_PANES, default_layout};
 
 impl Space {
     /// The focused pane is maximised (temporary, never saved).
@@ -44,7 +44,7 @@ impl Space {
         };
         let same = |l: &LayoutData| {
             let mut v = Vec::new();
-            locus_core::groups::collect_leaves(l, &mut v);
+            locus_core::workspace::groups::collect_leaves(l, &mut v);
             let (mut a, mut b) = (v.clone(), g.panes.clone());
             a.sort();
             b.sort();

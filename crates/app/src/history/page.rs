@@ -8,8 +8,8 @@ use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
-use locus_core::history::{Entry, Filter, Item, Row, Status};
-use locus_core::store::{DbKind, Env};
+use locus_core::connection::store::{DbKind, Env};
+use locus_core::workspace::history::{Entry, Filter, Item, Row, Status};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -28,13 +28,13 @@ pub(crate) enum HistoryPageEvent {
     Open {
         conn_id: String,
         sql: String,
-        params: Vec<locus_core::history::HistParam>,
+        params: Vec<locus_core::workspace::history::HistParam>,
     },
     /// "Re-run": a new tab that runs the statement (through the Production guard).
     Rerun {
         conn_id: String,
         sql: String,
-        params: Vec<locus_core::history::HistParam>,
+        params: Vec<locus_core::workspace::history::HistParam>,
     },
 }
 
@@ -133,8 +133,8 @@ impl HistoryPage {
 
     /// The store changed: rebuild the lowercased rows, then filter again.
     fn rebuild(&mut self, cx: &mut Context<Self>) {
-        let tz = locus_core::history::local_tz();
-        self.rows = Arc::new(locus_core::history::build_rows(
+        let tz = locus_core::workspace::history::local_tz();
+        self.rows = Arc::new(locus_core::workspace::history::build_rows(
             &self.store.read(cx).entries,
             &tz,
         ));
@@ -150,7 +150,7 @@ impl HistoryPage {
         self.task = Some(cx.spawn(async move |this, cx| {
             let (items, n) = cx
                 .background_executor()
-                .spawn(async move { locus_core::history::filter_items(&rows, &f) })
+                .spawn(async move { locus_core::workspace::history::filter_items(&rows, &f) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.gen_ != g {
@@ -470,9 +470,9 @@ fn one_line(sql: &str, max: usize) -> String {
 
 impl HistoryPage {
     fn day_label(day: i64) -> String {
-        let today = locus_core::history::today();
-        let date = locus_core::history::format_day(day);
-        let wk = format!("hp.wd{}", locus_core::history::weekday(day));
+        let today = locus_core::workspace::history::today();
+        let date = locus_core::workspace::history::format_day(day);
+        let wk = format!("hp.wd{}", locus_core::workspace::history::weekday(day));
         let wd = t!(&wk).into_owned();
         if day == today {
             format!("{} · {date}", t!("hp.today"))
@@ -558,14 +558,14 @@ impl HistoryPage {
                         .child(t!("hp.cancelled").into_owned())
                         .into_any_element(),
                     Status::Ok => div()
-                        .child(e.rows.map(locus_core::fmt::rows).unwrap_or_default())
+                        .child(e.rows.map(locus_core::util::fmt::rows).unwrap_or_default())
                         .into_any_element(),
                 };
                 let mut line = one_line(&e.sql, 240);
                 if !e.params.is_empty() {
                     line.push_str(&format!(
                         "   ⟨{}⟩",
-                        locus_core::history::params_summary(&e.params)
+                        locus_core::workspace::history::params_summary(&e.params)
                     ));
                 }
                 let sql_el = highlighted(line.into(), dark);
@@ -645,13 +645,13 @@ impl HistoryPage {
                         mt(64.)
                             .justify_end()
                             .font_family(mono.clone())
-                            .child(locus_core::fmt::duration(Duration::from_millis(e.ms))),
+                            .child(locus_core::util::fmt::duration(Duration::from_millis(e.ms))),
                     )
                     .child(mt(84.).justify_end().child(result))
                     .child(
                         mt(56.)
                             .font_family(mono)
-                            .child(locus_core::history::format_clock(e.at)),
+                            .child(locus_core::workspace::history::format_clock(e.at)),
                     )
                     .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
                         this.select(idx, cx);
@@ -682,7 +682,7 @@ impl HistoryPage {
         let result = match (status, &e.error) {
             (Status::Failed, Some(err)) => err.clone(),
             (Status::Cancelled, _) => t!("hp.cancelled").into_owned(),
-            _ => e.rows.map(locus_core::fmt::rows).unwrap_or_default(),
+            _ => e.rows.map(locus_core::util::fmt::rows).unwrap_or_default(),
         };
         let via = e
             .mcp_client
@@ -691,11 +691,11 @@ impl HistoryPage {
             .unwrap_or_default();
         let info = format!(
             "{} · {} · {}{}{}{via}",
-            locus_core::history::format_time(e.at),
+            locus_core::workspace::history::format_time(e.at),
             conn.as_ref()
                 .map(|c| c.name.clone())
                 .unwrap_or_else(|| t!("hp.unknown_conn").into_owned()),
-            locus_core::fmt::duration(Duration::from_millis(e.ms)),
+            locus_core::util::fmt::duration(Duration::from_millis(e.ms)),
             if status == Status::Failed || result.is_empty() {
                 ""
             } else {
@@ -942,7 +942,11 @@ impl Render for HistoryPage {
             .child(div().flex_1())
             .child(
                 div().text_size(px(TX_XS)).text_color(t.tx3).child(
-                    t!("hp.count", n = locus_core::fmt::count(self.count as u64)).into_owned(),
+                    t!(
+                        "hp.count",
+                        n = locus_core::util::fmt::count(self.count as u64)
+                    )
+                    .into_owned(),
                 ),
             );
         let n = self.items.len();

@@ -176,13 +176,13 @@ fn head_of(s: &str) -> String {
 }
 
 /// Reads the whole answer of `sql` as text cells (for EXPLAIN).
-pub async fn answer(d: &dyn Driver, sql: &str) -> Result<locus_core::plan::Answer, String> {
+pub async fn answer(d: &dyn Driver, sql: &str) -> Result<locus_core::query::plan::Answer, String> {
     let opts = QueryOptions {
         timeout: Some(STATEMENT_TIMEOUT),
         ..Default::default()
     };
     let mut h = d.query(sql.to_string(), opts);
-    let mut a = locus_core::plan::Answer::default();
+    let mut a = locus_core::query::plan::Answer::default();
     let deadline = tokio::time::Instant::now() + STATEMENT_TIMEOUT + Duration::from_secs(5);
     loop {
         let ev = match tokio::time::timeout_at(deadline, h.next()).await {

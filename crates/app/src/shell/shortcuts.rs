@@ -153,8 +153,8 @@ impl Locus {
                 {
                     return true;
                 }
-                // The order is `locus_core::keymap::esc_step` (unit-tested there).
-                use locus_core::keymap::{EscState, EscStep, esc_step};
+                // The order is `locus_core::util::keymap::esc_step` (unit-tested there).
+                use locus_core::util::keymap::{EscState, EscStep, esc_step};
                 let t = tab.read(cx);
                 let state = EscState {
                     renaming: false,

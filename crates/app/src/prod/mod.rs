@@ -1,16 +1,16 @@
 //! Production protection, the app side: which Production connections are
 //! unlocked (in memory only), the gate every SQL-sending path goes through,
 //! the unlock / blocked / confirm dialogs, the header chip and the bar.
-//! The decisions themselves are `locus_core::guard` (pure, unit-tested); the log is
-//! `locus_core::audit`.
+//! The decisions themselves are `locus_core::connection::guard` (pure, unit-tested); the log is
+//! `locus_core::connection::audit`.
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use db_core::classify::{Classified, classify, classify_script};
 use gpui_kit::component::Disableable as _;
-use locus_core::audit;
-use locus_core::guard::{self, Decision, UnlockMode, WriteInfo};
-use locus_core::store::{DbKind, Env};
+use locus_core::connection::audit;
+use locus_core::connection::guard::{self, Decision, UnlockMode, WriteInfo};
+use locus_core::connection::store::{DbKind, Env};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -236,7 +236,7 @@ impl Locus {
     /// Entry of every path that sends SQL on a connection.
     pub(crate) fn gate(&mut self, g: Gated, window: &mut Window, cx: &mut Context<Self>) {
         // A read-only SQLite file refuses every write: say so before any confirm dialog.
-        if g.conn.kind == locus_core::store::DbKind::Sqlite
+        if g.conn.kind == locus_core::connection::store::DbKind::Sqlite
             && g.conn.read_only
             && guard::WriteInfo::of(&g.classified).is_some()
         {
@@ -795,7 +795,7 @@ impl Locus {
     // ---- header chip and bar -------------------------------------------------
 
     fn chip_text(&self, c: &SavedConnection) -> String {
-        if c.kind == locus_core::store::DbKind::Sqlite && c.read_only {
+        if c.kind == locus_core::connection::store::DbKind::Sqlite && c.read_only {
             return t!("wavea.chip_ro").into_owned();
         }
         if c.env != Env::Prod {
@@ -823,7 +823,7 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let prod = c.env == Env::Prod;
         let locked = self.conn_locked(c);
-        let sqlite_ro = c.kind == locus_core::store::DbKind::Sqlite && c.read_only;
+        let sqlite_ro = c.kind == locus_core::connection::store::DbKind::Sqlite && c.read_only;
         let (bg, fg, icon) = if sqlite_ro {
             (t.on, t.tx3, "lock")
         } else if !prod {

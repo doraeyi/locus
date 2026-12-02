@@ -4,8 +4,8 @@ use locus_settings::datafile::{self, Loaded};
 use serde::de::DeserializeOwned;
 use std::path::PathBuf;
 
-use crate::store::SavedConnection;
-use crate::{history::Entry, saved::SavedQuery, spaces::SpacesFile};
+use crate::connection::store::SavedConnection;
+use crate::workspace::{history::Entry, saved::SavedQuery, spaces::SpacesFile};
 
 fn dir(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("locus-df2-{tag}-{}", std::process::id()));

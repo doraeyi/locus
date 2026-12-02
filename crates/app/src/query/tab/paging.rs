@@ -168,7 +168,7 @@ impl QueryTab {
         let b = ((self.pg.page as u64 + 1) * n).min(rows);
         let can_next = b < rows || self.pg.paused;
         // The footer text and the offered actions come from the one run-state mapping.
-        use locus_core::runview::State as Rs;
+        use locus_core::query::runview::State as Rs;
         let rv = self.status.read(cx).view();
         let color = match rv.state {
             Rs::PausedMore => theme.primary,

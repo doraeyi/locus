@@ -9,7 +9,7 @@ pub(crate) mod page;
 
 use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::*;
-use locus_core::store::{SavedConnection, Store};
+use locus_core::connection::store::{SavedConnection, Store};
 use locus_mcp::host::{ConfirmRequest, Event, Host};
 use parking_lot::RwLock;
 use std::cell::RefCell;
@@ -62,13 +62,13 @@ impl Drop for Slot {
 
 /// Events for `Locus` (it has the window and History).
 pub(crate) enum McpEvent {
-    History(locus_core::history::Entry),
+    History(locus_core::workspace::history::Entry),
     /// Show this confirmation. The dialog owns the `Rc`; drop it to deny.
     Confirm {
         conn: SavedConnection,
         client: String,
         sql: String,
-        info: locus_core::guard::WriteInfo,
+        info: locus_core::connection::guard::WriteInfo,
         slot: Rc<RefCell<Slot>>,
     },
     /// Nobody answered in time: close dialog `id` if it is still open.
@@ -96,7 +96,7 @@ impl Host for AppHost {
         if let Some(m) = self.shared.memory_passwords.read().as_ref() {
             return Ok(m.get(conn_id).cloned());
         }
-        locus_core::creds::read(conn_id).map_err(|e| e.to_string())
+        locus_core::connection::creds::read(conn_id).map_err(|e| e.to_string())
     }
     fn confirm(&self, req: ConfirmRequest) {
         // A closed channel drops `req`: its reply sender answers Deny.
@@ -262,7 +262,7 @@ impl Mcp {
             return Ok(());
         }
         if self.disk
-            && let Some(t) = locus_core::creds::read_mcp_token()
+            && let Some(t) = locus_core::connection::creds::read_mcp_token()
                 .map_err(|e| format!("token could not be read: {e}"))?
                 .filter(|t| !t.is_empty())
         {
@@ -271,7 +271,7 @@ impl Mcp {
         }
         let t = locus_mcp::guard::new_token()?;
         if self.disk {
-            locus_core::creds::write_mcp_token(&t)
+            locus_core::connection::creds::write_mcp_token(&t)
                 .map_err(|e| format!("token could not be saved: {e}"))?;
         }
         self.token = t;
@@ -326,7 +326,7 @@ impl Mcp {
     pub(crate) fn regenerate_token(&mut self, cx: &mut Context<Self>) {
         match locus_mcp::guard::new_token().and_then(|t| {
             if self.disk {
-                locus_core::creds::write_mcp_token(&t)
+                locus_core::connection::creds::write_mcp_token(&t)
                     .map_err(|e| format!("token could not be saved: {e}"))?;
             }
             Ok(t)

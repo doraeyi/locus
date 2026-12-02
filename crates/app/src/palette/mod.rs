@@ -7,8 +7,8 @@
 use crate::shell::scale::*;
 use crate::shell::*;
 use db_core::ObjectKind;
-use locus_core::palette_scope::{Match, Scope, fuzzy, parse_query};
-use locus_core::store::{DbKind, Env};
+use locus_core::connection::store::{DbKind, Env};
+use locus_core::util::palette_scope::{Match, Scope, fuzzy, parse_query};
 use std::ops::Range;
 
 // ---- command palette and settings -------------------------------------------
@@ -164,7 +164,7 @@ pub(crate) struct PalItem {
     badge: Option<(DbKind, bool)>,
     env: Option<Env>,
     /// Space colour (open tabs).
-    hue: Option<locus_core::space_theme::SpaceColor>,
+    hue: Option<locus_core::workspace::space_theme::SpaceColor>,
     /// Space icon (open tabs), shown instead of the hue dot when set.
     space_icon: Option<IconName>,
     target: Target,
@@ -952,7 +952,10 @@ impl Locus {
                 .find(|c| c.id == e.conn_id)
                 .map(|c| c.name.clone())
                 .unwrap_or_default();
-            it.detail = format!("{cn} · {}", locus_core::history::format_clock(e.at));
+            it.detail = format!(
+                "{cn} · {}",
+                locus_core::workspace::history::format_clock(e.at)
+            );
             history.push(it);
         }
         history
@@ -976,7 +979,7 @@ impl Locus {
             ));
             it.env = Some(c.env);
             conns.push(it);
-            if c.kind != locus_core::store::DbKind::Sqlite {
+            if c.kind != locus_core::connection::store::DbKind::Sqlite {
                 let mut a = PalItem::new(
                     Group::Connections,
                     t!("act.palette", name = c.name.clone()).into_owned(),

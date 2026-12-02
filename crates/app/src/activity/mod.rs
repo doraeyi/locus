@@ -1,13 +1,13 @@
 //! Server activity page tab (one per connection): sessions with auto-refresh
 //! and kill, server variables and status counters, read-only. The SQL and the
-//! row models live in `locus_core::activity`.
+//! row models live in `locus_core::connection::activity`.
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
-use locus_core::activity::{self as act, Engine, KillCmd, KillMode, Session, SortKey};
-use locus_core::pool::Slot;
-use locus_core::store::SavedConnection;
+use locus_core::connection::activity::{self as act, Engine, KillCmd, KillMode, Session, SortKey};
+use locus_core::connection::pool::Slot;
+use locus_core::connection::store::SavedConnection;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -49,19 +49,25 @@ enum Loaded {
     Pairs(Vec<(String, String)>),
 }
 
-async fn driver_of(src: &Source) -> Result<Arc<locus_core::driver::AnyDriver>, String> {
+async fn driver_of(src: &Source) -> Result<Arc<locus_core::connection::driver::AnyDriver>, String> {
     let mut g = src.slot.lock().await;
     if let Some(d) = g.as_ref() {
         return Ok(d.clone());
     }
-    let d = locus_core::driver::AnyDriver::connect(
+    let d = locus_core::connection::driver::AnyDriver::connect(
         &src.rt,
         &src.conn,
         src.password.clone(),
         src.ro.clone(),
     )
     .await
-    .map_err(|e| format!("{}: {}", locus_core::status::error_title(e.kind), e.message))?;
+    .map_err(|e| {
+        format!(
+            "{}: {}",
+            locus_core::query::status::error_title(e.kind),
+            e.message
+        )
+    })?;
     let d = Arc::new(d);
     *g = Some(d.clone());
     Ok(d)

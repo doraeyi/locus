@@ -13,10 +13,10 @@ use db_core::complete::{Fold, PrefixSlices, fold_ident, resolve_ident};
 use db_core::{ColumnInfo, Driver as _, ObjectKind, SchemaObject};
 use gpui_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
 use gpui_kit::*;
-use locus_core::driver::AnyDriver;
-use locus_core::joinsug::{self, Ctx, Rel};
-use locus_core::saved::{self, Snippet};
-use locus_core::sqlrefs::{is_word, table_refs, unquote};
+use locus_core::connection::driver::AnyDriver;
+use locus_core::query::joinsug::{self, Ctx, Rel};
+use locus_core::query::sqlrefs::{is_word, table_refs, unquote};
+use locus_core::workspace::saved::{self, Snippet};
 use lsp_types::{CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse};
 use parking_lot::Mutex;
 use rust_i18n::t;
@@ -149,7 +149,7 @@ pub type Cache = Arc<Mutex<HashMap<String, ConnCache>>>;
 pub struct Target {
     pub conn_id: Option<String>,
     /// The shared connection slot; empty until the connection is opened.
-    pub slot: Option<locus_core::pool::Slot>,
+    pub slot: Option<locus_core::connection::pool::Slot>,
     /// Names of the tab's client variables (`${name}`), kept from earlier runs.
     pub vars: Vec<String>,
 }
@@ -759,9 +759,9 @@ impl CompletionProvider for SqlCompletions {
             end: at(span.end),
         };
         // After `${`: names of the client variables (kept ones and `@set` lines of this text).
-        if let Some(typed) = locus_core::vars::completion_prefix(before) {
+        if let Some(typed) = locus_core::query::vars::completion_prefix(before) {
             let mut names = target.vars.clone();
-            for n in locus_core::vars::defined_names(&text.to_string()) {
+            for n in locus_core::query::vars::defined_names(&text.to_string()) {
                 if !names.contains(&n) {
                     names.push(n);
                 }
@@ -1219,7 +1219,7 @@ mod live_tests {
     #[ignore = "needs the local MariaDB (BENCH_DSN)"]
     fn mariadb_completion_still_lists_schemas_tables_and_columns() {
         let dsn = std::env::var("BENCH_DSN").expect("BENCH_DSN");
-        let (conn, password) = locus_core::store::parse_dsn(&dsn).expect("a mysql DSN");
+        let (conn, password) = locus_core::connection::store::parse_dsn(&dsn).expect("a mysql DSN");
         let db = conn.database.clone().expect("a database in the DSN");
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {

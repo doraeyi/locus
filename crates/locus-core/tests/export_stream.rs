@@ -8,10 +8,10 @@
 //! so no other test may allocate in the same binary meanwhile.
 
 use db_core::{Cell, Driver, Outcome, QueryEvent, QueryOptions};
-use locus_core::driver::AnyDriver;
-use locus_core::export::{Format, Spec};
-use locus_core::export_stream::{Cancel, End, Progress, export_query};
-use locus_core::store::Tls;
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::Tls;
+use locus_core::data_io::export::{Format, Spec};
+use locus_core::data_io::export_stream::{Cancel, End, Progress, export_query};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -31,7 +31,7 @@ fn dsn() -> String {
 }
 
 async fn mariadb() -> Arc<AnyDriver> {
-    let (mut c, pw) = locus_core::store::parse_dsn(&dsn()).expect("BENCH_DSN");
+    let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     Arc::new(

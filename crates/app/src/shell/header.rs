@@ -11,7 +11,8 @@ impl Locus {
         if let Some(page) = tab.read(cx).pageslot.kind {
             if matches!(
                 page,
-                locus_core::spaces::TabPage::Redis | locus_core::spaces::TabPage::Activity
+                locus_core::workspace::spaces::TabPage::Redis
+                    | locus_core::workspace::spaces::TabPage::Activity
             ) {
                 return self.render_redis_header(&tab, cx);
             }
@@ -27,8 +28,8 @@ impl Locus {
         // Stop only while rows are fetched or the server executes (`runview`); a
         // paused query offers Load more / Load all / Release in the result footer.
         let rv = tr.status.read(cx).view();
-        let busy = rv.button != locus_core::runview::Button::Run || tr.ap.applying;
-        let stopping = rv.button == locus_core::runview::Button::Stopping;
+        let busy = rv.button != locus_core::query::runview::Button::Run || tr.ap.applying;
+        let stopping = rv.button == locus_core::query::runview::Button::Stopping;
         let modified = tr.doc.modified;
         let title = tr.display_title(cx);
         let kind = tab_kind(tr);
@@ -65,7 +66,7 @@ impl Locus {
         // Run split button (Stop while a query runs or is paused).
         let prod = conn
             .as_ref()
-            .is_some_and(|c| c.env == locus_core::store::Env::Prod);
+            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let can_run = conn.is_some() && !is_diagram;
         // Explain needs an engine with a plan statement (Oracle: hidden for now).
         let can_explain = can_run && self.explain_engine(cx).is_some();

@@ -51,7 +51,7 @@ fn attach_console() {
 fn main() {
     locus_log::install_panic_hook(locus_paths::crash_log_file());
     // Empty when built without sidecar/bin/sidecar.exe; unpacked only when Oracle is first used.
-    locus_core::driver::set_embedded_sidecar(include_bytes!(concat!(
+    locus_core::connection::driver::set_embedded_sidecar(include_bytes!(concat!(
         env!("OUT_DIR"),
         "/sidecar.bin"
     )));
@@ -91,7 +91,7 @@ fn main() {
     let mode = scene.as_deref().unwrap_or("window");
     locus_log::info!(
         LOG => "locus {} starting mode={} max_level={} (override with LOCUS_LOG)",
-        locus_core::update::CURRENT,
+        locus_core::update::update::CURRENT,
         mode,
         log::max_level()
     );
@@ -152,12 +152,12 @@ fn main() {
             let persist = matches!(scene.as_deref(), Some("demo" | "history-type"))
                 && locus_paths::data_dir_override_is_set();
             let store = if scene.is_some() {
-                locus_core::store::Store::Memory {
+                locus_core::connection::store::Store::Memory {
                     passwords: Vec::new(),
                     persist,
                 }
             } else {
-                locus_core::store::Store::Disk
+                locus_core::connection::store::Store::Disk
             };
             #[cfg(feature = "dev")]
             let scene2 = scene.clone();
@@ -183,7 +183,8 @@ fn main() {
             }
             if after_update {
                 shell::toast::show(
-                    rust_i18n::t!("upd.updated", v = locus_core::update::CURRENT).to_string(),
+                    rust_i18n::t!("upd.updated", v = locus_core::update::update::CURRENT)
+                        .to_string(),
                     cx,
                 );
             }

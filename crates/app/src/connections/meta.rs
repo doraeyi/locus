@@ -5,7 +5,7 @@
 use crate::shell::scale::*;
 use crate::shell::theme::ConnState;
 use crate::shell::*;
-use locus_core::store::DbKind;
+use locus_core::connection::store::DbKind;
 
 #[derive(Default, Clone)]
 pub(crate) struct ConnMeta {
@@ -120,7 +120,7 @@ impl Locus {
         let mut failed = false;
         for t in tabs {
             let st = t.status.read(cx);
-            if st.phase == locus_core::status::Phase::Connecting {
+            if st.phase == locus_core::query::status::Phase::Connecting {
                 return (ConnState::Connecting, t!("state.connecting").into_owned());
             }
             if st.error.as_ref().is_some_and(|e| {

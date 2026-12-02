@@ -1,8 +1,8 @@
 //! What the app gives the server: saved connections, passwords, the
 //! Production confirmation dialog, and a place to report activity.
 
-use locus_core::guard::WriteInfo;
-use locus_core::store::SavedConnection;
+use locus_core::connection::guard::WriteInfo;
+use locus_core::connection::store::SavedConnection;
 
 /// A Production write waiting for the user's answer in Locus.
 pub struct ConfirmRequest {
@@ -31,7 +31,7 @@ pub enum Event {
         id: u64,
     },
     /// A `run_sql` / `explain` call finished: one History entry (`mcp_client` set).
-    History(locus_core::history::Entry),
+    History(locus_core::workspace::history::Entry),
     /// Nobody answered the confirmation `id` in time: close its dialog.
     ConfirmExpired {
         id: u64,

@@ -3,7 +3,7 @@
 
 use crate::host::{ConfirmRequest, Event, Host};
 use crate::tools::{Answer, Call, Core};
-use locus_core::store::{Env, McpAccess, SavedConnection};
+use locus_core::connection::store::{Env, McpAccess, SavedConnection};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
@@ -66,12 +66,12 @@ async fn sqlite_file(tag: &str, rows: usize) -> String {
             .as_nanos()
     ));
     let _ = std::fs::remove_file(&p);
-    locus_core::driver::create_sqlite_file(&p).unwrap();
+    locus_core::connection::driver::create_sqlite_file(&p).unwrap();
     let path = p.to_string_lossy().into_owned();
     // Fill it through a driver, outside MCP.
     {
-        let c = locus_core::store::sqlite_connection(&path);
-        let d = locus_core::driver::AnyDriver::connect(
+        let c = locus_core::connection::store::sqlite_connection(&path);
+        let d = locus_core::connection::driver::AnyDriver::connect(
             &tokio::runtime::Handle::current(),
             &c,
             String::new(),
@@ -100,7 +100,7 @@ async fn sqlite_file(tag: &str, rows: usize) -> String {
 }
 
 fn conn(id: &str, name: &str, path: &str, env: Env, mcp: Option<McpAccess>) -> SavedConnection {
-    let mut c = locus_core::store::sqlite_connection(path);
+    let mut c = locus_core::connection::store::sqlite_connection(path);
     c.id = id.into();
     c.name = name.into();
     c.env = env;
@@ -308,7 +308,7 @@ async fn read_only_also_holds_on_the_server_side() {
         client: "t",
         ct: &ct,
     };
-    let d = locus_core::driver::AnyDriver::connect(
+    let d = locus_core::connection::driver::AnyDriver::connect(
         &tokio::runtime::Handle::current(),
         &c,
         String::new(),
@@ -407,7 +407,7 @@ async fn confirmation_waits_sixty_seconds() {
     let core = Core::new(host.clone(), tokio::runtime::Handle::current());
     assert_eq!(core.confirm_timeout, Duration::from_secs(60));
     let c = conn("p", "prod", "x.db", Env::Prod, Some(McpAccess::ReadWrite));
-    let info = locus_core::guard::WriteInfo {
+    let info = locus_core::connection::guard::WriteInfo {
         keywords: vec!["DELETE".into()],
         count: 1,
         missing_where: true,
@@ -633,7 +633,10 @@ async fn a_cancelled_call_sends_nothing_and_shows_as_cancelled() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(h.status(), locus_core::history::Status::Cancelled);
+    assert_eq!(
+        h.status(),
+        locus_core::workspace::history::Status::Cancelled
+    );
     let n = tool(
         &f.core,
         "run_sql",

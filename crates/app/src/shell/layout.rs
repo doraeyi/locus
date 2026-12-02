@@ -350,7 +350,7 @@ impl Locus {
             .unwrap_or(t.tx5);
         let prod = conn
             .as_ref()
-            .is_some_and(|c| c.env == locus_core::store::Env::Prod);
+            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let col = s.accent(cx);
         let drag = TabDrag {
             id: tab_id.to_string(),

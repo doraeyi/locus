@@ -2,7 +2,7 @@
 //! sends raw commands and shows the reply as a tree. Dangerous commands ask
 //! first; writes are blocked on a locked Production connection.
 use super::*;
-use locus_core::redis::{self as core, CmdClass, LineKind, ReplyLine};
+use locus_core::redis::redis::{self as core, CmdClass, LineKind, ReplyLine};
 
 const MAX_REPLY_LINES: usize = 300;
 const MAX_KEPT_LINES: usize = 2_000;

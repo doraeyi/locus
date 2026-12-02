@@ -22,6 +22,7 @@ snapshot and a fresh resolve breaks the build.
 
 See [docs/logging.md](docs/logging.md) for log locations, `LOCUS_LOG` / `settings.json` filters, and `locus-log` usage.
 See [docs/configuration.md](docs/configuration.md) for all settings files and environment variables.
+See [docs/architecture.md](docs/architecture.md) for workspace and locus-core dependency layers.
 
 ## Before a pull request
 

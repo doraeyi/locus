@@ -4,9 +4,9 @@ use super::console::Console;
 use super::info::InfoPage;
 use super::workspace::RedisTab;
 use super::*;
-use locus_core::redis::Spec;
-use locus_core::spaces::TabPage;
-use locus_core::store::DbKind;
+use locus_core::connection::store::DbKind;
+use locus_core::redis::redis::Spec;
+use locus_core::workspace::spaces::TabPage;
 
 /// The DB a workspace spec stands for (`None` for console / info tabs).
 fn workspace_db(s: &Spec) -> Option<u8> {
@@ -132,7 +132,7 @@ impl Locus {
         Ok(Ctx {
             conn_id: c.id.clone(),
             name: c.name.clone(),
-            cfg: locus_core::redis::config(c, password),
+            cfg: locus_core::redis::redis::config(c, password),
             rt: self.pool.rt().clone(),
             ro,
         })
@@ -329,7 +329,7 @@ impl Locus {
                     .child(hint),
             )
             .when_some(
-                conn.filter(|c| c.env != locus_core::store::Env::Dev),
+                conn.filter(|c| c.env != locus_core::connection::store::Env::Dev),
                 |h, c| {
                     let (bg, fg) = crate::shell::theme::env_colors(c.env, cx);
                     h.child(

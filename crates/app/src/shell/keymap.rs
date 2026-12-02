@@ -1,5 +1,5 @@
 //! Keyboard shortcuts as GPUI actions: the `locus::*` actions, their default
-//! bindings (table in `locus_core::keymap`), the user's `keymap.json`, and the
+//! bindings (table in `locus_core::util::keymap`), the user's `keymap.json`, and the
 //! key text the palette and Settings show (read from the live keymap, so it
 //! always matches what the keyboard does).
 //!
@@ -7,7 +7,7 @@
 //! `Workspace`); actions bubble up to it from the focused element. The
 //! results grid's keys are handled by the query tab (context `Grid`).
 use super::*;
-use locus_core::keymap as km;
+use locus_core::util::keymap as km;
 use std::rc::Rc;
 
 macro_rules! commands {
@@ -157,7 +157,7 @@ fn binding(
     KeyBinding::load(keys, action, pred, false, None, cx).map_err(|e| format!("\"{keys}\": {e}"))
 }
 
-/// The default bindings, built from `locus_core::keymap::default_bindings`.
+/// The default bindings, built from `locus_core::util::keymap::default_bindings`.
 pub(crate) fn defaults(cx: &App) -> Vec<KeyBinding> {
     km::default_bindings()
         .into_iter()

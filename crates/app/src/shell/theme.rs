@@ -14,14 +14,14 @@
 //! `style::window_bg`) are translucent; popups are `pop` at `POP_ALPHA`.
 //!
 //! Text colours: `tx`..`tx4` are all >= 4.5 : 1 on every surface (tested in
-//! `locus_core::colors`); `tx5` is decoration only. Use `acc_text`,
+//! `locus_core::util::colors`); `tx5` is decoration only. Use `acc_text`,
 //! `grn_text`, `yel_text`, `red_text` when the colour is *text*; `acc`, `grn`,
 //! `yel`, `red` stay for fills, strokes and icons.
 
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::*;
-use locus_core::colors::{DARK as PD, LIGHT as PL, Pal};
-use locus_core::store::{DbKind, Env};
+use locus_core::connection::store::{DbKind, Env};
+use locus_core::util::colors::{DARK as PD, LIGHT as PL, Pal};
 use std::sync::LazyLock;
 
 fn hex(v: u32) -> Hsla {

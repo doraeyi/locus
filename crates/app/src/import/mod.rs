@@ -1,21 +1,21 @@
 //! Import wizard: a CSV / TSV / spreadsheet file into an existing table or a
 //! new one. Steps: file (format, preview) → mapping → options → run.
 //! The logic (reading, conversion, SQL, the run itself) is
-//! `locus_core::import`; this is the dialog around it. The write goes
+//! `locus_core::data_io::import`; this is the dialog around it. The write goes
 //! through the Production gate (`Locus::gate`) before it starts.
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use db_core::Driver as _;
 use gpui_kit::component::Disableable as _;
-use locus_core::driver::AnyDriver;
-use locus_core::import::infer::infer_columns;
-use locus_core::import::source::{self, CsvOptions, Preview, SourceSpec};
-use locus_core::import::{
+use locus_core::connection::driver::AnyDriver;
+use locus_core::data_io::import::infer::infer_columns;
+use locus_core::data_io::import::source::{self, CsvOptions, Preview, SourceSpec};
+use locus_core::data_io::import::{
     self, ColumnMap, ConvertOptions, DateFormat, ImportJob, ImportOptions, OnError, Progress,
     Report, TargetColumn, TxScope,
 };
-use locus_core::txn::Engine;
+use locus_core::query::txn::Engine;
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -84,7 +84,7 @@ impl Locus {
         let Some(conn) = self.conns.iter().find(|c| c.id == conn_id).cloned() else {
             return;
         };
-        if conn.kind == locus_core::store::DbKind::Redis {
+        if conn.kind == locus_core::connection::store::DbKind::Redis {
             return;
         }
         let Some(driver) = self.pool.open_driver(&conn_id) else {

@@ -4,7 +4,7 @@
 use super::*;
 use crate::shell::menu;
 use gpui_kit::component::Disableable as _;
-use locus_core::redis::{self as core, KeyTree, TreeRow};
+use locus_core::redis::redis::{self as core, KeyTree, TreeRow};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -486,7 +486,10 @@ impl Browser {
                         .flex_none()
                         .text_size(px(TX_XS))
                         .text_color(t.tx4)
-                        .child(format!("({})", locus_core::fmt::count(r.count as u64))),
+                        .child(format!(
+                            "({})",
+                            locus_core::util::fmt::count(r.count as u64)
+                        )),
                 )
             })
             .when(!ttl.is_empty(), |d| {
@@ -520,7 +523,7 @@ impl Browser {
     /// Right-click menu of a key row (copy, rename, TTL, delete) or of a folder (delete by prefix).
     fn row_menu(
         me: WeakEntity<Self>,
-        rp: locus_core::redis::TreeRow,
+        rp: locus_core::redis::redis::TreeRow,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
         move |menu: PopupMenu, _, _| {
             if rp.is_folder {
@@ -786,13 +789,13 @@ impl Browser {
         let scanned = match self.dbsize {
             Some(total) => t!(
                 "redis2.scanned",
-                n = locus_core::fmt::count(self.keys.len() as u64),
-                total = locus_core::fmt::count(total)
+                n = locus_core::util::fmt::count(self.keys.len() as u64),
+                total = locus_core::util::fmt::count(total)
             )
             .into_owned(),
             None => t!(
                 "redis.keys_loaded",
-                loaded = locus_core::fmt::count(self.keys.len() as u64)
+                loaded = locus_core::util::fmt::count(self.keys.len() as u64)
             )
             .into_owned(),
         };

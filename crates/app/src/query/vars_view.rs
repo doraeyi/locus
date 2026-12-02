@@ -1,5 +1,5 @@
 //! "Show variables": the client-side variables of the active tab (`@set name =
-//! value`, `${name}`; see `locus_core::vars`) in a dialog. Each row can be
+//! value`, `${name}`; see `locus_core::query::vars`) in a dialog. Each row can be
 //! edited or deleted; a last row adds a new variable. Palette command only.
 use crate::shell::scale::*;
 use crate::shell::*;

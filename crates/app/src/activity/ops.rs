@@ -1,7 +1,7 @@
 //! Server activity tabs in the shell: opening (one per connection), the view
 //! of a restored tab, the visibility timer, the kill confirm and the gate.
 use super::*;
-use locus_core::spaces::TabPage;
+use locus_core::workspace::spaces::TabPage;
 
 impl Locus {
     /// Opens (or shows) the Server activity tab of a connection.
@@ -75,7 +75,7 @@ impl Locus {
         let redis = (engine == Engine::Redis).then(|| crate::redis::Ctx {
             conn_id: conn.id.clone(),
             name: conn.name.clone(),
-            cfg: locus_core::redis::config(&conn, password.clone()),
+            cfg: locus_core::redis::redis::config(&conn, password.clone()),
             rt: rt.clone(),
             ro: ro.clone(),
         });
@@ -165,7 +165,8 @@ impl Locus {
             return;
         };
         let me = cx.entity().downgrade();
-        let typed_name = (conn.kind == locus_core::store::DbKind::Oracle).then(|| s.label());
+        let typed_name =
+            (conn.kind == locus_core::connection::store::DbKind::Oracle).then(|| s.label());
         let typed = cx.new(|cx| InputState::new(window, cx));
         let first = std::cell::Cell::new(true);
         let title = if mode == KillMode::Query {
@@ -271,7 +272,7 @@ impl Locus {
         &mut self,
         tab: Entity<QueryTab>,
         view: Entity<ActivityPage>,
-        conn: locus_core::store::SavedConnection,
+        conn: locus_core::connection::store::SavedConnection,
         cmd: KillCmd,
         window: &mut Window,
         cx: &mut Context<Self>,

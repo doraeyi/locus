@@ -3,60 +3,110 @@
 //!
 //! Strings come from `crates/app/locales` (the same files the app embeds);
 //! the language is the process-wide `rust_i18n::set_locale` the app sets.
+//!
+//! Modules are grouped into one-way dependency layers. A layer may depend on
+//! folders to its left, but never folders to its right:
+//! `util` -> `grid` -> `connection` -> `query` ->
+//! `redis` / `data_io` / `workspace` / `update`.
+//! The right-hand folders are peers and must not depend on one another.
 
 rust_i18n::i18n!("../app/locales", fallback = "en");
 
-pub mod activity;
-pub mod apply;
-pub mod audit;
-pub mod colfilter;
-pub mod colfilter_store;
-pub mod colors;
 pub mod config_adapter;
-pub mod copyfmt;
-pub mod creds;
 #[cfg(test)]
 mod datafile_tests;
-pub mod driver;
-pub mod export;
-pub mod export_stream;
-#[cfg(test)]
-mod export_tests;
-mod export_xlsx;
-pub mod fknav;
-pub mod fmt;
-pub mod groups;
-pub mod guard;
-pub mod hexfmt;
-pub mod history;
-pub mod import;
-pub mod joinsug;
-pub mod keymap;
 mod locale_keys;
-pub mod palette_scope;
-pub mod params;
-pub mod plan;
-pub mod pool;
+
+pub mod connection;
+pub mod data_io;
+pub mod grid;
+pub mod query;
 pub mod redis;
-pub mod redis_edit;
-pub mod rename;
-pub mod rowcap;
-pub mod rowfilter;
-pub mod runview;
-pub mod saved;
-pub mod selstats;
-pub mod snippet;
-pub mod space_theme;
-pub mod spaces;
-pub mod split;
-pub mod sqlrefs;
-pub mod sshcfg;
-pub mod status;
-pub mod store;
-pub mod tabfit;
-pub mod tunnel;
-pub mod txn;
 pub mod update;
-pub mod update_install;
-pub mod vars;
-pub mod viewer;
+pub mod util;
+pub mod workspace;
+
+#[cfg(test)]
+mod dependency_order_test {
+    use std::fs;
+    use std::path::Path;
+
+    const RANK: &[(&str, usize)] = &[
+        ("util", 0),
+        ("grid", 1),
+        ("connection", 2),
+        ("query", 3),
+        ("redis", 4),
+        ("data_io", 5),
+        ("workspace", 6),
+        ("update", 7),
+    ];
+
+    fn rank(folder: &str) -> Option<usize> {
+        RANK.iter()
+            .find_map(|(name, rank)| (*name == folder).then_some(*rank))
+    }
+
+    fn refs(path: &Path) -> Vec<String> {
+        let text = fs::read_to_string(path).unwrap();
+        text.lines()
+            .filter_map(|line| {
+                let start = line.find("crate::")?;
+                let tail = &line[start + 7..];
+                let end = tail
+                    .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .unwrap_or(tail.len());
+                Some(tail[..end].to_string())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn locus_core_folders_are_in_one_way_order() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut violations = Vec::new();
+
+        fn visit(dir: &Path, violations: &mut Vec<String>, src: &Path) {
+            for entry in fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    visit(&path, violations, src);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let relative = path.strip_prefix(src).unwrap();
+                    let source_folder = relative
+                        .components()
+                        .next()
+                        .and_then(|part| part.as_os_str().to_str());
+                    let Some(source_folder) = source_folder.filter(|name| rank(name).is_some())
+                    else {
+                        continue;
+                    };
+                    let source_rank = rank(source_folder).unwrap();
+                    for target in refs(&path) {
+                        if let Some(target_rank) = rank(&target)
+                            && (target_rank > source_rank
+                                || (target_rank >= 4
+                                    && source_rank >= 4
+                                    && target_rank != source_rank))
+                        {
+                            violations.push(format!(
+                                "{} -> {} ({} -> {})",
+                                relative.display(),
+                                target,
+                                source_folder,
+                                target
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        visit(&src, &mut violations, &src);
+        assert!(
+            violations.is_empty(),
+            "locus-core dependency violations:\n{}",
+            violations.join("\n")
+        );
+    }
+}

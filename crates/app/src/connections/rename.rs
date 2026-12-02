@@ -1,5 +1,5 @@
 //! Rename of a table or view from the schema tree (F2): builds the engine's statement
-//! (`locus_core::rename`), sends it through the Production gate, and tells the tree and the
+//! (`locus_core::query::rename`), sends it through the Production gate, and tells the tree and the
 //! open Structure tabs what happened.
 use super::objects::RenameReq;
 use crate::shell::*;
@@ -7,7 +7,10 @@ use db_core::{DbError, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions
 use std::rc::Rc;
 
 /// Sends one statement as text and waits for its end.
-async fn run_text(driver: &locus_core::driver::AnyDriver, sql: String) -> Result<(), DbError> {
+async fn run_text(
+    driver: &locus_core::connection::driver::AnyDriver,
+    sql: String,
+) -> Result<(), DbError> {
     let mut h = driver.query(sql, QueryOptions::default());
     while let Some(ev) = h.next().await {
         match ev {
@@ -68,7 +71,7 @@ impl Locus {
             return self.rename_failed(&req, t!("error.no_connection").to_string(), window, cx);
         };
         let dialect = crate::results::ui::dialect_of(Some(&driver));
-        let Some(sql) = locus_core::rename::statement(
+        let Some(sql) = locus_core::query::rename::statement(
             dialect,
             req.kind,
             &req.schema,
@@ -95,7 +98,7 @@ impl Locus {
     fn gate_rename(
         &mut self,
         req: RenameReq,
-        conn: locus_core::store::SavedConnection,
+        conn: locus_core::connection::store::SavedConnection,
         sql: String,
         window: &mut Window,
         cx: &mut Context<Self>,

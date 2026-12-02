@@ -522,7 +522,7 @@ impl SettingsPage {
                         let label = if n == 0 {
                             t!("limit.unlimited").into_owned()
                         } else {
-                            locus_core::fmt::count(n)
+                            locus_core::util::fmt::count(n)
                         };
                         c!(
                             format!("limit-{n}"),
@@ -541,7 +541,7 @@ impl SettingsPage {
                         let label = if n == 0 {
                             t!("settings.no_cap").into_owned()
                         } else {
-                            locus_core::fmt::count(n)
+                            locus_core::util::fmt::count(n)
                         };
                         c!(
                             format!("cap-{n}"),
@@ -602,7 +602,7 @@ impl SettingsPage {
             }
             // Stored either way: the default depends on the build (on for an RC).
             Ctl::UpdateBeta => {
-                let on = s.update_beta(locus_core::update::current_is_prerelease());
+                let on = s.update_beta(locus_core::update::update::current_is_prerelease());
                 vec![
                     c!(
                         "upd-beta-on".into(),
@@ -620,29 +620,29 @@ impl SettingsPage {
             }
             Ctl::ParamEnabled => Self::on_off(
                 "pe",
-                locus_core::params::ParamOpts::from(s).enabled,
+                locus_core::query::params::ParamOpts::from(s).enabled,
                 |s, v| s.param_enabled = Some(v),
             ),
             Ctl::ParamColon => Self::on_off(
                 "pc",
-                locus_core::params::ParamOpts::from(s).colon,
+                locus_core::query::params::ParamOpts::from(s).colon,
                 |s, v| s.param_colon = Some(v),
             ),
-            Ctl::ParamAt => {
-                Self::on_off("pa", locus_core::params::ParamOpts::from(s).at, |s, v| {
-                    s.param_at = Some(v)
-                })
-            }
+            Ctl::ParamAt => Self::on_off(
+                "pa",
+                locus_core::query::params::ParamOpts::from(s).at,
+                |s, v| s.param_at = Some(v),
+            ),
             Ctl::ParamDollar => Self::on_off(
                 "pd",
-                locus_core::params::ParamOpts::from(s).dollar,
+                locus_core::query::params::ParamOpts::from(s).dollar,
                 |s, v| s.param_dollar = Some(v),
             ),
-            Ctl::ParamAnon => {
-                Self::on_off("pq", locus_core::params::ParamOpts::from(s).anon, |s, v| {
-                    s.param_anon = Some(v)
-                })
-            }
+            Ctl::ParamAnon => Self::on_off(
+                "pq",
+                locus_core::query::params::ParamOpts::from(s).anon,
+                |s, v| s.param_anon = Some(v),
+            ),
             Ctl::Count => {
                 let nc = s.no_count;
                 vec![
@@ -1083,7 +1083,7 @@ impl SettingsPage {
                             .child(div().text_color(t.tx3).child(tag.into_owned())),
                     );
                 rows.push(head.into_any_element());
-                rows.push(line(2000, lv, locus_core::update::CURRENT));
+                rows.push(line(2000, lv, locus_core::update::update::CURRENT));
                 rows.push(line(2001, ll.into_owned(), "AGPL-3.0-only"));
             }
             let (lu, la) = (t!("upd.label").into_owned(), t!("upd.auto").into_owned());

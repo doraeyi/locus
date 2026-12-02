@@ -1,11 +1,11 @@
 //! The shared query-history store (an entity, so the History tab and the
 //! palette see new entries). The entries, filtering and formatting are in
-//! `locus_core::history`; the History tab is `page.rs`.
+//! `locus_core::workspace::history`; the History tab is `page.rs`.
 
 pub mod page;
 
 use gpui_kit::*;
-use locus_core::history::{Entry, load, push_capped, save};
+use locus_core::workspace::history::{Entry, load, push_capped, save};
 use std::time::Duration;
 
 /// Emitted after each added entry.

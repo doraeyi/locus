@@ -23,11 +23,15 @@ impl Locus {
         let data = self.blank_tab(None, cx);
         let tab = self.make_tab(&data, window, cx);
         self.spaces.push(Space {
-            id: locus_core::store::new_id(),
+            id: locus_core::connection::store::new_id(),
             name: t!("space.new_name", n = (n + 1).to_string()).into_owned(),
             color: n % SPACE_HUES.len(),
             icon: None,
-            theme: locus_core::space_theme::SpaceTheme::of(n % SPACE_HUES.len(), None, None),
+            theme: locus_core::workspace::space_theme::SpaceTheme::of(
+                n % SPACE_HUES.len(),
+                None,
+                None,
+            ),
             connections: Vec::new(),
             tabs: vec![tab],
             layout: Layout::Tab(data.id),

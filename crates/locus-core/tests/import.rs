@@ -1,18 +1,18 @@
-//! Import (`locus_core::import`) against SQLite (temp file, always runs)
+//! Import (`locus_core::data_io::import`) against SQLite (temp file, always runs)
 //! and the local MariaDB (`BENCH_DSN`; start it first). MariaDB uses the
 //! schema `wbimport`, created and dropped by the test. Fixtures are written by
 //! the test into a temp directory.
 
 use db_core::{Cell, Driver, Outcome, QueryEvent, QueryOptions};
-use locus_core::driver::AnyDriver;
-use locus_core::import::infer::infer_columns;
-use locus_core::import::source::{self, CsvOptions, SourceSpec};
-use locus_core::import::{
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::{DbKind, SavedConnection, Tls};
+use locus_core::data_io::import::infer::infer_columns;
+use locus_core::data_io::import::source::{self, CsvOptions, SourceSpec};
+use locus_core::data_io::import::{
     ColumnMap, ConvertOptions, ImportJob, ImportOptions, OnError, Report, TargetKind, TxScope,
     plan_new_table, run,
 };
-use locus_core::store::{DbKind, SavedConnection, Tls};
-use locus_core::txn::Engine;
+use locus_core::query::txn::Engine;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -103,7 +103,7 @@ struct Target {
 
 impl Target {
     fn q(&self, table: &str) -> String {
-        locus_core::import::sqlgen::qualified(self.engine, self.schema.as_deref(), table)
+        locus_core::data_io::import::sqlgen::qualified(self.engine, self.schema.as_deref(), table)
     }
     /// Does the table exist? (a count that fails means no)
     async fn exists(&self, table: &str) -> bool {
@@ -184,7 +184,7 @@ async fn check_people(t: &Target, table: &str) {
             &*t.d,
             &format!(
                 "SELECT {} FROM {q} WHERE id = 2",
-                locus_core::import::sqlgen::quote_ident(t.engine, "姓名")
+                locus_core::data_io::import::sqlgen::quote_ident(t.engine, "姓名")
             )
         )
         .await,
@@ -522,7 +522,7 @@ async fn sqlite_import() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mariadb_import() {
-    let (mut c, pw) = locus_core::store::parse_dsn(&dsn()).expect("BENCH_DSN");
+    let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     let d = Arc::new(

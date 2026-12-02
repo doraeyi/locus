@@ -15,7 +15,7 @@ impl Locus {
         let tools = self.diagram_tools(&tab, cx);
         let prod = conn
             .as_ref()
-            .is_some_and(|c| c.env == locus_core::store::Env::Prod);
+            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         h_flex()
             .id("card-header")
             .flex_none()

@@ -63,7 +63,7 @@ impl QueryTab {
             s.set_phase(Phase::Connecting, cx)
         });
         let limit = self.limit;
-        let tx_classes = locus_core::txn::classify(&sql);
+        let tx_classes = locus_core::query::txn::classify(&sql);
         let tx_manual = self.tx.manual();
         let tx_begin = self.tx.needs_begin(&tx_classes);
         let tx_sess = self.txn.session.clone();
@@ -92,7 +92,7 @@ impl QueryTab {
                 let mut g = slot.lock().await;
                 match g.as_ref() {
                     Some(d) => d.clone(),
-                    None => match locus_core::driver::AnyDriver::connect(&rt, &conn, password, ro).await {
+                    None => match locus_core::connection::driver::AnyDriver::connect(&rt, &conn, password, ro).await {
                         Ok(d) => {
                             let d = Arc::new(d);
                             *g = Some(d.clone());
@@ -211,14 +211,17 @@ impl QueryTab {
         self.cv_begin(sql, conn);
         self.trace.count_ctx = Some((
             match conn.kind {
-                locus_core::store::DbKind::Postgres => db_core::sql::SqlDialect::Postgres,
-                locus_core::store::DbKind::Oracle => db_core::sql::SqlDialect::Oracle,
-                locus_core::store::DbKind::Sqlite | locus_core::store::DbKind::SqlServer => {
+                locus_core::connection::store::DbKind::Postgres => {
+                    db_core::sql::SqlDialect::Postgres
+                }
+                locus_core::connection::store::DbKind::Oracle => db_core::sql::SqlDialect::Oracle,
+                locus_core::connection::store::DbKind::Sqlite
+                | locus_core::connection::store::DbKind::SqlServer => {
                     db_core::sql::SqlDialect::Sqlite
                 }
                 _ => db_core::sql::SqlDialect::Mysql,
             },
-            conn.env == locus_core::store::Env::Prod,
+            conn.env == locus_core::connection::store::Env::Prod,
         ));
         self.ap.error = None;
         self.has_run = true;
@@ -232,9 +235,9 @@ impl QueryTab {
         self.pg.pager_tx = None;
         self.pg.idle_task = None;
         self.pg.rows_cap = crate::settings::get(cx).rows_cap();
-        self.pg.row_cap = locus_core::rowcap::RowCap::new(self.pg.rows_cap);
+        self.pg.row_cap = locus_core::grid::rowcap::RowCap::new(self.pg.rows_cap);
         self.sync_status(cx);
-        self.run_at = locus_core::history::now_secs();
+        self.run_at = locus_core::workspace::history::now_secs();
         self.slot = Some(slot.clone());
     }
 
@@ -263,7 +266,7 @@ impl QueryTab {
 
     pub(super) fn query_started(
         &mut self,
-        driver: Arc<locus_core::driver::AnyDriver>,
+        driver: Arc<locus_core::connection::driver::AnyDriver>,
         canceller: Canceller,
         cx: &mut Context<Self>,
     ) {
@@ -591,7 +594,7 @@ impl QueryTab {
                 .run_written
                 .take()
                 .unwrap_or_else(|| (self.last_sql.clone(), Vec::new()));
-            cx.emit(TabEvent::Finished(locus_core::history::Entry {
+            cx.emit(TabEvent::Finished(locus_core::workspace::history::Entry {
                 conn_id,
                 sql,
                 at: self.run_at,
@@ -750,15 +753,15 @@ impl QueryTab {
 async fn manual_runner(
     this: &WeakEntity<QueryTab>,
     cx: &mut AsyncWindowContext,
-    driver: &Arc<locus_core::driver::AnyDriver>,
-    tx_sess: Option<locus_core::txn::TxSession>,
+    driver: &Arc<locus_core::connection::driver::AnyDriver>,
+    tx_sess: Option<locus_core::query::txn::TxSession>,
     tx_conn: &str,
     tx_begin: bool,
     tx_classes: Vec<db_core::classify::Classified>,
 ) -> Option<Arc<dyn db_core::Driver>> {
     let session = match tx_sess {
         Some(s) => s,
-        None => match locus_core::txn::TxSession::open(driver, tx_conn).await {
+        None => match locus_core::query::txn::TxSession::open(driver, tx_conn).await {
             Ok(s) => s,
             Err(e) => {
                 let _ = this.update_in(cx, |this, window, cx| {

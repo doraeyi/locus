@@ -153,7 +153,7 @@ impl Locus {
         if let Some(cur) = cc.and_then(|cc| cc.current.clone().flatten()) {
             return Some(cur);
         }
-        if c.kind == locus_core::store::DbKind::Mysql
+        if c.kind == locus_core::connection::store::DbKind::Mysql
             && let Some(d) = c.database.clone().filter(|d| !d.is_empty())
         {
             return Some(d);
@@ -279,7 +279,10 @@ impl Locus {
                 match g.as_ref() {
                     Some(d) => Ok(d.clone()),
                     None => {
-                        match locus_core::driver::AnyDriver::connect(&rt, &conn, password, ro).await
+                        match locus_core::connection::driver::AnyDriver::connect(
+                            &rt, &conn, password, ro,
+                        )
+                        .await
                         {
                             Ok(d) => {
                                 let d = Arc::new(d);
@@ -296,7 +299,7 @@ impl Locus {
                 Err(e) => {
                     t.dgm.error = Some(format!(
                         "{}: {}",
-                        locus_core::status::error_title(e.kind),
+                        locus_core::query::status::error_title(e.kind),
                         e.message
                     ));
                     cx.notify();

@@ -12,12 +12,12 @@ use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::copyfmt::{self, Dialect, Format};
-use locus_core::fmt;
-use locus_core::plan::{self, Basis, Engine, Plan};
-use locus_core::pool::Slot;
-use locus_core::status::Phase;
-use locus_core::store::SavedConnection;
+use locus_core::connection::pool::Slot;
+use locus_core::connection::store::SavedConnection;
+use locus_core::query::plan::{self, Basis, Engine, Plan};
+use locus_core::query::status::Phase;
+use locus_core::util::copyfmt::{self, Dialect, Format};
+use locus_core::util::fmt;
 use rust_i18n::t;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -102,12 +102,12 @@ fn cell_text(c: Cell<'_>) -> Option<String> {
     }
 }
 
-pub(crate) fn dialect_of(d: Option<&Arc<locus_core::driver::AnyDriver>>) -> Dialect {
+pub(crate) fn dialect_of(d: Option<&Arc<locus_core::connection::driver::AnyDriver>>) -> Dialect {
     match d.map(|d| &**d) {
-        Some(locus_core::driver::AnyDriver::Postgres(_)) => Dialect::Postgres,
-        Some(locus_core::driver::AnyDriver::Oracle(_)) => Dialect::Oracle,
-        Some(locus_core::driver::AnyDriver::Sqlite(_)) => Dialect::Sqlite,
-        Some(locus_core::driver::AnyDriver::SqlServer(_)) => Dialect::SqlServer,
+        Some(locus_core::connection::driver::AnyDriver::Postgres(_)) => Dialect::Postgres,
+        Some(locus_core::connection::driver::AnyDriver::Oracle(_)) => Dialect::Oracle,
+        Some(locus_core::connection::driver::AnyDriver::Sqlite(_)) => Dialect::Sqlite,
+        Some(locus_core::connection::driver::AnyDriver::SqlServer(_)) => Dialect::SqlServer,
         _ => Dialect::Mysql,
     }
 }
@@ -339,7 +339,10 @@ impl QueryTab {
                 match g.as_ref() {
                     Some(d) => d.clone(),
                     None => {
-                        match locus_core::driver::AnyDriver::connect(&rt, &conn, password, ro).await
+                        match locus_core::connection::driver::AnyDriver::connect(
+                            &rt, &conn, password, ro,
+                        )
+                        .await
                         {
                             Ok(d) => {
                                 let d = Arc::new(d);
@@ -442,7 +445,7 @@ trait KindText {
 
 impl KindText for ErrorKind {
     fn to_string_lossy(self) -> String {
-        locus_core::status::error_title(self)
+        locus_core::query::status::error_title(self)
     }
 }
 
@@ -609,7 +612,7 @@ impl QueryTab {
     }
 
     /// The strip: tabs on the left, filter / copy / export / relations on the right.
-    /// The result tabs share the left room (`locus_core::tabfit`); the right side keeps its size:
+    /// The result tabs share the left room (`locus_core::util::tabfit`); the right side keeps its size:
     /// narrower, the buttons lose their labels, then fold into a "⋯" menu.
     pub fn render_strip(
         &self,
@@ -768,10 +771,10 @@ impl QueryTab {
             .iter()
             .map(|(_, label, count, _)| {
                 2.0 * S5
-                    + locus_core::tabfit::text_w(label)
+                    + locus_core::util::tabfit::text_w(label)
                     + count
                         .as_ref()
-                        .map_or(0.0, |c| S3 + locus_core::tabfit::text_w(c) * 0.85)
+                        .map_or(0.0, |c| S3 + locus_core::util::tabfit::text_w(c) * 0.85)
             })
             .collect();
         let active_left = tabs.iter().position(|x| x.3);
@@ -780,13 +783,14 @@ impl QueryTab {
             let (_, label, count, _) = &tabs[i];
             let head: String = label.chars().take(12).collect();
             2.0 * S5
-                + locus_core::tabfit::text_w(&head)
+                + locus_core::util::tabfit::text_w(&head)
                 + count
                     .as_ref()
-                    .map_or(0.0, |c| S3 + locus_core::tabfit::text_w(c) * 0.85)
+                    .map_or(0.0, |c| S3 + locus_core::util::tabfit::text_w(c) * 0.85)
         };
         let active_min = active_left.map_or(0.0, min_of).min(220.0);
-        let fit = locus_core::tabfit::fit(&natural, active_left, active_min, self.ui.tabs_w.get());
+        let fit =
+            locus_core::util::tabfit::fit(&natural, active_left, active_min, self.ui.tabs_w.get());
         let me = cx.entity().downgrade();
         let list = tabs.clone();
         let mut left = h_flex()
@@ -795,7 +799,7 @@ impl QueryTab {
             .flex_1()
             .min_w(px(active_min
                 + if n_left > 1 {
-                    locus_core::tabfit::OVERFLOW_W
+                    locus_core::util::tabfit::OVERFLOW_W
                 } else {
                     0.0
                 }))
@@ -825,14 +829,14 @@ impl QueryTab {
             let label = if tabs
                 .iter()
                 .enumerate()
-                .any(|(j, o)| j != idx && locus_core::tabfit::shares_prefix(&label, &o.1))
+                .any(|(j, o)| j != idx && locus_core::util::tabfit::shares_prefix(&label, &o.1))
             {
                 let room = w
                     - 2.0 * S5
                     - count
                         .as_ref()
-                        .map_or(0.0, |c| S3 + locus_core::tabfit::text_w(c) * 0.85);
-                locus_core::tabfit::elide_middle(&label, room)
+                        .map_or(0.0, |c| S3 + locus_core::util::tabfit::text_w(c) * 0.85);
+                locus_core::util::tabfit::elide_middle(&label, room)
             } else {
                 label
             };

@@ -1,5 +1,5 @@
 //! The value viewer: a dialog with Text / JSON / Hex / Image views of one value.
-//! Chosen automatically (`locus_core::viewer::auto_view`), switchable by
+//! Chosen automatically (`locus_core::grid::viewer::auto_view`), switchable by
 //! the user. Read-only. Every list is a `uniform_list`, so only the visible
 //! rows are laid out, whatever the size of the value.
 use crate::shell::scale::*;
@@ -7,7 +7,7 @@ use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::input::{Textarea, TextareaState};
-use locus_core::viewer::{self as core, Kind, TreeRow, View};
+use locus_core::grid::viewer::{self as core, Kind, TreeRow, View};
 use rust_i18n::t;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -418,7 +418,7 @@ impl ValueViewer {
             .child(div().text_size(px(TX_XS)).text_color(t.tx3).child(format!(
                 "{} · {dims}{}",
                 kind.name(),
-                locus_core::redis::fmt_bytes(bytes)
+                locus_core::redis::redis::fmt_bytes(bytes)
             )))
             .into_any_element()
     }
@@ -525,7 +525,7 @@ impl Render for ValueViewer {
         let info = match self.view {
             View::Hex => t!(
                 "viewer2.bytes",
-                n = locus_core::fmt::count(self.bytes.as_ref().map_or(0, |b| b.len()) as u64)
+                n = locus_core::util::fmt::count(self.bytes.as_ref().map_or(0, |b| b.len()) as u64)
             )
             .into_owned(),
             View::Image => String::new(),
@@ -533,11 +533,11 @@ impl Render for ValueViewer {
                 "{} · {} · {enc}{}",
                 t!(
                     "viewer.chars",
-                    n = locus_core::fmt::count(stats.chars as u64)
+                    n = locus_core::util::fmt::count(stats.chars as u64)
                 ),
                 t!(
                     "viewer2.lines",
-                    n = locus_core::fmt::count(stats.lines as u64)
+                    n = locus_core::util::fmt::count(stats.lines as u64)
                 ),
                 if self.formatted {
                     format!(" · {}", t!("viewer2.formatted"))

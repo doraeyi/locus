@@ -79,7 +79,7 @@ fn cache() -> &'static Mutex<HashMap<StructureRef, Entry>> {
 
 /// Reads the structure and the DDL (table first, then view).
 async fn read(
-    driver: Arc<locus_core::driver::AnyDriver>,
+    driver: Arc<locus_core::connection::driver::AnyDriver>,
     r: StructureRef,
 ) -> Result<Entry, db_core::DbError> {
     let cat = driver

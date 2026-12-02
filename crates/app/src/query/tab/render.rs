@@ -19,7 +19,7 @@ impl QueryTab {
             let mut v: Vec<(Option<String>, String)> = Vec::new();
             for r in db_core::sql::split_statements(&self.last_sql) {
                 let stmt = &self.last_sql[r];
-                for (_, schema, table) in locus_core::sqlrefs::table_refs(stmt) {
+                for (_, schema, table) in locus_core::query::sqlrefs::table_refs(stmt) {
                     if !v.iter().any(|(s, t)| {
                         t.eq_ignore_ascii_case(&table)
                             && (s.is_none() || schema.is_none() || *s == schema)
@@ -537,7 +537,7 @@ impl Render for QueryTab {
         let conns = std::mem::take(&mut self.space_conns);
         // E7: the pane is the window minus the title bar, card header, toolbar and status bar (about 150 px).
         let pane_h = f32::from(window.viewport_size().height) - 150.0;
-        let editor_h = locus_core::split::default_editor_height(pane_h);
+        let editor_h = locus_core::query::split::default_editor_height(pane_h);
         let el = self
             .render_pane(&conns, px(editor_h), cx)
             .into_any_element();

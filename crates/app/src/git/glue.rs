@@ -3,7 +3,7 @@
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::shortcuts::Shortcut;
-use locus_core::spaces::{RightPanel, TabPage};
+use locus_core::workspace::spaces::{RightPanel, TabPage};
 
 impl Locus {
     /// The active Space's folder is the work tree: tell the panel (after a Space switch, a

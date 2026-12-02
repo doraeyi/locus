@@ -15,7 +15,7 @@ pub struct Paging {
     pub(crate) pager_tx: Option<tokio::sync::mpsc::UnboundedSender<bool>>,
     pub(crate) idle_task: Option<Task<()>>,
     pub(crate) rows_cap: u64,
-    pub(crate) row_cap: locus_core::rowcap::RowCap,
+    pub(crate) row_cap: locus_core::grid::rowcap::RowCap,
 }
 
 impl Default for Paging {
@@ -31,7 +31,7 @@ impl Default for Paging {
             pager_tx: None,
             idle_task: None,
             rows_cap: 1_000_000,
-            row_cap: locus_core::rowcap::RowCap::new(1_000_000),
+            row_cap: locus_core::grid::rowcap::RowCap::new(1_000_000),
         }
     }
 }

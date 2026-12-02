@@ -7,9 +7,9 @@ use crate::format;
 use crate::host::{ConfirmRequest, Event, Host};
 use db_core::classify::classify;
 use db_core::{Catalog, DbObjectKind, Driver, ErrorKind, ObjectKind};
-use locus_core::audit;
-use locus_core::driver::AnyDriver;
-use locus_core::store::{DbKind, Env, McpAccess, SavedConnection};
+use locus_core::connection::audit;
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::{DbKind, Env, McpAccess, SavedConnection};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -234,7 +234,7 @@ impl Core {
         c: &SavedConnection,
         client: &str,
         sql: &str,
-        info: locus_core::guard::WriteInfo,
+        info: locus_core::connection::guard::WriteInfo,
     ) -> Answer {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let id = self.id();
@@ -265,7 +265,7 @@ impl Core {
         stmts: &[String],
     ) -> Result<bool, String> {
         let classified: Vec<_> = stmts.iter().map(|s| classify(s)).collect();
-        let kw = locus_core::guard::WriteInfo::of(&classified)
+        let kw = locus_core::connection::guard::WriteInfo::of(&classified)
             .map(|w| w.keywords)
             .unwrap_or_default();
         match access::decide(c, &classified) {
@@ -332,16 +332,17 @@ impl Core {
         rows: u64,
         error: Option<String>,
     ) {
-        self.host.event(Event::History(locus_core::history::Entry {
-            conn_id: c.id.clone(),
-            sql: sql.to_string(),
-            at: locus_core::history::now_secs().saturating_sub(ms / 1000),
-            ms,
-            rows: error.is_none().then_some(rows),
-            error,
-            params: Vec::new(),
-            mcp_client: Some(call.client.to_string()),
-        }));
+        self.host
+            .event(Event::History(locus_core::workspace::history::Entry {
+                conn_id: c.id.clone(),
+                sql: sql.to_string(),
+                at: locus_core::workspace::history::now_secs().saturating_sub(ms / 1000),
+                ms,
+                rows: error.is_none().then_some(rows),
+                error,
+                params: Vec::new(),
+                mcp_client: Some(call.client.to_string()),
+            }));
     }
 
     // ---- tools ----------------------------------------------------------------
@@ -599,7 +600,7 @@ impl Core {
             Err(e) => {
                 // History shows a cancelled run as Cancelled, not as an error.
                 let shown = if e == CANCELLED {
-                    locus_core::history::cancelled_text()
+                    locus_core::workspace::history::cancelled_text()
                 } else {
                     e.clone()
                 };
@@ -636,7 +637,7 @@ impl Core {
     }
 
     pub async fn explain(&self, args: &Map<String, Value>, call: &Call<'_>) -> ToolResult {
-        use locus_core::plan::{self, Engine};
+        use locus_core::query::plan::{self, Engine};
         let c = self.resolve(need(args, "connection")?)?;
         let sql = need(args, "sql")?;
         let stmts: Vec<String> = db_core::sql::split_statements(sql)
@@ -789,7 +790,7 @@ fn rule(label: &str, r: &str) -> String {
 }
 
 /// One plan step per line, indented by depth, with its share when known.
-pub fn render_plan(p: &locus_core::plan::Plan) -> String {
+pub fn render_plan(p: &locus_core::query::plan::Plan) -> String {
     let mut out = String::new();
     if let Some(c) = p.total_cost {
         out.push_str(&format!("total cost {c:.2}\n"));
@@ -880,7 +881,7 @@ mod tests {
 
     #[test]
     fn plan_lines_are_indented() {
-        use locus_core::plan::{Basis, Plan, PlanNode};
+        use locus_core::query::plan::{Basis, Plan, PlanNode};
         let p = Plan {
             nodes: vec![
                 PlanNode {

@@ -6,7 +6,7 @@ use crate::shell::scale::*;
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::switch::Switch;
-use locus_core::store::McpAccess;
+use locus_core::connection::store::McpAccess;
 
 /// Monospace chip used for the URL, the token and the snippets.
 fn mono_chip(text: String, cx: &App) -> Div {
@@ -284,7 +284,7 @@ impl SettingsPage {
             );
             let sql_conns: Vec<_> = conns
                 .iter()
-                .filter(|c| c.kind != locus_core::store::DbKind::Redis)
+                .filter(|c| c.kind != locus_core::connection::store::DbKind::Redis)
                 .collect();
             if sql_conns.is_empty() {
                 rows.push(
@@ -302,7 +302,7 @@ impl SettingsPage {
                     McpAccess::Off => t.tx4,
                     McpAccess::ReadOnly => t.tx2,
                     McpAccess::ReadWrite => {
-                        if c.env == locus_core::store::Env::Prod {
+                        if c.env == locus_core::connection::store::Env::Prod {
                             t.red_text
                         } else {
                             t.tx2

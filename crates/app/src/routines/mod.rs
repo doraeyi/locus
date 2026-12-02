@@ -9,8 +9,8 @@ use db_core::dictionary::{Dialect, Row, Stmt};
 use db_core::routine::{self, CompileError, Part};
 use db_core::{Cell, DbObjectKind, Driver as _, Outcome, QueryEvent, QueryOptions};
 use gpui_kit::component::Disableable as _;
-use locus_core::driver::AnyDriver;
-use locus_core::store::DbKind;
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::DbKind;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -1070,8 +1070,8 @@ fn kind_from_name(s: &str) -> Option<DbObjectKind> {
 
 impl QueryTab {
     /// The object a Source / Structure tab shows, for `spaces.json`.
-    pub fn obj_ref(&self) -> Option<locus_core::spaces::ObjRef> {
-        use locus_core::spaces::{ObjRef, ObjTab};
+    pub fn obj_ref(&self) -> Option<locus_core::workspace::spaces::ObjRef> {
+        use locus_core::workspace::spaces::{ObjRef, ObjTab};
         if let Some(s) = &self.routine {
             return Some(ObjRef {
                 tab: ObjTab::Source,
@@ -1101,7 +1101,7 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use locus_core::spaces::ObjTab;
+        use locus_core::workspace::spaces::ObjTab;
         let (Some(o), Some(conn_id)) = (data.obj.as_ref(), data.conn_id.clone()) else {
             return;
         };

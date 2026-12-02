@@ -1,8 +1,8 @@
 use super::*;
 use crate::results::colmenu::ColAct;
-use locus_core::colfilter::{ColView, quote_ident};
-use locus_core::copyfmt::Dialect;
-use locus_core::store::DbKind;
+use locus_core::connection::store::DbKind;
+use locus_core::grid::colfilter::{ColView, quote_ident};
+use locus_core::util::copyfmt::Dialect;
 
 // ---- server-side column filters and orders (grid header menu) -------------------
 
@@ -49,7 +49,7 @@ impl QueryTab {
         c.saved = c
             .body
             .as_deref()
-            .is_some_and(|b| locus_core::colfilter_store::find(&conn.id, b).is_some());
+            .is_some_and(|b| locus_core::grid::colfilter_store::find(&conn.id, b).is_some());
     }
 
     /// The shell asks before a run: filters saved for this query turn it into the filtered one.
@@ -59,7 +59,7 @@ impl QueryTab {
         }
         let d = dialects(conn.kind);
         let body = db_core::sql::select_body(sql, d.0)?;
-        let view = locus_core::colfilter_store::find(&conn.id, &body)?;
+        let view = locus_core::grid::colfilter_store::find(&conn.id, &body)?;
         let quote = |s: &str| quote_ident(d.1, s);
         let wrapped = view.wrap(&body, d.1, &quote);
         self.cv.view = view;
@@ -118,7 +118,7 @@ impl QueryTab {
         let (Some(conn), Some(body)) = (self.cv.conn_id.clone(), self.cv.body.clone()) else {
             return;
         };
-        let msg = match locus_core::colfilter_store::put(&conn, &body, &self.cv.view) {
+        let msg = match locus_core::grid::colfilter_store::put(&conn, &body, &self.cv.view) {
             Ok(()) => {
                 self.cv.saved = !self.cv.view.is_empty();
                 t!("colmenu.saved").to_string()
@@ -133,7 +133,7 @@ impl QueryTab {
         let (Some(conn), Some(body)) = (self.cv.conn_id.clone(), self.cv.body.clone()) else {
             return;
         };
-        if locus_core::colfilter_store::put(&conn, &body, &ColView::default()).is_ok() {
+        if locus_core::grid::colfilter_store::put(&conn, &body, &ColView::default()).is_ok() {
             self.cv.saved = false;
         }
         self.cv_refresh(cx);

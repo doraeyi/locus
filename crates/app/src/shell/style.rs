@@ -47,7 +47,7 @@ pub(crate) fn glass_alpha(dark: bool) -> f32 {
 
 /// Window colour of key colour `c` at tint weight `w`, with the glass alpha.
 pub(crate) fn window_stop(
-    c: locus_core::space_theme::SpaceColor,
+    c: locus_core::workspace::space_theme::SpaceColor,
     w: f32,
     strength: f32,
     cx: &App,
@@ -106,7 +106,7 @@ pub(crate) fn window_at(look: Look, t: f32, cx: &App) -> Hsla {
         return window_stop(look.primary(), 0.12, look.strength, cx);
     }
     let (top, bottom) = window_weights(look.n, cx.theme().is_dark());
-    let theme = locus_core::space_theme::SpaceTheme {
+    let theme = locus_core::workspace::space_theme::SpaceTheme {
         colors: look.colors[..look.n].to_vec(),
         intensity: 0.5,
         appearance: Default::default(),
@@ -167,14 +167,14 @@ pub(crate) fn window_bg(look: Look, cx: &App) -> Vec<Background> {
 /// What the tint helpers need of the active Space's theme (`Copy`, compared every frame).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Look {
-    pub colors: [locus_core::space_theme::SpaceColor; 3],
+    pub colors: [locus_core::workspace::space_theme::SpaceColor; 3],
     pub n: usize,
     /// Tint multiplier from the theme's intensity (1.0 = default).
     pub strength: f32,
 }
 
 impl Look {
-    pub(crate) fn of(t: &locus_core::space_theme::SpaceTheme) -> Look {
+    pub(crate) fn of(t: &locus_core::workspace::space_theme::SpaceTheme) -> Look {
         let p = t.primary();
         let mut colors = [p; 3];
         for (i, c) in t.colors.iter().take(3).enumerate() {
@@ -187,26 +187,28 @@ impl Look {
         }
     }
 
-    pub(crate) fn primary(&self) -> locus_core::space_theme::SpaceColor {
+    pub(crate) fn primary(&self) -> locus_core::workspace::space_theme::SpaceColor {
         self.colors[0]
     }
 }
 
 impl Default for Look {
     fn default() -> Self {
-        Look::of(&locus_core::space_theme::SpaceTheme::of(0, None, None))
+        Look::of(&locus_core::workspace::space_theme::SpaceTheme::of(
+            0, None, None,
+        ))
     }
 }
 
 /// A key colour as drawn in the current light / dark theme (`space_color` for a hue-only Space).
-pub(crate) fn tint_color(c: locus_core::space_theme::SpaceColor, cx: &App) -> Hsla {
-    let (h, s, l) = locus_core::space_theme::tint_hsl(c, cx.theme().is_dark());
+pub(crate) fn tint_color(c: locus_core::workspace::space_theme::SpaceColor, cx: &App) -> Hsla {
+    let (h, s, l) = locus_core::workspace::space_theme::tint_hsl(c, cx.theme().is_dark());
     hsla(h, s, l, 1.0)
 }
 
 /// A key colour as the picker shows it (dots, swatches): soft, see `display_hsl`.
-pub(crate) fn swatch_color(c: locus_core::space_theme::SpaceColor, cx: &App) -> Hsla {
-    let (h, s, l) = locus_core::space_theme::display_hsl(c, cx.theme().is_dark());
+pub(crate) fn swatch_color(c: locus_core::workspace::space_theme::SpaceColor, cx: &App) -> Hsla {
+    let (h, s, l) = locus_core::workspace::space_theme::display_hsl(c, cx.theme().is_dark());
     hsla(h, s, l, 1.0)
 }
 
@@ -261,9 +263,9 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
     window.refresh();
 }
 
-pub(crate) fn tls_warning(tls: Tls, kind: locus_core::store::DbKind) -> Option<String> {
+pub(crate) fn tls_warning(tls: Tls, kind: locus_core::connection::store::DbKind) -> Option<String> {
     // A local file has no network: nothing travels in plain text.
-    if kind == locus_core::store::DbKind::Sqlite {
+    if kind == locus_core::connection::store::DbKind::Sqlite {
         return None;
     }
     match tls {
@@ -326,14 +328,12 @@ pub(crate) fn tab_kind(t: &QueryTab) -> crate::shell::theme::TabKind {
     use crate::shell::theme::TabKind;
     if let Some(p) = t.pageslot.kind {
         match p {
-            locus_core::spaces::TabPage::History => TabKind::History,
-            locus_core::spaces::TabPage::Settings => TabKind::Settings,
-            locus_core::spaces::TabPage::Redis | locus_core::spaces::TabPage::Activity => {
-                TabKind::Table
-            }
-            locus_core::spaces::TabPage::Saved | locus_core::spaces::TabPage::Diff => {
-                TabKind::Script
-            }
+            locus_core::workspace::spaces::TabPage::History => TabKind::History,
+            locus_core::workspace::spaces::TabPage::Settings => TabKind::Settings,
+            locus_core::workspace::spaces::TabPage::Redis
+            | locus_core::workspace::spaces::TabPage::Activity => TabKind::Table,
+            locus_core::workspace::spaces::TabPage::Saved
+            | locus_core::workspace::spaces::TabPage::Diff => TabKind::Script,
         }
     } else if t.diagram.is_some() {
         TabKind::Schema

@@ -208,7 +208,7 @@ impl Locus {
         let Some(conn) = self.conns.iter().find(|c| c.id == id).cloned() else {
             return;
         };
-        if conn.kind == locus_core::store::DbKind::Redis {
+        if conn.kind == locus_core::connection::store::DbKind::Redis {
             let msg = t!("redis.use_browser").into_owned();
             self.objects
                 .update(cx, |o, cx| o.connect_failed(&id, msg, cx));
@@ -233,7 +233,11 @@ impl Locus {
                 if g.is_some() {
                     Ok(())
                 } else {
-                    match locus_core::driver::AnyDriver::connect(&rt, &conn, password, ro).await {
+                    match locus_core::connection::driver::AnyDriver::connect(
+                        &rt, &conn, password, ro,
+                    )
+                    .await
+                    {
                         Ok(d) => {
                             *g = Some(Arc::new(d));
                             Ok(())
@@ -246,8 +250,11 @@ impl Locus {
                 match res {
                     Ok(()) => this.sync_objects(cx),
                     Err(e) => {
-                        let msg =
-                            format!("{}: {}", locus_core::status::error_title(e.kind), e.message);
+                        let msg = format!(
+                            "{}: {}",
+                            locus_core::query::status::error_title(e.kind),
+                            e.message
+                        );
                         this.objects
                             .update(cx, |o, cx| o.connect_failed(&id, msg, cx));
                     }

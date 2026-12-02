@@ -2,7 +2,7 @@
 //! hover shows "new query here" and "…") and the schema list of an expanded row.
 use crate::shell::scale::*;
 use crate::shell::*;
-use locus_core::store::DbKind;
+use locus_core::connection::store::DbKind;
 
 impl Locus {
     pub(crate) fn render_conn_row(

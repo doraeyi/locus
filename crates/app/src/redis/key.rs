@@ -5,8 +5,8 @@ use super::*;
 use db_redis::{KeyMeta, StreamEntry};
 use gpui_kit::component::Icon;
 use gpui_kit::component::{Disableable as _, Selectable as _};
-use locus_core::redis::{self as core, ValueView};
-use locus_core::redis_edit as core_edit;
+use locus_core::redis::redis::{self as core, ValueView};
+use locus_core::redis::redis_edit as core_edit;
 use std::ops::Range;
 
 /// Rows per page of lists and sorted sets; hash / set / stream scans use it as the batch size.
@@ -232,8 +232,9 @@ impl KeyView {
         }
         let ttl = self.meta.as_ref().and_then(|m| m.ttl_ms);
         let version = health(&self.ctx.conn_id).and_then(|h| h.version);
-        let keepttl = locus_core::redis_edit::supports_keepttl(version.as_deref());
-        let plan = locus_core::redis_edit::plan_set_string(&key, value.as_bytes(), ttl, keepttl);
+        let keepttl = locus_core::redis::redis_edit::supports_keepttl(version.as_deref());
+        let plan =
+            locus_core::redis::redis_edit::plan_set_string(&key, value.as_bytes(), ttl, keepttl);
         self.write_plan(plan, cx);
     }
 
@@ -449,7 +450,11 @@ impl KeyView {
     }
 
     /// An edit plan: in one MULTI / EXEC when the plan says so.
-    fn write_plan(&mut self, plan: locus_core::redis_edit::EditPlan, cx: &mut Context<Self>) {
+    fn write_plan(
+        &mut self,
+        plan: locus_core::redis::redis_edit::EditPlan,
+        cx: &mut Context<Self>,
+    ) {
         if !plan.cmds.is_empty() {
             self.write_cmds(plan.cmds, plan.atomic, cx);
         }
@@ -1341,8 +1346,10 @@ impl KeyView {
                     .on_click(cx.listener(|this, _, window, cx| this.set_ttl(window, cx))),
                 )
                 .child(chip(match m.ty.as_str() {
-                    "string" => t!("redis.bytes", n = locus_core::fmt::count(m.len)).into_owned(),
-                    _ => t!("redis.items", n = locus_core::fmt::count(m.len)).into_owned(),
+                    "string" => {
+                        t!("redis.bytes", n = locus_core::util::fmt::count(m.len)).into_owned()
+                    }
+                    _ => t!("redis.items", n = locus_core::util::fmt::count(m.len)).into_owned(),
                 }))
                 .children(
                     self.mem
@@ -1581,7 +1588,7 @@ impl KeyView {
                                     "redis.range",
                                     from = from,
                                     to = to,
-                                    total = locus_core::fmt::count(len)
+                                    total = locus_core::util::fmt::count(len)
                                 )
                                 .into_owned(),
                             ),
@@ -1599,9 +1606,16 @@ impl KeyView {
                                 .on_click(cx.listener(|this, _, _, cx| this.load_more(cx))),
                         )
                     })
-                    .child(div().text_size(px(TX_XS)).text_color(t.tx3).child(
-                        t!("redis.shown", n = n, total = locus_core::fmt::count(len)).into_owned(),
-                    ))
+                    .child(
+                        div().text_size(px(TX_XS)).text_color(t.tx3).child(
+                            t!(
+                                "redis.shown",
+                                n = n,
+                                total = locus_core::util::fmt::count(len)
+                            )
+                            .into_owned(),
+                        ),
+                    )
                     .into_any_element(),
             ),
             _ => None,

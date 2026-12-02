@@ -3,7 +3,7 @@
 //! through [`host::Host`]; everything here is plain Rust without GPUI.
 //!
 //! - [`access`]: Off / Read-only / Read-write per connection, then the
-//!   Production guard (`locus_core::guard`).
+//!   Production guard (`locus_core::connection::guard`).
 //! - [`guard`]: Host / Origin / bearer token / body size checks.
 //! - [`format`]: compact TSV results, row cap and cell truncation.
 //! - [`tools`]: the six tools.

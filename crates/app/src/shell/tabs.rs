@@ -24,11 +24,11 @@ impl Locus {
         if let Some(id) = conn.as_ref().filter(|id| {
             self.conns
                 .iter()
-                .any(|c| &c.id == *id && c.kind == locus_core::store::DbKind::Redis)
+                .any(|c| &c.id == *id && c.kind == locus_core::connection::store::DbKind::Redis)
         }) {
             self.open_redis(
                 id.clone(),
-                locus_core::redis::Spec::Browser { db: 0, key: None },
+                locus_core::redis::redis::Spec::Browser { db: 0, key: None },
                 window,
                 cx,
             );
@@ -60,7 +60,7 @@ impl Locus {
         &mut self,
         conn_id: String,
         sql: String,
-        values: std::collections::HashMap<String, locus_core::params::ParamValue>,
+        values: std::collections::HashMap<String, locus_core::query::params::ParamValue>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

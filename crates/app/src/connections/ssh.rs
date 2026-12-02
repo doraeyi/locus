@@ -9,8 +9,8 @@ use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::sshcfg::{SshAuth, SshConfig};
-use locus_core::store::SavedConnection;
+use locus_core::connection::sshcfg::{SshAuth, SshConfig};
+use locus_core::connection::store::SavedConnection;
 use rust_i18n::t;
 
 pub struct SshForm {
@@ -40,7 +40,7 @@ impl SshForm {
         let secret = cx.new(|cx| InputState::new(window, cx).masked(true));
         let has_secret = editing.is_some_and(|c| {
             matches!(
-                locus_core::creds::read(&SshConfig::secret_id(&c.id)),
+                locus_core::connection::creds::read(&SshConfig::secret_id(&c.id)),
                 Ok(Some(_))
             )
         });

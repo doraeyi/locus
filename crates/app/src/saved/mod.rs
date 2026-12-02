@@ -1,12 +1,12 @@
 //! Saved queries and snippets: the shared store (an entity, so the Saved
 //! tab and the palette see changes at once). Files and logic are in
-//! `locus_core::saved`; the tab is `page.rs`.
+//! `locus_core::workspace::saved`; the tab is `page.rs`.
 
 pub mod ops;
 pub mod page;
 
 use gpui_kit::*;
-use locus_core::saved::{self, SavedQuery, Snippet};
+use locus_core::workspace::saved::{self, SavedQuery, Snippet};
 
 /// Emitted after every change of queries or snippets.
 pub struct SavedChanged;
@@ -58,8 +58,8 @@ impl SavedLib {
 
     /// Adds a query; returns its id.
     pub fn add(&mut self, mut q: SavedQuery, cx: &mut Context<Self>) -> String {
-        q.id = locus_core::store::new_id();
-        q.updated = locus_core::history::now_secs();
+        q.id = locus_core::connection::store::new_id();
+        q.updated = locus_core::workspace::history::now_secs();
         let id = q.id.clone();
         self.queries.push(q);
         self.changed(cx);
@@ -69,7 +69,7 @@ impl SavedLib {
     /// Replaces the query with the same id.
     pub fn update(&mut self, mut q: SavedQuery, cx: &mut Context<Self>) {
         if let Some(x) = self.queries.iter_mut().find(|x| x.id == q.id) {
-            q.updated = locus_core::history::now_secs();
+            q.updated = locus_core::workspace::history::now_secs();
             *x = q;
             self.changed(cx);
         }

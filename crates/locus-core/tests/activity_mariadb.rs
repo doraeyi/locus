@@ -3,9 +3,9 @@
 //! KILL ends the session. Only touches its own sessions.
 
 use db_core::{Driver, QueryEvent, QueryOptions};
-use locus_core::activity::{self as act, Engine, KillMode};
-use locus_core::driver::AnyDriver;
-use locus_core::store::Tls;
+use locus_core::connection::activity::{self as act, Engine, KillMode};
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::Tls;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,7 @@ fn dsn() -> String {
 }
 
 async fn connect() -> Arc<AnyDriver> {
-    let (mut c, pw) = locus_core::store::parse_dsn(&dsn()).expect("BENCH_DSN");
+    let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     Arc::new(

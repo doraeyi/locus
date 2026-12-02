@@ -10,7 +10,7 @@ use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, 
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::apply::Statement;
+use locus_core::query::apply::Statement;
 use rust_i18n::t;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -83,7 +83,7 @@ pub struct ResultGrid {
     /// Source rows in display order while a sort or a filter is on; `None` = arrival order.
     view: Option<Vec<u32>>,
     /// The row filter (`None` = off), its text, and how far into the candidates it has read.
-    filter: Option<locus_core::rowfilter::Filter>,
+    filter: Option<locus_core::grid::rowfilter::Filter>,
     pub filter_text: String,
     scan_pos: usize,
     dragging: bool,
@@ -96,9 +96,9 @@ pub struct ResultGrid {
     sel_job: Option<SelJob>,
     sel_task: Option<Task<()>>,
     /// Numbers of the finished range selection (two or more cells).
-    pub sel_summary: Option<locus_core::selstats::Summary>,
+    pub sel_summary: Option<locus_core::grid::selstats::Summary>,
     /// Server-side filters and orders of this result (header menu); None = the menu is off (not a plain SELECT).
-    pub colview: Option<locus_core::colfilter::ColView>,
+    pub colview: Option<locus_core::grid::colfilter::ColView>,
     /// Filters saved for this query (enables Reset default filter).
     pub colsaved: bool,
 }
@@ -564,7 +564,7 @@ pub fn cell_string(cell: Cell<'_>) -> Option<String> {
 }
 
 pub fn hex(b: &[u8], max: usize) -> String {
-    locus_core::hexfmt::prefixed(b, max)
+    locus_core::util::hexfmt::prefixed(b, max)
 }
 
 /// The first `keep` rows of `batch` as a new batch (row limit).
@@ -819,9 +819,12 @@ impl TableDelegate for ResultGrid {
                     Display::Binary(h, n) => h_flex()
                         .gap_1()
                         .child(h)
-                        .child(div().text_xs().text_color(theme.muted_foreground).child(
-                            t!("grid.bytes", n = locus_core::fmt::count(n as u64)).to_string(),
-                        ))
+                        .child(
+                            div().text_xs().text_color(theme.muted_foreground).child(
+                                t!("grid.bytes", n = locus_core::util::fmt::count(n as u64))
+                                    .to_string(),
+                            ),
+                        )
                         .into_any_element(),
                 },
             },
@@ -1232,9 +1235,9 @@ impl ResultGrid {
     pub fn set_filter(&mut self, text: &str) -> bool {
         self.filter_text = text.to_string();
         let names: Vec<&str> = self.rs.columns().iter().map(|c| c.name.as_str()).collect();
-        self.filter = match locus_core::rowfilter::parse(text, &names) {
-            locus_core::rowfilter::Parsed::Empty => None,
-            locus_core::rowfilter::Parsed::Filter(f) => Some(f),
+        self.filter = match locus_core::grid::rowfilter::parse(text, &names) {
+            locus_core::grid::rowfilter::Parsed::Empty => None,
+            locus_core::grid::rowfilter::Parsed::Filter(f) => Some(f),
         };
         self.restart_view();
         self.filter.is_some()
@@ -1280,8 +1283,8 @@ impl ResultGrid {
     }
 
     /// A stored value as a copy value (staged edits win).
-    fn copy_value(&self, src: usize, c: usize) -> locus_core::copyfmt::Value {
-        use locus_core::copyfmt::Value;
+    fn copy_value(&self, src: usize, c: usize) -> locus_core::util::copyfmt::Value {
+        use locus_core::util::copyfmt::Value;
         if let Some(v) = self.staged.cells.get(&(src, c)) {
             return match v {
                 None => Value::Null,
@@ -1303,7 +1306,7 @@ impl ResultGrid {
         rows: Option<&[usize]>,
         cols: std::ops::Range<usize>,
         cap: usize,
-    ) -> (locus_core::copyfmt::Table, bool) {
+    ) -> (locus_core::util::copyfmt::Table, bool) {
         let metas = self.rs.columns();
         let cols: Vec<usize> = cols.filter(|c| *c < metas.len()).collect();
         let srcs: Vec<usize> = match rows {
@@ -1313,11 +1316,11 @@ impl ResultGrid {
                 .collect(),
         };
         let cut = srcs.len() > cap;
-        let table = locus_core::copyfmt::Table {
+        let table = locus_core::util::copyfmt::Table {
             columns: cols.iter().map(|c| metas[*c].name.clone()).collect(),
             numeric: cols
                 .iter()
-                .map(|c| locus_core::copyfmt::is_numeric_type(&metas[*c].type_name))
+                .map(|c| locus_core::util::copyfmt::is_numeric_type(&metas[*c].type_name))
                 .collect(),
             rows: srcs
                 .iter()
@@ -1379,8 +1382,8 @@ pub struct FkCtx {
     pub fks: Vec<db_core::ForeignKey>,
     /// Result columns that are part of a key of this table (cheap test while drawing).
     pub out_cols: Vec<bool>,
-    pub driver: std::sync::Arc<locus_core::driver::AnyDriver>,
-    pub dialect: locus_core::copyfmt::Dialect,
+    pub driver: std::sync::Arc<locus_core::connection::driver::AnyDriver>,
+    pub dialect: locus_core::util::copyfmt::Dialect,
 }
 
 /// A grid entry in the cell context menu.
@@ -1415,7 +1418,7 @@ impl ResultGrid {
     pub fn set_fks(&mut self, fks: Vec<db_core::ForeignKey>) {
         if let Some(f) = &mut self.fk {
             f.out_cols = (0..f.cols.len())
-                .map(|c| !locus_core::fknav::outgoing(&fks, &f.table, &f.cols, c).is_empty())
+                .map(|c| !locus_core::grid::fknav::outgoing(&fks, &f.table, &f.cols, c).is_empty())
                 .collect();
             f.fks = fks;
         }
@@ -1426,9 +1429,9 @@ impl ResultGrid {
     fn key_parts(
         &self,
         r: usize,
-        link: &locus_core::fknav::Link<'_>,
+        link: &locus_core::grid::fknav::Link<'_>,
         names: &[String],
-    ) -> Option<Vec<locus_core::fknav::KeyPart>> {
+    ) -> Option<Vec<locus_core::grid::fknav::KeyPart>> {
         let src = self.source_row(r)?;
         let metas = self.rs.columns();
         link.indexes
@@ -1436,10 +1439,12 @@ impl ResultGrid {
             .zip(names)
             .map(|(idx, name)| {
                 let value = self.copy_value(src, *idx);
-                (value != locus_core::copyfmt::Value::Null).then(|| locus_core::fknav::KeyPart {
-                    column: name.clone(),
-                    value,
-                    numeric: locus_core::copyfmt::is_numeric_type(&metas[*idx].type_name),
+                (value != locus_core::util::copyfmt::Value::Null).then(|| {
+                    locus_core::grid::fknav::KeyPart {
+                        column: name.clone(),
+                        value,
+                        numeric: locus_core::util::copyfmt::is_numeric_type(&metas[*idx].type_name),
+                    }
                 })
             })
             .collect()
@@ -1452,7 +1457,7 @@ impl ResultGrid {
             return Vec::new();
         }
         let q = |s: &str| db_core::Driver::quote_identifier(&*f.driver, s);
-        locus_core::fknav::outgoing(&f.fks, &f.table, &f.cols, c)
+        locus_core::grid::fknav::outgoing(&f.fks, &f.table, &f.cols, c)
             .into_iter()
             .filter_map(|l| {
                 let parts = self.key_parts(r, &l, &l.fk.ref_columns)?;
@@ -1463,7 +1468,7 @@ impl ResultGrid {
                         cols = l.fk.ref_columns.join(", ")
                     )
                     .into_owned(),
-                    sql: locus_core::fknav::select_where(
+                    sql: locus_core::grid::fknav::select_where(
                         f.dialect,
                         &q,
                         &l.fk.ref_schema,
@@ -1479,7 +1484,7 @@ impl ResultGrid {
     pub fn nav_in(&self, r: usize, c: usize) -> Vec<NavItem> {
         let Some(f) = &self.fk else { return Vec::new() };
         let q = |s: &str| db_core::Driver::quote_identifier(&*f.driver, s);
-        locus_core::fknav::incoming(&f.fks, &f.schema, &f.table, &f.cols, c)
+        locus_core::grid::fknav::incoming(&f.fks, &f.schema, &f.table, &f.cols, c)
             .into_iter()
             .take(MAX_REFERENCING)
             .filter_map(|l| {
@@ -1491,7 +1496,7 @@ impl ResultGrid {
                         cols = l.fk.columns.join(", ")
                     )
                     .into_owned(),
-                    sql: locus_core::fknav::select_where(
+                    sql: locus_core::grid::fknav::select_where(
                         f.dialect,
                         &q,
                         &f.schema,
@@ -1525,7 +1530,7 @@ struct SelJob {
     c0: usize,
     c1: usize,
     next: usize,
-    acc: locus_core::selstats::Stats,
+    acc: locus_core::grid::selstats::Stats,
 }
 
 /// Wait after the last change of the selection before counting (a drag moves it every frame).
@@ -1604,7 +1609,7 @@ impl ResultGrid {
         }
     }
 
-    fn stat_cell(&self, r: usize, c: usize, acc: &mut locus_core::selstats::Stats) {
+    fn stat_cell(&self, r: usize, c: usize, acc: &mut locus_core::grid::selstats::Stats) {
         match self.source_row(r) {
             Some(src) => match self.staged.cells.get(&(src, c)) {
                 Some(v) => acc.add(v.as_deref()),

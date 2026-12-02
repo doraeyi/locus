@@ -6,8 +6,8 @@ use crate::shell::Locus;
 use db_core::{Cell, Driver as _, QueryEvent, QueryOptions};
 use gpui_kit::component::input::Position;
 use gpui_kit::*;
-use locus_core::status::Phase;
-use locus_core::store;
+use locus_core::connection::store;
+use locus_core::query::status::Phase;
 use std::time::Instant;
 
 pub const SCENES: &[&str] = &[

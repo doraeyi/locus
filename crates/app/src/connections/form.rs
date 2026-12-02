@@ -17,7 +17,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::store::{DbKind, SavedConnection, Tls, new_id, parse_url};
+use locus_core::connection::store::{DbKind, SavedConnection, Tls, new_id, parse_url};
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -134,9 +134,9 @@ pub struct ConnForm {
     tls: Tls,
     allow_legacy_certs: bool,
     kind: DbKind,
-    env: locus_core::store::Env,
+    env: locus_core::connection::store::Env,
     /// MCP access; `None` = the default of `env`.
-    mcp: Option<locus_core::store::McpAccess>,
+    mcp: Option<locus_core::connection::store::McpAccess>,
     read_only: bool,
     color: Option<String>,
     icon: Option<String>,
@@ -371,15 +371,14 @@ impl ConnForm {
         let rx = cx.prompt_for_new_path(&dir, Some("database.db"));
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(p))) = rx.await else { return };
-            let _ =
-                this.update_in(
-                    cx,
-                    |this, window, cx| match locus_core::driver::create_sqlite_file(&p) {
-                        Ok(()) => this.set_file(&p, window, cx),
-                        Err(e) => this
-                            .set_error(t!("sqlite.err_create", msg = e.message).into_owned(), cx),
-                    },
-                );
+            let _ = this.update_in(cx, |this, window, cx| {
+                match locus_core::connection::driver::create_sqlite_file(&p) {
+                    Ok(()) => this.set_file(&p, window, cx),
+                    Err(e) => {
+                        this.set_error(t!("sqlite.err_create", msg = e.message).into_owned(), cx)
+                    }
+                }
+            });
         })
         .detach();
     }
@@ -431,7 +430,10 @@ impl ConnForm {
         let ssh_target = c.ssh.as_ref().map(|s| (s.host.clone(), s.port));
         let rt = self.rt.clone();
         if c.kind == DbKind::Redis {
-            let (rt2, cfg) = (rt.clone(), locus_core::redis::config(&c, password.clone()));
+            let (rt2, cfg) = (
+                rt.clone(),
+                locus_core::redis::redis::config(&c, password.clone()),
+            );
             self._test_task = Some(cx.spawn(async move |this, cx| {
                 let t0 = std::time::Instant::now();
                 let res = crate::redis::test_connection(rt2, cfg).await;
@@ -442,7 +444,7 @@ impl ConnForm {
                             t!(
                                 "conn.test_ok",
                                 version = format!("Redis {v}"),
-                                time = locus_core::fmt::duration(ms)
+                                time = locus_core::util::fmt::duration(ms)
                             )
                             .into_owned(),
                         ),
@@ -455,7 +457,12 @@ impl ConnForm {
             return;
         }
         let t0 = std::time::Instant::now();
-        let fut = locus_core::driver::AnyDriver::connect(&rt, &c, password, Default::default());
+        let fut = locus_core::connection::driver::AnyDriver::connect(
+            &rt,
+            &c,
+            password,
+            Default::default(),
+        );
         self._test_task = Some(cx.spawn(async move |this, cx| {
             let res = match fut.await {
                 Err(e) => Err(e),
@@ -503,12 +510,12 @@ impl ConnForm {
                         t!(
                             "conn.test_ok",
                             version = v,
-                            time = locus_core::fmt::duration(ms)
+                            time = locus_core::util::fmt::duration(ms)
                         )
                         .into_owned(),
                     ),
                     Err(e) => {
-                        if e.code == Some(locus_core::tunnel::CODE_HOST_UNKNOWN) {
+                        if e.code == Some(locus_core::connection::tunnel::CODE_HOST_UNKNOWN) {
                             f.trust = ssh_target.clone();
                         }
                         let detail = match e.code {
@@ -517,7 +524,7 @@ impl ConnForm {
                         };
                         TestState::Failed(format!(
                             "{}: {detail}",
-                            locus_core::status::error_title(e.kind)
+                            locus_core::query::status::error_title(e.kind)
                         ))
                     }
                 });
@@ -1095,7 +1102,7 @@ impl Render for ConnForm {
                     .label(t!("ssh.trust", host = host.clone()).to_string())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let path = locus_paths::known_hosts_file().unwrap_or_default();
-                        match locus_core::tunnel::trust_pending(&path, &host, port) {
+                        match locus_core::connection::tunnel::trust_pending(&path, &host, port) {
                             Ok(_) => {
                                 this.trust = None;
                                 this.test(cx);
@@ -1383,7 +1390,7 @@ impl ConnForm {
     /// MCP access: Off / Read-only / Read-write, with the default of the
     /// environment marked, and what each means.
     fn render_mcp(&self, cx: &mut Context<Self>) -> AnyElement {
-        use locus_core::store::{Env, McpAccess};
+        use locus_core::connection::store::{Env, McpAccess};
         let t = crate::shell::theme::tokens(cx);
         let default = McpAccess::default_for(self.env);
         let cur = self.mcp.unwrap_or(default);
@@ -1446,7 +1453,7 @@ impl ConnForm {
 
     /// Environment: five-way segmented control, with a note for Production.
     fn render_env(&self, cx: &mut Context<Self>) -> AnyElement {
-        use locus_core::store::Env;
+        use locus_core::connection::store::Env;
         let t = crate::shell::theme::tokens(cx);
         let mut items = Vec::new();
         for (i, (env, key)) in [

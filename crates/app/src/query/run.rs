@@ -73,11 +73,11 @@ impl Locus {
         conn: SavedConnection,
         raw: String,
         raw_stmts: Vec<String>,
-        given: Option<std::collections::HashMap<String, locus_core::params::ParamValue>>,
+        given: Option<std::collections::HashMap<String, locus_core::query::params::ParamValue>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use locus_core::{params, vars};
+        use locus_core::query::{params, vars};
         let prep = vars::prepare(&raw, &tab.read(cx).bind.vars);
         // `@set` / `@unset` stay for the tab, even when the run is not sent.
         tab.update(cx, |t, _| {
@@ -116,7 +116,7 @@ impl Locus {
         } else {
             raw_stmts.clone()
         };
-        let opts = locus_core::params::ParamOpts::from(crate::settings::get(cx));
+        let opts = locus_core::query::params::ParamOpts::from(crate::settings::get(cx));
         let phs = params::detect_with(&sql, conn.kind, &opts);
         if given.is_none() && (!phs.is_empty() || !prep.undefined.is_empty()) {
             if !phs.is_empty() && stmts.len() > 1 {
@@ -139,7 +139,7 @@ impl Locus {
                     .filter_map(|n| {
                         values
                             .get(n)
-                            .map(|v| locus_core::history::HistParam::from_value(n, v))
+                            .map(|v| locus_core::workspace::history::HistParam::from_value(n, v))
                     })
                     .collect();
                 self.gate_run(
@@ -182,7 +182,7 @@ impl Locus {
         sql: String,
         stmts: Vec<String>,
         bound: Vec<db_core::Param>,
-        written: Vec<locus_core::history::HistParam>,
+        written: Vec<locus_core::workspace::history::HistParam>,
         echoes: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,

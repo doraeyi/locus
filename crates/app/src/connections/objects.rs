@@ -27,7 +27,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::driver::AnyDriver;
+use locus_core::connection::driver::AnyDriver;
 use rust_i18n::t;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -1753,10 +1753,10 @@ impl ObjectTree {
                     let text = match of {
                         Some(t) if *t > n as u64 => format!(
                             "{} / {}",
-                            locus_core::fmt::count(n as u64),
-                            locus_core::fmt::count(*t)
+                            locus_core::util::fmt::count(n as u64),
+                            locus_core::util::fmt::count(*t)
                         ),
-                        _ => locus_core::fmt::count(n as u64),
+                        _ => locus_core::util::fmt::count(n as u64),
                     };
                     r.child(
                         div()
@@ -1868,11 +1868,15 @@ impl ObjectTree {
         let msg = match total {
             Some(t) => t!(
                 "wavea.first_of",
-                n = locus_core::fmt::count(*shown as u64),
-                total = locus_core::fmt::count(*t)
+                n = locus_core::util::fmt::count(*shown as u64),
+                total = locus_core::util::fmt::count(*t)
             )
             .into_owned(),
-            None => t!("wavea.first_n", n = locus_core::fmt::count(*shown as u64)).into_owned(),
+            None => t!(
+                "wavea.first_n",
+                n = locus_core::util::fmt::count(*shown as u64)
+            )
+            .into_owned(),
         };
         base.w_full()
             .overflow_hidden()
@@ -2106,7 +2110,7 @@ impl ObjectTree {
     /// Whether the connection's engine renames this kind of object with one statement.
     fn can_rename(&self, conn: &str, kind: ObjectKind) -> bool {
         self.driver(conn).is_some_and(|d| {
-            locus_core::rename::can_rename(crate::results::ui::dialect_of(Some(&d)), kind)
+            locus_core::query::rename::can_rename(crate::results::ui::dialect_of(Some(&d)), kind)
         })
     }
 
@@ -2205,7 +2209,7 @@ impl ObjectTree {
             return;
         }
         let typed = e.input.read(cx).value().to_string();
-        let Some(new) = locus_core::rename::new_name(&e.sel.name, &typed) else {
+        let Some(new) = locus_core::query::rename::new_name(&e.sel.name, &typed) else {
             return self.drop_edit(window, cx);
         };
         let req = RenameReq {

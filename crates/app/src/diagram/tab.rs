@@ -14,7 +14,7 @@ use db_core::DbObjectKind;
 use er_diagram::{Density, Depth, EdgeStyle, ErDiagram, ErDiagramEvent, Scope};
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
-use locus_core::status::error_title;
+use locus_core::query::status::error_title;
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -73,7 +73,7 @@ fn is_curved(s: &EdgeStyle) -> bool {
 }
 
 impl DiagramState {
-    pub fn from_data(d: &locus_core::spaces::TabData) -> Self {
+    pub fn from_data(d: &locus_core::workspace::spaces::TabData) -> Self {
         if let Some(s) = d
             .diagram_state
             .as_ref()
@@ -320,7 +320,7 @@ impl QueryTab {
 
     fn quote(&self, s: &str) -> String {
         match self.dgm.driver.as_deref() {
-            Some(locus_core::driver::AnyDriver::Mysql(_)) => {
+            Some(locus_core::connection::driver::AnyDriver::Mysql(_)) => {
                 format!("`{}`", s.replace('`', "``"))
             }
             _ => format!("\"{}\"", s.replace('"', "\"\"")),
@@ -592,7 +592,7 @@ impl QueryTab {
     /// that takes longer than [`LOAD_TIMEOUT`] ends with a message.
     pub fn load_diagram(
         &mut self,
-        driver: Arc<locus_core::driver::AnyDriver>,
+        driver: Arc<locus_core::connection::driver::AnyDriver>,
         persist: bool,
         cx: &mut Context<Self>,
     ) {
@@ -991,8 +991,11 @@ mod tests {
     use super::{DiagramState, bare};
     use er_diagram::{Density, Depth, EdgeStyle, Scope};
 
-    fn data(tables: Option<Vec<&str>>, state: Option<DiagramState>) -> locus_core::spaces::TabData {
-        locus_core::spaces::TabData {
+    fn data(
+        tables: Option<Vec<&str>>,
+        state: Option<DiagramState>,
+    ) -> locus_core::workspace::spaces::TabData {
+        locus_core::workspace::spaces::TabData {
             id: "t".into(),
             title: None,
             conn_id: Some("c".into()),

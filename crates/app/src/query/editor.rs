@@ -10,7 +10,7 @@
 
 use gpui_kit::component::input::{EditorState, InputEditsEvent, InputEvent};
 use gpui_kit::*;
-use locus_core::snippet::{Session, Step};
+use locus_core::workspace::snippet::{Session, Step};
 
 /// Default limit for syntax highlighting, in bytes of buffer text.
 pub const DEFAULT_SYNTAX_LIMIT: usize = 1024 * 1024;

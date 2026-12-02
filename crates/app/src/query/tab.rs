@@ -10,11 +10,11 @@ use db_core::{Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryO
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Editor;
 use gpui_kit::component::menu::PopupMenu;
-use locus_core::apply::Statement;
-use locus_core::fmt;
-use locus_core::pool::{self, Slot};
-use locus_core::status::{Phase, error_title};
-use locus_core::store::SavedConnection;
+use locus_core::connection::pool::{self, Slot};
+use locus_core::connection::store::SavedConnection;
+use locus_core::query::apply::Statement;
+use locus_core::query::status::{Phase, error_title};
+use locus_core::util::fmt;
 
 use crate::shell::PopDialog;
 use crate::shell::scale as sc;
@@ -46,7 +46,7 @@ pub enum TabEvent {
     /// Run the query again with the header-menu filters and orders around it.
     RerunView,
     /// A run ended: one query-history entry.
-    Finished(locus_core::history::Entry),
+    Finished(locus_core::workspace::history::Entry),
     /// Open a table in a new tab (diagram double-click).
     OpenTable { conn_id: String, sql: String },
     /// "Relations" of the result: a diagram limited to the tables of its query.
@@ -149,7 +149,7 @@ pub struct QueryTab {
     pub last_sql: String,
     /// Header-menu filters and orders (colview.rs).
     pub(crate) cv: colview::ColState,
-    pub driver: Option<Arc<locus_core::driver::AnyDriver>>,
+    pub driver: Option<Arc<locus_core::connection::driver::AnyDriver>>,
     pub slot: Option<Slot>,
     job: Option<Job>,
     pub has_run: bool,
@@ -171,7 +171,7 @@ pub struct QueryTab {
     /// Structure tab of a table (`crate::structure`); its editor is the read-only DDL.
     pub(crate) structure: Option<crate::structure::Structure>,
     /// Transaction mode and state (`query/txn.rs`).
-    pub tx: locus_core::txn::TxState,
+    pub tx: locus_core::query::txn::TxState,
     _subs: Vec<Subscription>,
     /// Apply of staged edits (`tab/edit.rs`).
     pub ap: crate::query::apply_state::ApplyState,
@@ -197,7 +197,7 @@ impl EventEmitter<TabEvent> for QueryTab {}
 
 impl QueryTab {
     pub fn new(
-        data: &locus_core::spaces::TabData,
+        data: &locus_core::workspace::spaces::TabData,
         cache: crate::query::completion::Cache,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -316,8 +316,8 @@ impl QueryTab {
         }
     }
 
-    pub fn data(&self, cx: &App) -> locus_core::spaces::TabData {
-        locus_core::spaces::TabData {
+    pub fn data(&self, cx: &App) -> locus_core::workspace::spaces::TabData {
+        locus_core::workspace::spaces::TabData {
             id: self.id.clone(),
             title: self.title.clone(),
             conn_id: self.conn_id.clone(),
@@ -344,17 +344,19 @@ impl QueryTab {
             return t.clone();
         }
         match self.pageslot.kind {
-            Some(locus_core::spaces::TabPage::History) => {
+            Some(locus_core::workspace::spaces::TabPage::History) => {
                 return t!("hp.tab_title").into_owned();
             }
-            Some(locus_core::spaces::TabPage::Settings) => {
+            Some(locus_core::workspace::spaces::TabPage::Settings) => {
                 return t!("settings.title").into_owned();
             }
-            Some(locus_core::spaces::TabPage::Saved) => return t!("sq.tab_title").into_owned(),
+            Some(locus_core::workspace::spaces::TabPage::Saved) => {
+                return t!("sq.tab_title").into_owned();
+            }
             Some(
-                locus_core::spaces::TabPage::Redis
-                | locus_core::spaces::TabPage::Activity
-                | locus_core::spaces::TabPage::Diff,
+                locus_core::workspace::spaces::TabPage::Redis
+                | locus_core::workspace::spaces::TabPage::Activity
+                | locus_core::workspace::spaces::TabPage::Diff,
             )
             | None => {}
         }
@@ -378,7 +380,7 @@ impl QueryTab {
         }
     }
 
-    /// Pushes the inputs of the run-state mapping (`locus_core::runview`) to the status entity.
+    /// Pushes the inputs of the run-state mapping (`locus_core::query::runview`) to the status entity.
     pub(crate) fn sync_status(&self, cx: &mut Context<Self>) {
         let (limit, total, released, capped) = (
             self.limit,

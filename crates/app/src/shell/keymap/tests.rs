@@ -2,7 +2,7 @@
 //! dispatch through real key contexts (an input inside `Workspace`).
 use super::*;
 use gpui_kit::{OperatingSystem, TestAppContext};
-use locus_core::keymap as km;
+use locus_core::util::keymap as km;
 // `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
 use std::prelude::v1::test;
 

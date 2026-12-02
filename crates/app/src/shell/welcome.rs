@@ -7,7 +7,7 @@ impl Locus {
     pub(crate) fn open_form_with(
         &mut self,
         url: Option<String>,
-        kind: Option<locus_core::store::DbKind>,
+        kind: Option<locus_core::connection::store::DbKind>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

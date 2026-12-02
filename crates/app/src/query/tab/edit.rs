@@ -23,7 +23,7 @@ impl QueryTab {
     fn check_result_editable(
         &self,
         table: Entity<TableState<ResultGrid>>,
-        driver: &Arc<locus_core::driver::AnyDriver>,
+        driver: &Arc<locus_core::connection::driver::AnyDriver>,
         default_db: &Option<String>,
         single_result: bool,
         cx: &mut Context<Self>,
@@ -190,14 +190,15 @@ impl QueryTab {
                     let n = stmts.len() as u32;
                     let session = match session {
                         Some(s) => Ok(s),
-                        None => locus_core::txn::TxSession::open(&driver, &conn_id)
+                        None => locus_core::query::txn::TxSession::open(&driver, &conn_id)
                             .await
                             .map_err(|e| e.message),
                     };
                     match session {
                         Ok(s) => {
                             let res =
-                                locus_core::apply::apply_in_tx(&*s.driver, begin, stmts).await;
+                                locus_core::query::apply::apply_in_tx(&*s.driver, begin, stmts)
+                                    .await;
                             let _ = this.update(cx, |t, cx| {
                                 t.txn.session = Some(s);
                                 if begin {
@@ -215,7 +216,7 @@ impl QueryTab {
                         Err(e) => Err(e),
                     }
                 }
-                None => locus_core::apply::apply(driver, stmts).await,
+                None => locus_core::query::apply::apply(driver, stmts).await,
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.ap.applying = false;
@@ -453,7 +454,7 @@ fn set_edit_target(
     g: &mut ResultGrid,
     info: &[db_core::ColumnInfo],
     names: &[String],
-    d: &Arc<locus_core::driver::AnyDriver>,
+    d: &Arc<locus_core::connection::driver::AnyDriver>,
     o: &db_core::ColumnOrigin,
 ) {
     let mut pk: Vec<_> = info

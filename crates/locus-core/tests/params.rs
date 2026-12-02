@@ -3,9 +3,9 @@
 //! the local MariaDB (`BENCH_DSN`, own `wb_test_params` table, dropped after).
 
 use db_core::{Cell, Driver, Outcome, Param, QueryEvent, QueryOptions};
-use locus_core::driver::AnyDriver;
-use locus_core::params::{ParamType, ParamValue, bind, detect, names};
-use locus_core::store::{DbKind, SavedConnection, Tls};
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::store::{DbKind, SavedConnection, Tls};
+use locus_core::query::params::{ParamType, ParamValue, bind, detect, names};
 use std::collections::HashMap;
 
 async fn run(d: &dyn Driver, sql: &str, params: Vec<Param>) -> Vec<Vec<String>> {
@@ -162,7 +162,7 @@ fn dsn() -> String {
 
 #[tokio::test]
 async fn mariadb_params() {
-    let (mut c, pw) = locus_core::store::parse_dsn(&dsn()).expect("BENCH_DSN");
+    let (mut c, pw) = locus_core::connection::store::parse_dsn(&dsn()).expect("BENCH_DSN");
     c.tls = Tls::Disabled;
     let rt = tokio::runtime::Handle::current();
     let d = AnyDriver::connect(&rt, &c, pw, Default::default())

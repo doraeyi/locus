@@ -3,8 +3,8 @@
 use super::page::{SavedPage, SavedPageEvent};
 use crate::shell::scale::*;
 use crate::shell::*;
-use locus_core::saved::SavedQuery;
-use locus_core::spaces::{TabData, TabPage};
+use locus_core::workspace::saved::SavedQuery;
+use locus_core::workspace::spaces::{TabData, TabPage};
 
 impl Locus {
     pub(crate) fn open_saved(&mut self, window: &mut Window, cx: &mut Context<Self>) {

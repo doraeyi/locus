@@ -589,7 +589,7 @@ pub fn color_groups(tables: &[&TableNode]) -> (Vec<String>, Vec<Option<usize>>) 
 }
 
 impl DiagramModel {
-    /// Add relations guessed from names (e.g. from `locus_core::joinsug`).
+    /// Add relations guessed from names (e.g. from `locus_core::query::joinsug`).
     /// They are flagged `inferred`; one that duplicates a relation already in
     /// the model (same table and columns) or names an unknown table is skipped.
     pub fn add_inferred(&mut self, rels: Vec<Relation>) {

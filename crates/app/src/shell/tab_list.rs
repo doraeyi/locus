@@ -77,7 +77,7 @@ impl Locus {
         let dirty = tr.doc.modified;
         let pinned = tr.pinned;
         let kind = tab_kind(tr);
-        let failed = tr.status.read(cx).phase == locus_core::status::Phase::Failed;
+        let failed = tr.status.read(cx).phase == locus_core::query::status::Phase::Failed;
         let focused = self.space().focused_tab_id() == id;
         let conn = tr
             .conn_id
@@ -90,7 +90,7 @@ impl Locus {
         };
         let prod = conn
             .as_ref()
-            .is_some_and(|c| c.env == locus_core::store::Env::Prod);
+            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let col = self.space().accent(cx);
         let renaming = matches!(&self.renaming, Some((Rename::Tab(r), _, _)) if *r == id);
         let id2 = id.clone();
@@ -544,7 +544,7 @@ impl Locus {
                 .is_some_and(|c| {
                     self.conns
                         .iter()
-                        .any(|x| x.id == c && x.env == locus_core::store::Env::Prod)
+                        .any(|x| x.id == c && x.env == locus_core::connection::store::Env::Prod)
                 })
         })
     }

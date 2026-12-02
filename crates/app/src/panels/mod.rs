@@ -2,7 +2,7 @@
 //!
 //! This is the extension slot for side panels (a future Git or AI / MCP
 //! panel, see `docs/extensions.md`). To add one:
-//! 1. add a variant to `RightPanel` (`locus_core::spaces`; its name is saved in
+//! 1. add a variant to `RightPanel` (`locus_core::workspace::spaces`; its name is saved in
 //!    `spaces.json`, an unknown name loads as `RightPanel::Unknown`),
 //! 2. add a `PanelSpec` to `PANELS` (rail button and title),
 //! 3. add its content to `Locus::panel_content`.

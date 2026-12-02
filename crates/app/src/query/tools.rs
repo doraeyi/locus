@@ -1,8 +1,8 @@
 //! Editor tools: Format SQL, Find / Replace, Explain / Explain Analyze.
 use crate::shell::*;
 use db_core::classify::{StatementKind, classify, classify_script};
-use locus_core::plan::Engine;
-use locus_core::store::DbKind;
+use locus_core::connection::store::DbKind;
+use locus_core::query::plan::Engine;
 
 impl Locus {
     /// Formats the selection, else the whole editor text, as one undo step.
@@ -164,7 +164,11 @@ impl Locus {
 
     /// After a successful single SELECT: fills the Plan pane in the background
     /// (plain EXPLAIN, never ANALYZE; the pane is not switched).
-    pub(crate) fn auto_plan(&mut self, entry: &locus_core::history::Entry, cx: &mut Context<Self>) {
+    pub(crate) fn auto_plan(
+        &mut self,
+        entry: &locus_core::workspace::history::Entry,
+        cx: &mut Context<Self>,
+    ) {
         if entry.error.is_some() || crate::settings::get(cx).no_auto_plan {
             return;
         }

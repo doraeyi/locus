@@ -5,14 +5,14 @@
 //!   date / NULL) and goes to the driver as a bound value, never into the SQL;
 //! - a **variable** (`${name}` without a value) is text: what is typed is
 //!   pasted into the statement before it is checked and run, and kept for the
-//!   tab like an `@set` line (`locus_core::vars`).
+//!   tab like an `@set` line (`locus_core::query::vars`).
 //!
 //! Parameter values are remembered per tab and name. Enter runs, Esc cancels,
 //! Tab moves between the rows, and the first empty row has the focus.
 use crate::shell::scale::*;
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
-use locus_core::params::{self, ParamType, ParamValue, Placeholder};
+use locus_core::query::params::{self, ParamType, ParamValue, Placeholder};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

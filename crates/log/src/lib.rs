@@ -4,7 +4,7 @@
 //!   plain `log::info!` calls of every crate, and of dependencies, go through
 //!   the same filter and sinks. Existing calls need no rewrite.
 //! - **Scopes.** A [`Logger`] names a subsystem under its crate
-//!   (`locus_core::pool`, `locus_mcp::http`) so it can be filtered on its own,
+//!   (`locus_core::connection::pool`, `locus_mcp::http`) so it can be filtered on its own,
 //!   across modules. Make one with [`scoped!`] and log with
 //!   `info!(LOG => "...")`; without `LOG =>` the macros log under the module
 //!   path, like `log::info!`.
@@ -397,17 +397,20 @@ mod tests {
 
     #[test]
     fn crate_name_is_before_the_first_separator() {
-        assert_eq!(crate_name("locus_core::driver::pool"), "locus_core");
+        assert_eq!(
+            crate_name("locus_core::connection::driver::pool"),
+            "locus_core"
+        );
         assert_eq!(crate_name("app"), "app");
     }
 
     #[test]
     fn scopes_nest_up_to_the_limit() {
-        const ROOT: Logger = Logger::new("locus_core");
+        const ROOT: Logger = Logger::new("locus_core::connection");
         const POOL: Logger = scoped!(ROOT => "pool");
-        assert_eq!(POOL.target(), "locus_core::pool");
+        assert_eq!(POOL.target(), "locus_core::connection::pool");
         let deep = POOL.scoped("a").scoped("b").scoped("c");
-        assert_eq!(deep.target(), "locus_core::pool::a::b");
+        assert_eq!(deep.target(), "locus_core::connection::pool::a::b");
     }
 
     #[test]

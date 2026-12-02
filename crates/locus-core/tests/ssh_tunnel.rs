@@ -3,10 +3,10 @@
 //! Credentials: `BENCH_DSN`; the test is skipped without it.
 
 use db_core::{Driver, Outcome, QueryEvent};
-use locus_core::driver::AnyDriver;
-use locus_core::sshcfg::{SshAuth, SshConfig, fingerprint};
-use locus_core::store::{DbKind, SavedConnection, Tls, parse_dsn};
-use locus_core::tunnel::{self, CODE_HOST_CHANGED, CODE_HOST_UNKNOWN};
+use locus_core::connection::driver::AnyDriver;
+use locus_core::connection::sshcfg::{SshAuth, SshConfig, fingerprint};
+use locus_core::connection::store::{DbKind, SavedConnection, Tls, parse_dsn};
+use locus_core::connection::tunnel::{self, CODE_HOST_CHANGED, CODE_HOST_UNKNOWN};
 use russh::keys::PrivateKey;
 use russh::server::{self, Msg, Server as _, Session};
 use russh::{Channel, ChannelOpenFailure};

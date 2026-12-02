@@ -6,9 +6,12 @@ use gpui_kit::*;
 #[derive(Default)]
 pub struct TxnSlots {
     /// The pinned connection of Manual mode.
-    pub session: Option<locus_core::txn::TxSession>,
+    pub session: Option<locus_core::query::txn::TxSession>,
     /// Engine and statements of the run in flight on the pinned session.
-    pub(crate) run: Option<(locus_core::txn::Engine, Vec<db_core::classify::Classified>)>,
+    pub(crate) run: Option<(
+        locus_core::query::txn::Engine,
+        Vec<db_core::classify::Classified>,
+    )>,
     /// What the pill says besides the count (DDL committed, rolled back by the server, ...).
     pub note: Option<String>,
     pub(crate) idle_task: Option<Task<()>>,

@@ -1,4 +1,4 @@
-//! Updates in the app (logic: `locus_core::update`, `locus_core::update_install`). One `Updates`
+//! Updates in the app (logic: `locus_core::update::update`, `locus_core::update::update_install`). One `Updates`
 //! entity, a global: the status bar shows a hint when a newer release is known, Settings › About
 //! shows the state and the next action.
 //!
@@ -11,8 +11,8 @@
 //!   (`on_app_quit`) the update is put in place and the new version started.
 //! - A Scoop copy belongs to Scoop: it only gets the command.
 use gpui_kit::*;
-use locus_core::update::{self, Install, Release, State};
-use locus_core::update_install::{self as inst, DlError, Progress};
+use locus_core::update::update::{self, Install, Release, State};
+use locus_core::update::update_install::{self as inst, DlError, Progress};
 use rust_i18n::t;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -90,7 +90,8 @@ pub(crate) fn init(load: bool, auto: bool, cx: &mut App) -> Entity<Updates> {
     } else {
         State::default()
     };
-    let beta = crate::settings::get(cx).update_beta(locus_core::update::current_is_prerelease());
+    let beta =
+        crate::settings::get(cx).update_beta(locus_core::update::update::current_is_prerelease());
     let e = cx.new(|_| Updates {
         status: Status::Idle,
         state,
@@ -102,8 +103,8 @@ pub(crate) fn init(load: bool, auto: bool, cx: &mut App) -> Entity<Updates> {
     });
     // Turning "Receive test versions" on or off asks again: the answer depends on it.
     cx.observe_global::<crate::settings::AppSettings>(|cx| {
-        let beta =
-            crate::settings::get(cx).update_beta(locus_core::update::current_is_prerelease());
+        let beta = crate::settings::get(cx)
+            .update_beta(locus_core::update::update::current_is_prerelease());
         if let Some(u) = entity(cx) {
             u.update(cx, |u, cx| {
                 if u.beta != beta {
@@ -365,7 +366,7 @@ impl Updates {
     /// One line for Settings › About: what is known and when it was last checked.
     pub fn summary(&self) -> String {
         let when = (self.state.last_check > 0)
-            .then(|| locus_core::history::format_time(self.state.last_check));
+            .then(|| locus_core::workspace::history::format_time(self.state.last_check));
         match (&self.status, self.available(), self.dl_for_available()) {
             (_, Some(_), Dl::Downloading { version, progress }) => match progress.percent() {
                 Some(p) => t!("upd.downloading_pct", v = version.clone(), p = p).into_owned(),

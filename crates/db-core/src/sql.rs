@@ -92,7 +92,7 @@ pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
             continue;
         }
         // A client command (`@set`, `@unset`, `@echo`) is one line and one
-        // statement of its own; the client handles it (see `locus_core::vars`).
+        // statement of its own; the client handles it (see `locus_core::query::vars`).
         if !has_code && c == b'@' && is_client_cmd(b, i) {
             let line_end = sql[i..].find('\n').map_or(n, |p| i + p);
             emit(sql, i, line_end, &mut out);

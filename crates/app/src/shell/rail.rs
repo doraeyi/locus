@@ -24,8 +24,8 @@ impl Locus {
         let rp = self.right_panel;
         let page = self.active_tab(cx).read(cx).pageslot.kind;
         let (on_history, on_settings) = (
-            page == Some(locus_core::spaces::TabPage::History),
-            page == Some(locus_core::spaces::TabPage::Settings),
+            page == Some(locus_core::workspace::spaces::TabPage::History),
+            page == Some(locus_core::workspace::spaces::TabPage::Settings),
         );
         let panel_buttons = PANELS.iter().map(|spec| {
             let panel = spec.panel;

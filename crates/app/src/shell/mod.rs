@@ -50,12 +50,12 @@ pub(crate) use gpui_kit::component::{
 };
 pub(crate) use gpui_kit::prelude::FluentBuilder as _;
 pub(crate) use gpui_kit::*;
-pub(crate) use locus_core::pool::Pool;
-pub(crate) use locus_core::spaces::{
-    LayoutData, RightPanel, SPACE_HUES, SidebarMode, SidebarView, SpaceData, SpacesFile, SplitAxis,
-    TabData, default_limit,
+pub(crate) use locus_core::connection::pool::Pool;
+pub(crate) use locus_core::connection::store::{SavedConnection, Store, Tls};
+pub(crate) use locus_core::workspace::model::{LayoutData, SplitAxis};
+pub(crate) use locus_core::workspace::spaces::{
+    RightPanel, SPACE_HUES, SidebarMode, SidebarView, SpaceData, SpacesFile, TabData, default_limit,
 };
-pub(crate) use locus_core::store::{SavedConnection, Store, Tls};
 pub(crate) use locus_settings::Settings;
 pub(crate) use rust_i18n::t;
 pub(crate) use std::sync::Arc;
@@ -63,7 +63,7 @@ pub(crate) use std::time::Duration;
 
 pub(crate) use dnd::DropZone;
 pub(crate) use layout::Layout;
-pub(crate) use locus_core::groups::Groups;
+pub(crate) use locus_core::workspace::groups::Groups;
 pub(crate) use shortcuts::Shortcut;
 pub(crate) use space_popover::SpacePopover;
 pub(crate) use style::PopDialog;
@@ -77,7 +77,7 @@ pub struct Space {
     pub color: usize,
     pub icon: Option<String>,
     /// Colours, intensity, light / dark (old hue-only Spaces get a one-colour theme on load).
-    pub theme: locus_core::space_theme::SpaceTheme,
+    pub theme: locus_core::workspace::space_theme::SpaceTheme,
     pub connections: Vec<String>,
     pub tabs: Vec<Entity<QueryTab>>,
     pub layout: Layout,
@@ -290,7 +290,7 @@ impl Locus {
             |this, input, ev: &InputEvent, window, cx| {
                 if let InputEvent::PressEnter { .. } | InputEvent::Change = ev {
                     let text = input.read(cx).value().to_string();
-                    if locus_core::store::parse_url(&text).is_some() {
+                    if locus_core::connection::store::parse_url(&text).is_some() {
                         input.update(cx, |s, cx| s.set_value("", window, cx));
                         this.open_form_with(Some(text), None, window, cx);
                     }
@@ -429,7 +429,7 @@ impl Locus {
             name: sd.name.clone(),
             color: sd.color,
             icon: sd.icon.clone(),
-            theme: locus_core::space_theme::SpaceTheme::of(
+            theme: locus_core::workspace::space_theme::SpaceTheme::of(
                 sd.color,
                 sd.custom_hue,
                 sd.theme.as_ref(),
@@ -539,7 +539,7 @@ impl Locus {
 
     pub(crate) fn blank_tab(&self, conn: Option<String>, cx: &App) -> TabData {
         TabData {
-            id: locus_core::store::new_id() + "t",
+            id: locus_core::connection::store::new_id() + "t",
             title: None,
             conn_id: conn,
             sql: String::new(),
@@ -569,7 +569,11 @@ impl Locus {
         let tab = cx.new(|cx| QueryTab::new(data, cache, window, cx));
         self.point_completion(&tab, cx);
         // Production tabs start in Manual transaction mode (setting).
-        let mode = self.default_tx_mode(data.conn_id.as_deref(), locus_core::txn::TxMode::Auto, cx);
+        let mode = self.default_tx_mode(
+            data.conn_id.as_deref(),
+            locus_core::query::txn::TxMode::Auto,
+            cx,
+        );
         tab.update(cx, |t, _| t.tx.mode = mode);
         self.attach_page(&tab, data, window, cx);
         self.attach_object(&tab, data, window, cx);
@@ -732,7 +736,7 @@ impl Locus {
     }
 
     #[cfg(feature = "dev")]
-    pub fn tab_driver(&self, cx: &App) -> Option<Arc<locus_core::driver::AnyDriver>> {
+    pub fn tab_driver(&self, cx: &App) -> Option<Arc<locus_core::connection::driver::AnyDriver>> {
         self.active_tab(cx).read(cx).driver.clone()
     }
 
@@ -888,7 +892,7 @@ impl Locus {
                 let Some(file) = paths
                     .paths()
                     .iter()
-                    .find(|p| locus_core::import::source::is_importable(p))
+                    .find(|p| locus_core::data_io::import::source::is_importable(p))
                     .cloned()
                 else {
                     return;
@@ -968,7 +972,7 @@ impl Locus {
 fn first_run_file(conns: &[SavedConnection], initial_sql: &str) -> SpacesFile {
     SpacesFile {
         spaces: vec![SpaceData {
-            id: locus_core::store::new_id(),
+            id: locus_core::connection::store::new_id(),
             name: t!("space.default").into_owned(),
             color: 0,
             icon: None,
@@ -976,7 +980,7 @@ fn first_run_file(conns: &[SavedConnection], initial_sql: &str) -> SpacesFile {
             theme: None,
             connections: conns.iter().map(|c| c.id.clone()).collect(),
             tabs: vec![TabData {
-                id: locus_core::store::new_id() + "t",
+                id: locus_core::connection::store::new_id() + "t",
                 title: None,
                 conn_id: conns.first().map(|c| c.id.clone()),
                 sql: initial_sql.to_string(),
@@ -999,9 +1003,9 @@ fn first_run_file(conns: &[SavedConnection], initial_sql: &str) -> SpacesFile {
         }],
         active_space: 0,
         sidebar: SidebarMode::Full,
-        sidebar_width: locus_core::spaces::default_sidebar_width(),
-        right_width: locus_core::spaces::default_right_width(),
-        redis_list_width: locus_core::spaces::default_redis_list_width(),
+        sidebar_width: locus_core::workspace::spaces::default_sidebar_width(),
+        right_width: locus_core::workspace::spaces::default_right_width(),
+        redis_list_width: locus_core::workspace::spaces::default_redis_list_width(),
         right_panel: None,
     }
 }

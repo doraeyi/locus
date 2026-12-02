@@ -4,7 +4,7 @@
 use super::*;
 use crate::history::page::{ConnInfo, HistoryPage, HistoryPageEvent};
 use crate::settings::page::{SettingsPage, SettingsPageEvent};
-use locus_core::spaces::TabPage;
+use locus_core::workspace::spaces::TabPage;
 
 impl Locus {
     /// The page tab of this kind: Settings in any Space, History in this one.
@@ -253,7 +253,7 @@ impl Locus {
         &mut self,
         conn_id: String,
         sql: String,
-        params: Vec<locus_core::history::HistParam>,
+        params: Vec<locus_core::workspace::history::HistParam>,
         run: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -263,7 +263,7 @@ impl Locus {
             self.open_query_with(
                 conn_id,
                 sql,
-                locus_core::history::params_map(&params),
+                locus_core::workspace::history::params_map(&params),
                 window,
                 cx,
             );

@@ -7,7 +7,7 @@ use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::input::Editor;
-use locus_core::saved::{self, SavedQuery, Snippet};
+use locus_core::workspace::saved::{self, SavedQuery, Snippet};
 use std::rc::Rc;
 
 pub(crate) enum SavedPageEvent {

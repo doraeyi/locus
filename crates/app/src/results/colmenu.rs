@@ -11,8 +11,8 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::colfilter::{Cond, Op, elide};
-use locus_core::copyfmt::{Dialect, Value, sql_literal};
+use locus_core::grid::colfilter::{Cond, Op, elide};
+use locus_core::util::copyfmt::{Dialect, Value, sql_literal};
 use rust_i18n::t;
 use std::rc::Rc;
 
@@ -343,7 +343,7 @@ impl ResultGrid {
         let meta = self.rs.columns().get(col_ix)?;
         let (col, numeric) = (
             meta.name.clone(),
-            locus_core::copyfmt::is_numeric_type(&meta.type_name),
+            locus_core::util::copyfmt::is_numeric_type(&meta.type_name),
         );
         let (filtered, order) = (view.filtered(&col), view.order_of(&col));
         let active = filtered || order.is_some();

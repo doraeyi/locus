@@ -264,7 +264,7 @@ impl Render for RedisTab {
                         t!(
                             "redis2.db_keys",
                             db = self.ctx.cfg.db,
-                            n = locus_core::fmt::count(n)
+                            n = locus_core::util::fmt::count(n)
                         )
                         .into_owned(),
                     )

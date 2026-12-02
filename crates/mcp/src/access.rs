@@ -1,11 +1,11 @@
 //! What happens to SQL an MCP client sends on a connection: the connection's
 //! MCP access (Off / Read-only / Read-write) first, then the Production guard
-//! (`locus_core::guard::decide` with the connection's environment). Pure, so
+//! (`locus_core::connection::guard::decide` with the connection's environment). Pure, so
 //! every branch is unit-tested.
 
 use db_core::classify::{Classified, StatementKind};
-use locus_core::guard::{self, Decision, WriteInfo};
-use locus_core::store::{DbKind, McpAccess, SavedConnection};
+use locus_core::connection::guard::{self, Decision, WriteInfo};
+use locus_core::connection::store::{DbKind, McpAccess, SavedConnection};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -76,7 +76,7 @@ pub fn read_only_txn(kind: DbKind) -> Option<(&'static str, &'static str)> {
 mod tests {
     use super::*;
     use db_core::classify::classify_script;
-    use locus_core::store::{Env, Tls};
+    use locus_core::connection::store::{Env, Tls};
 
     fn conn(env: Env, mcp: Option<McpAccess>) -> SavedConnection {
         SavedConnection {

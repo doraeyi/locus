@@ -75,7 +75,7 @@ pub fn inferred_relations(
     tables: &[(String, Vec<ColumnInfo>)],
     fks: &[ForeignKey],
 ) -> Vec<Relation> {
-    locus_core::joinsug::infer_fks(tables, fks)
+    locus_core::query::joinsug::infer_fks(tables, fks)
         .into_iter()
         .map(|fk| Relation {
             name: String::new(),
@@ -104,7 +104,7 @@ pub fn build(
 /// The two catalog reads: columns of every table, foreign keys. Both are
 /// started before either is awaited, so they run side by side.
 pub async fn read(
-    driver: Arc<locus_core::driver::AnyDriver>,
+    driver: Arc<locus_core::connection::driver::AnyDriver>,
     schema: String,
 ) -> Result<(db_core::SchemaColumns, Vec<ForeignKey>), DbError> {
     use db_core::Driver as _;

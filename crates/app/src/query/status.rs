@@ -5,8 +5,8 @@ use db_core::DbError;
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::fmt;
-use locus_core::status::Phase;
+use locus_core::query::status::Phase;
+use locus_core::util::fmt;
 use rust_i18n::t;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,7 @@ pub struct RunStatus {
     pub session_id: Option<u64>,
     pub error: Option<DbError>,
     pub plain_editor: bool,
-    /// Inputs of `locus_core::runview`, kept in sync by `QueryTab::sync_status`.
+    /// Inputs of `locus_core::query::runview`, kept in sync by `QueryTab::sync_status`.
     pub limit: Option<u64>,
     pub total: Option<u64>,
     pub released: bool,
@@ -48,8 +48,8 @@ impl RunStatus {
     }
 
     /// The one mapping from run state to button / status / footer / actions.
-    pub fn view(&self) -> locus_core::runview::RunView {
-        locus_core::runview::view(&locus_core::runview::RunInput {
+    pub fn view(&self) -> locus_core::query::runview::RunView {
+        locus_core::query::runview::view(&locus_core::query::runview::RunInput {
             phase: self.phase,
             rows: self.rows,
             limit: self.limit,

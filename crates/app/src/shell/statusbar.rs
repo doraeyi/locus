@@ -141,7 +141,7 @@ impl Locus {
                     )
                     .children(self.conn_version(&c.id).map(|v| {
                         let cid = c.id.clone();
-                        let can = locus_core::activity::Engine::of(c.kind).is_some();
+                        let can = locus_core::connection::activity::Engine::of(c.kind).is_some();
                         div()
                             .id("status-version")
                             .when(can, |d| {
@@ -156,13 +156,13 @@ impl Locus {
                     }))
                     .children(
                         match crate::redis::health(&c.id)
-                            .filter(|_| c.kind == locus_core::store::DbKind::Redis)
+                            .filter(|_| c.kind == locus_core::connection::store::DbKind::Redis)
                         {
                             Some(h) => Some(match h.keys {
                                 Some(n) => t!(
                                     "redis2.status_keys",
                                     db = h.db,
-                                    n = locus_core::fmt::count(n)
+                                    n = locus_core::util::fmt::count(n)
                                 )
                                 .into_owned(),
                                 None => format!("DB {}", h.db),
@@ -179,7 +179,7 @@ impl Locus {
 /// Row limit menu of the status bar.
 fn row_limit_button(tab: &Entity<QueryTab>, cur: Option<u64>) -> impl IntoElement {
     let limit_label = match cur {
-        Some(n) => t!("limit.rows", n = locus_core::fmt::count(n)).into_owned(),
+        Some(n) => t!("limit.rows", n = locus_core::util::fmt::count(n)).into_owned(),
         None => t!("limit.unlimited").into_owned(),
     };
     let tab_l = tab.downgrade();
@@ -187,7 +187,10 @@ fn row_limit_button(tab: &Entity<QueryTab>, cur: Option<u64>) -> impl IntoElemen
         .ghost()
         .xsmall()
         .label(limit_label)
-        .tooltip(locus_core::runview::limit_hint(cur, &rust_i18n::locale()))
+        .tooltip(locus_core::query::runview::limit_hint(
+            cur,
+            &rust_i18n::locale(),
+        ))
         .dropdown_menu(move |mut menu, _, _| {
             for v in [
                 Some(1_000u64),
@@ -198,7 +201,7 @@ fn row_limit_button(tab: &Entity<QueryTab>, cur: Option<u64>) -> impl IntoElemen
             ] {
                 let tab = tab_l.clone();
                 let label = match v {
-                    Some(n) => t!("limit.rows", n = locus_core::fmt::count(n)).into_owned(),
+                    Some(n) => t!("limit.rows", n = locus_core::util::fmt::count(n)).into_owned(),
                     None => t!("limit.unlimited").into_owned(),
                 };
                 menu = menu.item(PopupMenuItem::new(label).checked(cur == v).on_click(

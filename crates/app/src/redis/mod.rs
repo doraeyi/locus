@@ -419,7 +419,7 @@ pub fn type_pill(ty: &str, cx: &App) -> Div {
         .text_color(type_color(ty, cx))
         .text_size(px(10.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(locus_core::redis::type_badge(ty).to_string())
+        .child(locus_core::redis::redis::type_badge(ty).to_string())
 }
 
 pub fn error_box(text: &str, cx: &App) -> Div {

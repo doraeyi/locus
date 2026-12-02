@@ -17,9 +17,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_core::driver::AnyDriver;
-use locus_core::export::{self, ColKind, Format, Spec};
-use locus_core::export_stream::{Cancel, Progress};
+use locus_core::connection::driver::AnyDriver;
+use locus_core::data_io::export::{self, ColKind, Format, Spec};
+use locus_core::data_io::export_stream::{Cancel, Progress};
 use rust_i18n::t;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -216,7 +216,11 @@ impl ExportForm {
         let mut source = v_flex().gap(px(S3));
         if !self.src.full_only {
             let loaded_label = match loaded_n {
-                Some(n) => t!("exp2.src_loaded", n = locus_core::fmt::count(n as u64)).into_owned(),
+                Some(n) => t!(
+                    "exp2.src_loaded",
+                    n = locus_core::util::fmt::count(n as u64)
+                )
+                .into_owned(),
                 None => t!("exp2.src_loaded_none").into_owned(),
             };
             source = source.child(
@@ -370,8 +374,8 @@ impl QueryTab {
             let note = g.filter_active().then(|| {
                 t!(
                     "export_filter.note",
-                    n = locus_core::fmt::count(g.matched() as u64),
-                    total = locus_core::fmt::count(g.fetched() as u64)
+                    n = locus_core::util::fmt::count(g.matched() as u64),
+                    total = locus_core::util::fmt::count(g.fetched() as u64)
                 )
                 .into_owned()
             });
@@ -532,14 +536,14 @@ impl QueryTab {
                 match filtered_of {
                     Some(all) => t!(
                         "export_filter.done",
-                        n = locus_core::fmt::count(n),
-                        total = locus_core::fmt::count(all),
+                        n = locus_core::util::fmt::count(n),
+                        total = locus_core::util::fmt::count(all),
                         path = path.display().to_string()
                     )
                     .into_owned(),
                     None => t!(
                         "export.done",
-                        n = locus_core::fmt::rows(n),
+                        n = locus_core::util::fmt::rows(n),
                         path = path.display().to_string()
                     )
                     .into_owned(),
@@ -561,16 +565,16 @@ impl QueryTab {
                 let rate = rows as f64 / s.started.elapsed().as_secs_f64().max(0.001);
                 t!(
                     "exp2.progress_full",
-                    rows = locus_core::fmt::count(rows),
+                    rows = locus_core::util::fmt::count(rows),
                     mb = format!("{mb:.1}"),
-                    rate = locus_core::fmt::count(rate as u64)
+                    rate = locus_core::util::fmt::count(rate as u64)
                 )
                 .into_owned()
             }
             None => t!(
                 "export.progress",
-                done = locus_core::fmt::count(j.done),
-                total = locus_core::fmt::count(j.total)
+                done = locus_core::util::fmt::count(j.done),
+                total = locus_core::util::fmt::count(j.total)
             )
             .into_owned(),
         };
@@ -700,7 +704,7 @@ async fn export_server(
     let worker = std::thread::Builder::new()
         .name("export-server".into())
         .spawn(move || {
-            let r = locus_core::export_stream::export_query(
+            let r = locus_core::data_io::export_stream::export_query(
                 &*session, sql, fmt, spec, &path2, &p2, &c2,
             );
             fin.store(true, Ordering::SeqCst);
@@ -724,8 +728,8 @@ async fn export_server(
         .spawn(async move { worker.join() })
         .await;
     let res = match r {
-        Ok(Ok(locus_core::export_stream::End::Done(n))) => Ok(Some(n)),
-        Ok(Ok(locus_core::export_stream::End::Cancelled)) => Ok(None),
+        Ok(Ok(locus_core::data_io::export_stream::End::Done(n))) => Ok(Some(n)),
+        Ok(Ok(locus_core::data_io::export_stream::End::Cancelled)) => Ok(None),
         Ok(Err(e)) => Err(e),
         Err(_) => Err("export thread stopped".into()),
     };
