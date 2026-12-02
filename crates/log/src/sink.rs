@@ -125,10 +125,23 @@ pub fn enable_stderr() {
     SINK.lock().stderr = true;
 }
 
+fn escape_controls(message: &str) -> String {
+    let mut escaped = String::with_capacity(message.len());
+    for c in message.chars() {
+        if c.is_control() {
+            escaped.extend(c.escape_debug());
+        } else {
+            escaped.push(c);
+        }
+    }
+    escaped
+}
+
 /// Formats and writes one log line to every active sink.
 pub fn submit(level: Level, target: &str, args: &fmt::Arguments<'_>) {
     let ts = jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S%.3f%:z");
-    let line = format!("{ts} {level:<5} [{target}] {args}\n");
+    let message = escape_controls(&format!("{args}"));
+    let line = format!("{ts} {level:<5} [{target}] {message}\n");
     let bytes = line.as_bytes();
 
     let mut state = SINK.lock();
@@ -218,5 +231,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&log_path).unwrap(), "fresh\n");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn escapes_control_characters_in_log_messages() {
+        let escaped = escape_controls("first\nsecond\r\t\u{7}");
+        assert_eq!(escaped, r"first\nsecond\r\t\u{7}");
+        assert!(!escaped.contains('\n'));
+        assert!(!escaped.contains('\r'));
     }
 }

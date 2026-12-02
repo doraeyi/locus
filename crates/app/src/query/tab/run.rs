@@ -234,10 +234,10 @@ impl QueryTab {
     /// The password could not be read: the run ends before connecting.
     fn fail_before_run(&mut self, e: DbError, cx: &mut Context<Self>) {
         locus_log::warn!(
-            LOG => "query failed before run conn={} kind={:?} err={}",
+            LOG => "query failed before run conn={} kind={:?} code={:?}",
             self.conn_id.as_deref().unwrap_or(""),
             e.kind,
-            e.message
+            e.code
         );
         self.status.update(cx, |s, cx| {
             s.set_phase(Phase::Connecting, cx);
@@ -308,82 +308,75 @@ impl QueryTab {
 
     fn log_stmt_end(&self, index: usize, kind: &MsgKind, elapsed: Duration) {
         let conn = self.conn_id.as_deref().unwrap_or("");
-        let stmt_sql = self.stmt_text(index);
-        let stmt_kind = stmt_sql
-            .as_deref()
-            .map(|s| format!("{:?}", locus_core::query::types::classify(s).kind))
-            .unwrap_or_else(|| "Unknown".to_string());
-        if self.trace.stmts.len() > 1
-            && let Some(sql) = stmt_sql.as_deref()
+        if let MsgKind::Error(e, _) = kind {
+            locus_log::warn!(
+                LOG => "statement error conn={} kind={:?} code={:?}",
+                conn,
+                e.kind,
+                e.code
+            );
+        }
+        if LOG.enabled(log::Level::Debug) {
+            let stmt_kind = self
+                .stmt_text(index)
+                .as_deref()
+                .map(|s| format!("{:?}", locus_core::query::types::classify(s).kind))
+                .unwrap_or_else(|| "Unknown".to_string());
+            let took_ms = elapsed.as_millis();
+            match kind {
+                MsgKind::Rows(rows) => locus_log::debug!(
+                    LOG => "statement end conn={} kind={} outcome=ok rows={} took={}ms",
+                    conn, stmt_kind, rows, took_ms
+                ),
+                MsgKind::Truncated(rows) => locus_log::debug!(
+                    LOG => "statement end conn={} kind={} outcome=ok rows={} truncated=true took={}ms",
+                    conn, stmt_kind, rows, took_ms
+                ),
+                MsgKind::Affected(rows) => locus_log::debug!(
+                    LOG => "statement end conn={} kind={} outcome=ok affected={} took={}ms",
+                    conn, stmt_kind, rows, took_ms
+                ),
+                MsgKind::Cancelled(rows) => locus_log::debug!(
+                    LOG => "statement end conn={} kind={} outcome=cancelled rows={} took={}ms",
+                    conn, stmt_kind, rows, took_ms
+                ),
+                MsgKind::Error(_, rows) => {
+                    locus_log::debug!(
+                        LOG => "statement end conn={} kind={} outcome=error rows={} took={}ms",
+                        conn,
+                        stmt_kind,
+                        rows,
+                        took_ms
+                    );
+                }
+            }
+        }
+        if LOG.enabled(log::Level::Trace)
+            && self.trace.stmts.len() > 1
+            && let Some(sql) = self.stmt_text(index)
         {
             locus_log::trace!(
                 LOG => "statement sql conn={} index={} sql={}",
                 conn,
                 index,
-                locus_log::truncate_for_log(sql, 500)
+                locus_log::truncate_for_log(&sql, 500)
             );
         }
-        let took_ms = elapsed.as_millis();
-        match kind {
-            MsgKind::Rows(rows) => {
-                locus_log::info!(
-                    LOG => "statement end conn={} kind={} outcome=ok rows={} took={}ms",
-                    conn,
-                    stmt_kind,
-                    rows,
-                    took_ms
-                );
-            }
-            MsgKind::Truncated(rows) => {
-                locus_log::info!(
-                    LOG => "statement end conn={} kind={} outcome=ok rows={} truncated=true took={}ms",
-                    conn,
-                    stmt_kind,
-                    rows,
-                    took_ms
-                );
-            }
-            MsgKind::Affected(rows) => {
-                locus_log::info!(
-                    LOG => "statement end conn={} kind={} outcome=ok affected={} took={}ms",
-                    conn,
-                    stmt_kind,
-                    rows,
-                    took_ms
-                );
-            }
-            MsgKind::Cancelled(rows) => {
-                locus_log::info!(
-                    LOG => "statement end conn={} kind={} outcome=cancelled rows={} took={}ms",
-                    conn,
-                    stmt_kind,
-                    rows,
-                    took_ms
-                );
-            }
-            MsgKind::Error(e, rows) => {
-                locus_log::warn!(
-                    LOG => "statement error conn={} stmt_kind={} kind={:?} err={}",
-                    conn,
-                    stmt_kind,
-                    e.kind,
-                    e.message
-                );
-                locus_log::info!(
-                    LOG => "statement end conn={} kind={} outcome=error rows={} took={}ms",
-                    conn,
-                    stmt_kind,
-                    rows,
-                    took_ms
-                );
-            }
-        }
-        if self.ui.timing.exec_start.is_some() && elapsed > Duration::from_secs(30) {
+        if LOG.enabled(log::Level::Warn)
+            && self.limit.is_none()
+            && self.ui.timing.exec_start.is_some()
+            && elapsed > Duration::from_secs(30)
+        {
+            let stmt_kind = self
+                .stmt_text(index)
+                .as_deref()
+                .map(|s| format!("{:?}", locus_core::query::types::classify(s).kind))
+                .unwrap_or_else(|| "Unknown".to_string());
             locus_log::warn!(
                 LOG => "slow query conn={} kind={} took={}ms",
                 conn,
                 stmt_kind,
-                took_ms
+                elapsed.as_millis()
             );
         }
     }
@@ -653,6 +646,26 @@ impl QueryTab {
                 }
             }
         }
+        let statement_count = self.out.messages.len();
+        let error_count = self
+            .out
+            .messages
+            .iter()
+            .filter(|m| matches!(&m.kind, MsgKind::Error(..)))
+            .count();
+        let total_ms = self
+            .status
+            .read(cx)
+            .started
+            .map(|started| started.elapsed().as_millis())
+            .unwrap_or(0);
+        locus_log::info!(
+            LOG => "query run finished conn={} statements={} errors={} took={}ms",
+            self.conn_id.as_deref().unwrap_or(""),
+            statement_count,
+            error_count,
+            total_ms
+        );
         self.job = None;
         self.sync_status(cx);
         self.ui.timing.end = self.ui.timing.exec_start.map(|t| t.elapsed());

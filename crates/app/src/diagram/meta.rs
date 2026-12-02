@@ -119,18 +119,18 @@ pub async fn read(
     let cols = locus_core::connection::db::read_schema_columns(cat, &schema);
     let cols = cols.await.inspect_err(|e| {
         locus_log::warn!(
-            LOG => "diagram columns read failed schema={} kind={:?} err={}",
+            LOG => "diagram columns read failed schema={} kind={:?} code={:?}",
             schema,
             e.kind,
-            e.message
+            e.code
         );
     })?;
     let fks = fks.await.inspect_err(|e| {
         locus_log::warn!(
-            LOG => "diagram foreign_keys read failed schema={} kind={:?} err={}",
+            LOG => "diagram foreign_keys read failed schema={} kind={:?} code={:?}",
             schema,
             e.kind,
-            e.message
+            e.code
         );
     })?;
     Ok((cols, fks))

@@ -165,7 +165,7 @@ impl Git {
         cancel: Option<&Cancel>,
     ) -> Result<Output, GitError> {
         let subcmd = args.first().map(String::as_str).unwrap_or("");
-        let start = Instant::now();
+        let took_start = Instant::now();
         let mut child = self.command(cwd, args).spawn().map_err(|e| {
             let err = if e.kind() == std::io::ErrorKind::NotFound {
                 GitError::NotInstalled(self.program())
@@ -175,6 +175,7 @@ impl Git {
             locus_log::warn!(LOG => "git spawn failed cmd={} err={}", subcmd, err);
             err
         })?;
+        let timeout_start = Instant::now();
         let out_t = child.stdout.take().map(reader);
         let err_t = child.stderr.take().map(reader);
         let status = loop {
@@ -191,11 +192,11 @@ impl Git {
                 locus_log::debug!(
                     LOG => "git cancelled cmd={} took={}ms",
                     subcmd,
-                    start.elapsed().as_millis()
+                    took_start.elapsed().as_millis()
                 );
                 return Err(GitError::Cancelled);
             }
-            if start.elapsed() > self.timeout {
+            if timeout_start.elapsed() > self.timeout {
                 kill(&mut child);
                 locus_log::warn!(
                     LOG => "git timed out cmd={} limit_secs={}",
@@ -218,7 +219,7 @@ impl Git {
             LOG => "git cmd={} code={:?} took={}ms",
             subcmd,
             code,
-            start.elapsed().as_millis()
+            took_start.elapsed().as_millis()
         );
         if code != Some(0) {
             let raw = if stderr_str.trim().is_empty() {
@@ -228,7 +229,7 @@ impl Git {
             };
             let masked = crate::secrets::hide(&tidy(&raw));
             let truncated = locus_log::truncate_for_log(&masked, 500);
-            locus_log::warn!(
+            locus_log::debug!(
                 LOG => "git failed cmd={} code={:?} stderr={}",
                 subcmd,
                 code,

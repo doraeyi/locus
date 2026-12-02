@@ -324,10 +324,10 @@ impl TxSession {
             }
             Err(e) => {
                 locus_log::warn!(
-                    LOG => "txn session open failed conn={} kind={:?} err={}",
+                    LOG => "txn session open failed conn={} kind={:?} code={:?}",
                     conn_id,
                     e.kind,
-                    e.message
+                    e.code
                 );
                 Err(e)
             }
@@ -346,11 +346,11 @@ impl TxSession {
             }
             Err(e) => {
                 locus_log::warn!(
-                    LOG => "txn begin failed conn={} engine={:?} kind={:?} err={}",
+                    LOG => "txn begin failed conn={} engine={:?} kind={:?} code={:?}",
                     self.conn_id,
                     self.engine,
                     e.kind,
-                    e.message
+                    e.code
                 );
                 Err(e)
             }
@@ -392,11 +392,11 @@ impl TxSession {
             }
             Err(e) => {
                 locus_log::warn!(
-                    LOG => "txn commit failed conn={} engine={:?} kind={:?} err={}",
+                    LOG => "txn commit failed conn={} engine={:?} kind={:?} code={:?}",
                     self.conn_id,
                     self.engine,
                     e.kind,
-                    e.message
+                    e.code
                 );
                 Err(e)
             }
@@ -411,11 +411,11 @@ impl TxSession {
             }
             Err(e) => {
                 locus_log::warn!(
-                    LOG => "txn rollback failed conn={} engine={:?} kind={:?} err={}",
+                    LOG => "txn rollback failed conn={} engine={:?} kind={:?} code={:?}",
                     self.conn_id,
                     self.engine,
                     e.kind,
-                    e.message
+                    e.code
                 );
                 Err(e)
             }

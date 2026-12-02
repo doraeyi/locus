@@ -118,7 +118,7 @@ pub fn load_named<T: DeserializeOwned>(name: &str) -> Option<T> {
         Loaded::Ok(v) => Some(v),
         Loaded::Missing => None,
         Loaded::Unreadable { backup, error } => {
-            locus_log::warn!(
+            locus_log::error!(
                 LOG => "datafile unreadable name={} backup={} err={}",
                 name,
                 backup.display(),

@@ -380,7 +380,7 @@ pub fn start_with(
                     async move {
                         let t = token.read().clone();
                         if let Err(r) = guard::check(req.uri().path(), req.headers(), port, &t) {
-                            locus_log::warn!(
+                            locus_log::debug!(
                                 LOG => "mcp request rejected path={} status={} reason={}",
                                 req.uri().path(),
                                 r.status.as_u16(),

@@ -293,7 +293,7 @@ impl Updates {
                         Dl::Ready { version, path }
                     }
                     Err(err) => {
-                        if !matches!(err, DlError::BadSignature(_)) {
+                        if !matches!(err, DlError::BadSignature(_) | DlError::Unsigned) {
                             locus_log::warn!(
                                 LOG => "update download failed version={} err={}",
                                 version,

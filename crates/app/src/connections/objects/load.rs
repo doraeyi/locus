@@ -111,10 +111,10 @@ impl ObjectTree {
             let r = fut.await;
             if let Err(ref e) = r {
                 locus_log::warn!(
-                    LOG => "load schemas failed conn={} kind={:?} err={}",
+                    LOG => "load schemas failed conn={} kind={:?} code={:?}",
                     c,
                     e.kind,
-                    e.message
+                    e.code
                 );
             }
             let _ = this.update(cx, |t, cx| {
@@ -141,11 +141,11 @@ impl ObjectTree {
             let r = fut.await;
             if let Err(ref e) = r {
                 locus_log::warn!(
-                    LOG => "load objects failed conn={} schema={} kind={:?} err={}",
+                    LOG => "load objects failed conn={} schema={} kind={:?} code={:?}",
                     k.0,
                     k.1,
                     e.kind,
-                    e.message
+                    e.code
                 );
             }
             let _ = this.update(cx, |t, cx| {
@@ -178,12 +178,12 @@ impl ObjectTree {
             let r = fut.await;
             if let Err(ref e) = r {
                 locus_log::warn!(
-                    LOG => "load columns failed conn={} schema={} table={} kind={:?} err={}",
+                    LOG => "load columns failed conn={} schema={} table={} kind={:?} code={:?}",
                     k.0,
                     k.1,
                     k.2,
                     e.kind,
-                    e.message
+                    e.code
                 );
             }
             let _ = this.update(cx, |t, cx| {

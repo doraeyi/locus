@@ -100,7 +100,11 @@ pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
                 Outcome::Cancelled => return StmtOut::Failed("cancelled".into()),
                 Outcome::Failed(e) => {
                     let msg = db_error(&e);
-                    locus_log::warn!(LOG => "mcp statement failed kind={:?} err={}", e.kind, msg);
+                    locus_log::warn!(
+                        LOG => "mcp statement failed kind={:?} code={:?}",
+                        e.kind,
+                        e.code
+                    );
                     return StmtOut::Failed(msg);
                 }
             },

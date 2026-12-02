@@ -613,7 +613,7 @@ impl DriverHandle {
                     engine,
                     target,
                     e.kind,
-                    e.message
+                    locus_log::truncate_for_log(&e.message, 500)
                 ),
             }
             res

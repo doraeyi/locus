@@ -65,7 +65,9 @@ let _t = locus_log::time!(LOG => "load catalog").warn_if_gt(Duration::from_secs(
   - `debug` = details useful when reproducing;
   - `trace` = very noisy (SQL text).
 - **Never log**: passwords, passphrases, tokens, private keys, DSNs with credentials, bound parameter values, or result cell data. Connection *names*, ids, engine, host, port, and user names are allowed.
+- **Database errors**: log only the error kind and code; server messages can echo SQL, parameter values, or credentials. Connection failures may include `locus_log::truncate_for_log`-truncated network/authentication text because no SQL was run.
 - **Format**: one line per event, starting with a short verb phrase, key facts as `key=value` (e.g. `connected conn=abc engine=postgres host=db:5432 ssh=true took=320ms`). Use `locus_log::truncate_for_log(&text, 500)` for long text such as SQL or command stderr.
+- The log sink escapes control characters in formatted messages so untrusted text cannot create additional log records.
 - **Hot paths**: do not log inside per-row or per-frame paths (render, grid paint, scroll).
 - **Timers**: prefer `time!(...).warn_if_gt(...)` for operations with a known acceptable duration.
 
