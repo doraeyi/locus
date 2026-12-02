@@ -66,6 +66,23 @@ impl Dl {
     }
 }
 
+/// The next step Settings › About offers for a newer release ([`Updates::offer`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Offer {
+    /// No newer release known.
+    Nothing,
+    /// A package manager owns this copy: its command, with a copy button (Scoop).
+    Command(&'static str),
+    /// "Download and update", or "Retry" after a failed download.
+    Download { retry: bool },
+    /// Progress in the summary line, no button.
+    Downloading,
+    /// "Restart and update".
+    Restart,
+    /// The release has no signature: the release page is the main action.
+    ByHand,
+}
+
 pub(crate) struct Updates {
     pub status: Status,
     pub state: State,
@@ -165,9 +182,28 @@ impl Updates {
         self.available().filter(|r| self.state.should_hint(r))
     }
 
-    /// Whether Locus can update this copy itself (not Scoop's).
+    /// Whether Locus can update this copy itself (not Scoop's). Also whether Settings shows
+    /// "Download updates automatically" and "Receive test versions".
     pub fn can_install(&self) -> bool {
         self.install.command().is_none()
+    }
+
+    /// What Settings › About offers for the release on offer (the release page link and
+    /// "Check now" come with every one but `Nothing`'s).
+    pub fn offer(&self) -> Offer {
+        if self.available().is_none() {
+            return Offer::Nothing;
+        }
+        if let Some(c) = self.install.command() {
+            return Offer::Command(c);
+        }
+        match self.dl_for_available() {
+            dl if dl.unsigned() => Offer::ByHand,
+            Dl::Ready { .. } => Offer::Restart,
+            Dl::Downloading { .. } => Offer::Downloading,
+            Dl::Failed { .. } => Offer::Download { retry: true },
+            Dl::Idle => Offer::Download { retry: false },
+        }
     }
 
     /// The download state of the release on offer (`Dl::Idle` when it is for another one).
@@ -315,7 +351,7 @@ impl Updates {
         let Dl::Ready { path, .. } = self.dl_for_available().clone() else {
             return Err(t!("upd.not_ready").into_owned());
         };
-        if self.install == Install::Portable {
+        if self.install.swaps_in_place() {
             inst::can_swap().map_err(|e| t!("upd.cannot_write", msg = e).into_owned())?;
         }
         self.pending = Some(path.clone());
@@ -407,6 +443,202 @@ pub(crate) fn wait_for_previous(pid: u32) {
         if !h.is_null() {
             WaitForSingleObject(h, 15_000);
             CloseHandle(h);
+        }
+    }
+}
+
+#[cfg(test)]
+impl Updates {
+    /// A state for tests: `found` as the newest release known, offline, nothing pending.
+    pub(crate) fn for_test(install: Install, found: Option<&str>, dl: Dl) -> Self {
+        Updates {
+            status: Status::Idle,
+            state: State {
+                found: found.map(|v| Release {
+                    version: v.into(),
+                    url: format!("https://github.com/sao-coding/locus/releases/tag/v{v}"),
+                }),
+                ..State::default()
+            },
+            install,
+            dl,
+            pending: None,
+            online: false,
+            beta: false,
+        }
+    }
+
+    /// Makes `self` the app's [`Updates`] (what [`init`] does, without the check or the
+    /// download it starts).
+    pub(crate) fn set_global_for_test(self, cx: &mut App) -> Entity<Updates> {
+        let e = cx.new(|_| self);
+        cx.set_global(UpdatesGlobal(e.clone()));
+        e
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! What each kind of copy is offered (Settings › About reads [`Updates::offer`],
+    //! [`Updates::can_install`] and [`Updates::summary`]) and what "Restart and update" does
+    //! with it. Nothing here touches the network: downloads are set up by hand.
+    use super::*;
+    use gpui_kit::TestAppContext;
+    use locus_core::update::update_install::Progress;
+    // `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
+    use std::prelude::v1::test;
+
+    const NEWER: &str = "99.0.0";
+    const KINDS: [Install; 4] = [
+        Install::SingleExe,
+        Install::PortableZip,
+        Install::Installer,
+        Install::Scoop,
+    ];
+
+    fn updates(install: Install, found: Option<&str>, dl: Dl) -> Updates {
+        Updates::for_test(install, found, dl)
+    }
+
+    fn ready() -> Dl {
+        Dl::Ready {
+            version: NEWER.into(),
+            path: PathBuf::from(r"C:\updates\locus-99.0.0-windows-x64-portable"),
+        }
+    }
+
+    fn failed(err: DlError) -> Dl {
+        Dl::Failed {
+            version: NEWER.into(),
+            err,
+        }
+    }
+
+    #[test]
+    fn nothing_is_offered_without_a_newer_release() {
+        for k in KINDS {
+            assert_eq!(updates(k, None, Dl::Idle).offer(), Offer::Nothing, "{k:?}");
+            // An older or equal release is not newer.
+            let old = updates(k, Some("0.0.1"), Dl::Idle);
+            assert_eq!(old.offer(), Offer::Nothing, "{k:?}");
+            assert!(old.available().is_none());
+        }
+    }
+
+    #[test]
+    fn scoop_gets_the_command_only() {
+        // Whatever the download state says, Scoop's copy is Scoop's.
+        for dl in [Dl::Idle, ready(), failed(DlError::Unsigned)] {
+            let u = updates(Install::Scoop, Some(NEWER), dl);
+            assert_eq!(u.offer(), Offer::Command("scoop update locus"));
+            assert!(!u.can_install());
+        }
+    }
+
+    #[test]
+    fn locus_updates_the_installer_the_zip_and_the_single_exe_itself() {
+        for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
+            let u = updates(k, Some(NEWER), Dl::Idle);
+            assert!(
+                u.can_install(),
+                "{k:?}: shows the automatic download and beta rows"
+            );
+            assert_eq!(u.offer(), Offer::Download { retry: false }, "{k:?}");
+            assert!(u.summary().contains(NEWER), "{k:?}: {}", u.summary());
+        }
+    }
+
+    #[test]
+    fn offer_follows_the_download() {
+        for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
+            let of = |dl| updates(k, Some(NEWER), dl).offer();
+            let downloading = Dl::Downloading {
+                version: NEWER.into(),
+                progress: Arc::new(Progress::default()),
+            };
+            assert_eq!(of(downloading), Offer::Downloading, "{k:?}");
+            assert_eq!(of(ready()), Offer::Restart, "{k:?}");
+            assert_eq!(
+                of(failed(DlError::Failed("timeout".into()))),
+                Offer::Download { retry: true },
+                "{k:?}"
+            );
+            assert_eq!(
+                of(failed(DlError::BadSignature("bad".into()))),
+                Offer::Download { retry: true },
+                "{k:?}"
+            );
+            assert_eq!(of(failed(DlError::Unsigned)), Offer::ByHand, "{k:?}");
+            // A download for another version is not this one's.
+            let other = Dl::Ready {
+                version: "98.0.0".into(),
+                path: PathBuf::new(),
+            };
+            assert_eq!(of(other), Offer::Download { retry: false }, "{k:?}");
+        }
+    }
+
+    #[test]
+    fn summary_per_download_state() {
+        let u = updates(Install::PortableZip, Some(NEWER), ready());
+        assert_eq!(
+            u.summary(),
+            t!("upd.ready", v = NEWER.to_string()).into_owned()
+        );
+        let u = updates(Install::Installer, Some(NEWER), failed(DlError::Unsigned));
+        assert_eq!(
+            u.summary(),
+            t!("upd.unsigned", v = NEWER.to_string()).into_owned()
+        );
+        let u = updates(Install::Scoop, Some(NEWER), Dl::Idle);
+        assert_eq!(
+            u.summary(),
+            t!("upd.available", v = NEWER.to_string()).into_owned()
+        );
+    }
+
+    #[gpui_kit::test]
+    fn restart_and_update_schedules_the_ready_download(cx: &mut TestAppContext) {
+        for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
+            let u = cx.new(|_| updates(k, Some(NEWER), ready()));
+            // A copy that swaps itself checks its folder takes a file (the test binary's
+            // folder, writable); the installer does not need to.
+            let r = u.update(cx, |u, cx| u.request_install(cx));
+            assert_eq!(r, Ok(()), "{k:?}");
+            let pending = u.read_with(cx, |u, _| u.pending.clone());
+            assert_eq!(
+                pending,
+                Some(PathBuf::from(
+                    r"C:\updates\locus-99.0.0-windows-x64-portable"
+                )),
+                "{k:?}"
+            );
+        }
+    }
+
+    #[gpui_kit::test]
+    fn restart_and_update_needs_a_ready_download(cx: &mut TestAppContext) {
+        for dl in [Dl::Idle, failed(DlError::Unsigned)] {
+            let u = cx.new(|_| updates(Install::PortableZip, Some(NEWER), dl));
+            let r = u.update(cx, |u, cx| u.request_install(cx));
+            assert_eq!(r, Err(t!("upd.not_ready").into_owned()));
+            assert!(u.read_with(cx, |u, _| u.pending.is_none()));
+        }
+    }
+
+    #[gpui_kit::test]
+    fn scoop_never_downloads(cx: &mut TestAppContext) {
+        let u = cx.new(|_| updates(Install::Scoop, Some(NEWER), Dl::Idle));
+        u.update(cx, |u, cx| u.download(true, cx));
+        assert!(u.read_with(cx, |u, _| matches!(u.dl, Dl::Idle)));
+    }
+
+    #[gpui_kit::test]
+    fn nothing_to_download_without_a_newer_release(cx: &mut TestAppContext) {
+        for k in KINDS {
+            let u = cx.new(|_| updates(k, None, Dl::Idle));
+            u.update(cx, |u, cx| u.download(true, cx));
+            assert!(u.read_with(cx, |u, _| matches!(u.dl, Dl::Idle)), "{k:?}");
         }
     }
 }

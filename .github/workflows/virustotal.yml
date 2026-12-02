@@ -1,4 +1,4 @@
-# Uploads a release's exe to VirusTotal and adds the scan link to its notes. Called by the
+# Uploads a release's exes and portable zip to VirusTotal and adds the scan link to its notes. Called by the
 # release workflow after it publishes, or run by hand for an existing tag. The API key lives in the
 # VirusTotal environment (secret VT_API_KEY), so only jobs that ask for it can read it.
 name: virustotal
@@ -31,11 +31,13 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ inputs.tag }}
     steps:
-      - name: download the exe
-        run: gh release download "$TAG" --pattern '*.exe' --dir dist
-      # Files under 32 MB go to /files; larger ones (ours is over 80 MB) need a one-time upload
-      # URL. The link points at the file's SHA-256 page, which shows the result once the engines
-      # finish.
+      # The single-file exe, the installer and the portable zip (VirusTotal scans inside the zip).
+      # Releases before the zip have only the exes; the zip pattern then matches nothing.
+      - name: download the release files
+        run: gh release download "$TAG" --pattern '*.exe' --pattern '*.zip' --dir dist
+      # Files under 32 MB go to /files; larger ones (the single-file exe is over 80 MB) need a
+      # one-time upload URL. The link points at the file's SHA-256 page, which shows the result
+      # once the engines finish.
       - name: upload to VirusTotal
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
@@ -46,7 +48,8 @@ jobs:
             exit 1
           fi
           links=()
-          for exe in dist/*.exe; do
+          shopt -s nullglob
+          for exe in dist/*.exe dist/*.zip; do
             size=$(stat -c %s "$exe")
             url=https://www.virustotal.com/api/v3/files
             if [ "$size" -ge $((32 * 1024 * 1024)) ]; then

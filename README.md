@@ -64,7 +64,7 @@ grid while the query is still running, and cancelling really stops the query on 
 
 **Connections**
 - MySQL / MariaDB, PostgreSQL, SQLite and Redis connect directly from Rust; Oracle and SQL Server go through
-  a small Go helper (`sidecar.exe`, built into `locus.exe`)
+  a small Go helper (`sidecar.exe`, next to `locus.exe` or built into the single-file exe)
 - SSH tunnels; passwords are stored in the Windows Credential Manager
 - Production protection: read-only by default, timed unlock, audit log
 
@@ -127,11 +127,16 @@ result both were done in under a second.
 
 ## Install
 
-Download from [Releases](../../releases) and either run the installer
-`locus-<version>-windows-x64-setup.exe` (per user, no admin, with a Start menu entry and an
-uninstaller) or run the portable `locus-<version>-windows-x64.exe`, one file with nothing to
-install. Oracle and SQL Server support is built in, no extra file needed: the first Oracle or SQL Server
-connection unpacks a small helper into `%LOCALAPPDATA%\Locus\sidecar\`.
+Download one of these from [Releases](../../releases):
+
+- `locus-<version>-windows-x64-setup.exe`: the installer (per user, no admin, with a Start menu
+  entry and an uninstaller).
+- `locus-<version>-windows-x64-portable.zip`: unzip anywhere and run `locus.exe`. Keep
+  `sidecar.exe`, the Oracle and SQL Server helper, in the same folder.
+- `locus-<version>-windows-x64.exe`: a single file with nothing to install. The helper is built
+  in, and the first Oracle or SQL Server connection unpacks it into `%LOCALAPPDATA%\Locus\sidecar\`.
+  Some antivirus tools flag an exe that unpacks another one; use the installer or the zip if
+  yours does.
 
 The builds are not code-signed, so SmartScreen may warn the first time. To check a download:
 
@@ -147,13 +152,16 @@ minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfU
 ```
 
 Settings, saved connections and history live in `%APPDATA%\Locus`. Delete the folder to reset. The
-Oracle helper is the only file outside it (`%LOCALAPPDATA%\Locus\sidecar\`); delete that folder too
-to remove everything.
+single-file exe also unpacks its Oracle helper to `%LOCALAPPDATA%\Locus\sidecar\`; delete that
+folder too to remove everything.
 
 About once a day Locus asks GitHub whether a newer release exists (only `User-Agent: Locus/<version>`
 is sent) and shows it in the status bar. A new version is downloaded in the background and installed
 only when you pick Restart and update; it is installed only if its minisign signature is from the
-key in `minisign.pub`. A Scoop install is left to `scoop update`. Both are switched in Settings › About.
+key in `minisign.pub`. Each copy gets the same kind of download it came from: an installed copy
+runs the new setup, a zip copy replaces `locus.exe` and `sidecar.exe` from the new zip, and the
+single exe replaces itself. A Scoop install is left to `scoop update`. Both are switched in
+Settings › About.
 
 ## Keyboard
 
@@ -181,8 +189,9 @@ Settings has the full list.
 ClickHouse or MongoDB support.
 
 **Does Oracle need an Oracle client?** No. The helper uses a pure-Go driver
-([go-ora](https://github.com/sijms/go-ora)), and is built into `locus.exe`, so there is nothing to
-install. It is unpacked to `%LOCALAPPDATA%\Locus\sidecar\` on the first Oracle connection.
+([go-ora](https://github.com/sijms/go-ora)) and ships with Locus (`sidecar.exe`), so there is
+nothing to install. The single-file exe unpacks it to `%LOCALAPPDATA%\Locus\sidecar\` on the first
+Oracle connection.
 
 **Is my password sent anywhere?** No. See [Privacy](#privacy).
 
@@ -197,8 +206,9 @@ what you did. Never paste passwords or connection strings. For a security proble
 You need Windows, a recent stable Rust, and Go (for the Oracle helper).
 
 ```powershell
-cargo build --release -p app       # target\release\locus.exe
+cargo build --release -p app       # target\release\locus.exe (uses sidecar\bin\sidecar.exe)
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app --features embed-sidecar   # single-file exe, sidecar embedded
 cargo test --workspace --lib --bins
 ```
 
@@ -213,7 +223,7 @@ connects to the databases and SSH hosts you configure; the optional MCP server (
 listens on 127.0.0.1 only. Passwords go to the Windows Credential
 Manager, never to a file. Query history and audit logs stay in `%APPDATA%\Locus` on your
 machine, and result data is never written there. The only other file Locus writes is the Oracle
-helper in `%LOCALAPPDATA%\Locus\sidecar\`.
+helper the single-file exe unpacks into `%LOCALAPPDATA%\Locus\sidecar\`.
 
 ## Acknowledgements
 

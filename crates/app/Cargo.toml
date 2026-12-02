@@ -36,6 +36,11 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 [features]
 # Test and bench hooks (LOCUS_KEYLOG, LOCUS_DEMO_ENV, LOCUS_UNLOCK_SECS, LOCUS_MCP_TOKEN, bench scenes). Never in release builds.
 dev = ["locus-core/dev"]
+# Embeds sidecar/bin/sidecar.exe in locus.exe: the single-file release exe
+# (locus-<version>-windows-x64.exe). Off by default: the installer and the portable
+# zip put sidecar.exe next to locus.exe, and a dev build runs sidecar/bin/sidecar.exe,
+# which build.rs keeps current.
+embed-sidecar = []
 
 [build-dependencies]
 embed-resource.workspace = true

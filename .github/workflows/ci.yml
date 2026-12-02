@@ -97,6 +97,40 @@ jobs:
       - name: test
         run: cargo nextest run --locked --workspace --lib --bins --profile ci
 
+  # The jobs above build without the embed-sidecar feature (the installer and the portable zip,
+  # and dev builds). This one builds the single-file exe's way, sidecar.exe compiled into
+  # locus.exe: clippy and the app's tests with the feature (main.rs checks the embedded bytes).
+  # It needs the Go sidecar first; only the app crate differs, so it reuses the test job's cache.
+  embed-sidecar:
+    name: embedded sidecar (clippy · test)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+          cache-dependency-path: sidecar/go.sum
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: build the Go sidecar
+        timeout-minutes: 5
+        run: ./sidecar/build.ps1
+      - name: clippy
+        run: cargo clippy --locked -p app --all-targets --features embed-sidecar -- -D warnings
+      - name: test
+        run: cargo nextest run --locked -p app --bins --features embed-sidecar --profile ci
+
   # The tests in crates/*/tests against real servers: MariaDB, Redis and PostgreSQL started by
   # scripts/ci/setup-*.ps1 (the same scripts run locally) and the Go sidecar. The Oracle tests
   # (oracle_live, routines_live, structure_live) are #[ignore] and need a server we don't have:

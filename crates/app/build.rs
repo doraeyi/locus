@@ -6,7 +6,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/app.rc");
     println!("cargo:rerun-if-changed=assets/app.ico");
     println!("cargo:rerun-if-changed=locales");
-    embed_sidecar();
+    sidecar();
     embed_resource::compile("assets/app.rc", embed_resource::NONE)
         .manifest_required()
         .unwrap();
@@ -17,16 +17,21 @@ const SIDECAR_EXE: &str = "../../sidecar/bin/sidecar.exe";
 /// What the sidecar is built from: a change here makes `sidecar.exe` stale.
 const SIDECAR_SOURCES: [&str; 4] = ["main.go", "go.mod", "go.sum", "internal"];
 
-/// Makes `$OUT_DIR/sidecar.bin` the Go sidecar (`sidecar/bin/sidecar.exe`) if
-/// it was built, else an empty file, so `include_bytes!` always compiles.
+/// Keeps the Go sidecar (`sidecar/bin/sidecar.exe`) current and, with the
+/// `embed-sidecar` feature, copies it to `$OUT_DIR/sidecar.bin` for
+/// `include_bytes!`.
 ///
 /// Locally, a missing or stale `sidecar.exe` (another build in its hello
 /// frame, or sources newer than it) is rebuilt first with `go build`, stamped
 /// like `sidecar/build.ps1` does, so a version bump or a Go change needs no
-/// manual step. In CI (`CI` set) or with `LOCUS_SIDECAR_BUILD=0` nothing is
-/// built: the workflows run `sidecar/build.ps1` themselves, and jobs without
-/// Go build without the sidecar. Without Go the file is used as it is.
-fn embed_sidecar() {
+/// manual step. This runs with or without the feature, since a build without
+/// it runs that very file from the checkout. In CI (`CI` set) or with
+/// `LOCUS_SIDECAR_BUILD=0` nothing is built: the workflows run
+/// `sidecar/build.ps1` themselves. Without Go the file is used as it is.
+///
+/// With `embed-sidecar` a missing `sidecar.exe` fails the build: the feature
+/// makes the single-file release exe, which must not ship without the helper.
+fn sidecar() {
     let src = Path::new(SIDECAR_EXE);
     println!("cargo:rerun-if-changed={SIDECAR_EXE}");
     for s in SIDECAR_SOURCES {
@@ -42,15 +47,16 @@ fn embed_sidecar() {
         build_sidecar(&version, &why);
     }
 
-    let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("sidecar.bin");
-    let bytes = if src.is_file() {
-        std::fs::read(src).unwrap()
-    } else {
-        println!(
-            "cargo:warning=sidecar/bin/sidecar.exe not found: building without the embedded Oracle helper"
-        );
-        Vec::new()
+    if std::env::var_os("CARGO_FEATURE_EMBED_SIDECAR").is_none() {
+        return;
+    }
+    let bytes = match std::fs::read(src) {
+        Ok(b) if !b.is_empty() => b,
+        _ => panic!(
+            "the embed-sidecar feature needs sidecar/bin/sidecar.exe: run sidecar/build.ps1 (needs Go) first"
+        ),
     };
+    let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("sidecar.bin");
     // Unchanged bytes keep the old file, so the app is not rebuilt for nothing.
     if std::fs::read(&out).ok().as_deref() != Some(&bytes[..]) {
         std::fs::write(&out, &bytes).unwrap();

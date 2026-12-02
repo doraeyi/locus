@@ -48,13 +48,18 @@ fn attach_console() {
     }
 }
 
+/// `sidecar.exe` as built into the single-file exe (`embed-sidecar`, copied to `OUT_DIR` by
+/// build.rs); empty in every other build.
+#[cfg(feature = "embed-sidecar")]
+const EMBEDDED_SIDECAR: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/sidecar.bin"));
+#[cfg(not(feature = "embed-sidecar"))]
+const EMBEDDED_SIDECAR: &[u8] = &[];
+
 fn main() {
     locus_log::install_panic_hook(locus_paths::crash_log_file());
-    // Empty when built without sidecar/bin/sidecar.exe; unpacked only when Oracle is first used.
-    locus_core::connection::driver::set_embedded_sidecar(include_bytes!(concat!(
-        env!("OUT_DIR"),
-        "/sidecar.bin"
-    )));
+    // Only the single-file release exe carries sidecar.exe. It is unpacked when the sidecar is
+    // first needed, and only if no sidecar.exe sits next to locus.exe. Empty: ignored.
+    locus_core::connection::driver::set_embedded_sidecar(EMBEDDED_SIDECAR);
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().collect();
     // Bench scenes exist only in `--features dev` builds.
@@ -222,6 +227,46 @@ fn main() {
     rt.shutdown_timeout(std::time::Duration::from_secs(2));
     locus_log::info!(LOG => "locus stopped uptime_ms={}", t0.elapsed().as_millis());
     locus_log::flush();
+}
+
+/// The `embed-sidecar` feature decides what is built in: nothing by default, the sidecar
+/// (all of it) with the feature. CI runs this both ways (ci.yml, `test` and `embedded sidecar`).
+#[cfg(test)]
+mod embedded_sidecar_test {
+    use super::EMBEDDED_SIDECAR;
+
+    #[cfg(not(feature = "embed-sidecar"))]
+    #[::core::prelude::v1::test]
+    fn default_build_embeds_nothing() {
+        assert!(EMBEDDED_SIDECAR.is_empty());
+        // Handed over at start, it is no embedded copy.
+        locus_core::connection::driver::set_embedded_sidecar(EMBEDDED_SIDECAR);
+        assert!(!locus_core::connection::driver::has_embedded_sidecar());
+    }
+
+    #[cfg(feature = "embed-sidecar")]
+    #[::core::prelude::v1::test]
+    fn embed_sidecar_build_carries_the_whole_sidecar() {
+        // A Windows exe (MZ header), byte for byte the sidecar build.rs found.
+        assert!(
+            EMBEDDED_SIDECAR.len() > 1 << 20,
+            "{}",
+            EMBEDDED_SIDECAR.len()
+        );
+        assert_eq!(&EMBEDDED_SIDECAR[..2], b"MZ");
+        let built =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin/sidecar.exe");
+        if let Ok(b) = std::fs::read(&built) {
+            assert_eq!(
+                b,
+                EMBEDDED_SIDECAR,
+                "embedded bytes differ from {}",
+                built.display()
+            );
+        }
+        locus_core::connection::driver::set_embedded_sidecar(EMBEDDED_SIDECAR);
+        assert!(locus_core::connection::driver::has_embedded_sidecar());
+    }
 }
 
 #[cfg(test)]

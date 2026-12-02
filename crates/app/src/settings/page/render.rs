@@ -157,11 +157,18 @@ impl SettingsPage {
             if let Some(u) =
                 crate::update::entity(cx).filter(|_| !searching || matches_query(&hay, q))
             {
+                // Scoop updates its own copy: no automatic download, no test versions.
                 let self_updating = u.read(cx).can_install();
+                #[cfg(test)]
+                self.shown.borrow_mut().clear();
                 rows.push(self.update_row(&u, lu, cx));
                 let ctl = self.controls(Ctl::UpdateCheck, cx);
                 rows.push(self.row(2003, la, la_d, ctl, cx));
                 if self_updating {
+                    #[cfg(test)]
+                    self.shown
+                        .borrow_mut()
+                        .extend(["row-auto-download", "row-beta"]);
                     let ctl = self.controls(Ctl::UpdateDownload, cx);
                     rows.push(self.row(2004, ld, ld_d, ctl, cx));
                     let ctl = self.controls(Ctl::UpdateBeta, cx);
@@ -187,112 +194,100 @@ impl SettingsPage {
         rows
     }
 
-    /// About › Updates: what the check knows and the next step. A newer release opens its
-    /// page (installer, portable exe) or offers the command (Scoop owns its copy).
+    /// About › Updates: what the check knows and the next step. A newer release is downloaded
+    /// and installed by Locus (installer, portable zip, single exe) or offers the command
+    /// (Scoop owns its copy). The buttons are [`update_buttons`], in that order.
     fn update_row(
         &self,
         u: &Entity<crate::update::Updates>,
         label: String,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        use crate::update::Offer;
         let ur = u.read(cx);
         let checking = ur.status == crate::update::Status::Checking;
-        let avail = ur.available().cloned();
-        let hinted = avail.as_ref().is_some_and(|r| ur.state.should_hint(r));
-        let cmd = ur.install.command();
+        let url = ur.available().map(|r| r.url.clone()).unwrap_or_default();
+        let hinted = ur.available().is_some_and(|r| ur.state.should_hint(r));
+        let offer = ur.offer();
         let mut desc = ur.summary();
         let mut ctl = h_flex().gap(px(S3)).items_center();
-        if let Some(r) = avail {
-            match cmd {
-                Some(c) => {
+        let buttons = update_buttons(offer, hinted);
+        #[cfg(test)]
+        self.shown.borrow_mut().extend(buttons.iter().copied());
+        for id in buttons {
+            let u = u.clone();
+            ctl = match (id, offer) {
+                (UPD_COPY, Offer::Command(c)) => {
                     desc = format!("{desc} {}", t!("upd.by_command"));
                     let t = crate::shell::theme::tokens(cx);
-                    ctl = ctl
-                        .child(
-                            div()
-                                .px(px(S4))
-                                .py(px(S1))
-                                .rounded(px(R_SM))
-                                .bg(t.hv)
-                                .font_family(cx.theme().mono_font_family.clone())
-                                .text_size(px(TX_MONO))
-                                .text_color(t.tx2)
-                                .child(c),
-                        )
-                        .child(
-                            Button::new("upd-copy")
-                                .label(t!("upd.copy").into_owned())
-                                .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(c.into()));
-                                    crate::shell::toast::show(t!("upd.copied").into_owned(), cx);
-                                }),
-                        );
+                    ctl.child(
+                        div()
+                            .px(px(S4))
+                            .py(px(S1))
+                            .rounded(px(R_SM))
+                            .bg(t.hv)
+                            .font_family(cx.theme().mono_font_family.clone())
+                            .text_size(px(TX_MONO))
+                            .text_color(t.tx2)
+                            .child(c),
+                    )
+                    .child(
+                        Button::new(UPD_COPY)
+                            .label(t!("upd.copy").into_owned())
+                            .on_click(move |_, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(c.into()));
+                                crate::shell::toast::show(t!("upd.copied").into_owned(), cx);
+                            }),
+                    )
                 }
-                None => {
-                    use crate::update::Dl;
-                    let dl = ur.dl_for_available();
-                    // Unsigned releases can only be installed by hand: no retry, the release
-                    // page becomes the main action.
-                    let by_hand = dl.unsigned();
-                    match dl {
-                        _ if by_hand => {}
-                        Dl::Ready { .. } => {
-                            ctl = ctl.child(
-                                Button::new("upd-restart")
-                                    .primary()
-                                    .label(t!("upd.restart").into_owned())
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.emit(SettingsPageEvent::RestartToUpdate)
-                                    })),
-                            );
-                        }
-                        Dl::Downloading { .. } => {}
-                        failed @ (Dl::Idle | Dl::Failed { .. }) => {
-                            let label = if matches!(failed, Dl::Failed { .. }) {
-                                t!("upd.retry")
-                            } else {
-                                t!("upd.download_update")
-                            };
-                            let u = u.clone();
-                            ctl = ctl.child(
-                                Button::new("upd-get")
-                                    .primary()
-                                    .label(label.into_owned())
-                                    .on_click(move |_, _, cx| {
-                                        u.update(cx, |u, cx| u.download(true, cx))
-                                    }),
-                            );
-                        }
-                    }
-                    // The release page: notes, and the files for doing it by hand.
-                    let url = r.url.clone();
-                    let open = Button::new("upd-open")
+                (UPD_RESTART, _) => ctl.child(
+                    Button::new(UPD_RESTART)
+                        .primary()
+                        .label(t!("upd.restart").into_owned())
+                        .on_click(
+                            cx.listener(|_, _, _, cx| cx.emit(SettingsPageEvent::RestartToUpdate)),
+                        ),
+                ),
+                (UPD_GET, Offer::Download { retry }) => {
+                    let label = if retry {
+                        t!("upd.retry")
+                    } else {
+                        t!("upd.download_update")
+                    };
+                    ctl.child(
+                        Button::new(UPD_GET)
+                            .primary()
+                            .label(label.into_owned())
+                            .on_click(move |_, _, cx| u.update(cx, |u, cx| u.download(true, cx))),
+                    )
+                }
+                // The release page: notes, and the files for doing it by hand (the main
+                // action for an unsigned release).
+                (UPD_OPEN, _) => {
+                    let url = url.clone();
+                    let open = Button::new(UPD_OPEN)
                         .label(t!("upd.release_page").into_owned())
                         .on_click(move |_, _, cx| cx.open_url(&url));
-                    ctl = ctl.child(if by_hand {
+                    ctl.child(if offer == Offer::ByHand {
                         open.primary()
                     } else {
                         open.ghost()
-                    });
+                    })
                 }
-            }
-            if hinted {
-                let u = u.clone();
-                ctl = ctl.child(
-                    Button::new("upd-dismiss")
+                (UPD_DISMISS, _) => ctl.child(
+                    Button::new(UPD_DISMISS)
                         .ghost()
                         .label(t!("upd.dismiss").into_owned())
                         .on_click(move |_, _, cx| u.update(cx, |u, cx| u.dismiss(cx))),
-                );
-            }
+                ),
+                _ => ctl.child(
+                    Button::new(UPD_CHECK)
+                        .label(t!("upd.check_now").into_owned())
+                        .disabled(checking)
+                        .on_click(move |_, _, cx| u.update(cx, |u, cx| u.check(true, cx))),
+                ),
+            };
         }
-        let u = u.clone();
-        ctl = ctl.child(
-            Button::new("upd-check")
-                .label(t!("upd.check_now").into_owned())
-                .disabled(checking)
-                .on_click(move |_, _, cx| u.update(cx, |u, cx| u.check(true, cx))),
-        );
         self.row(2002, label, desc, ctl.into_any_element(), cx)
     }
 
@@ -331,4 +326,34 @@ impl SettingsPage {
         }
         nav
     }
+}
+
+const UPD_COPY: &str = "upd-copy";
+const UPD_RESTART: &str = "upd-restart";
+const UPD_GET: &str = "upd-get";
+const UPD_OPEN: &str = "upd-open";
+const UPD_DISMISS: &str = "upd-dismiss";
+const UPD_CHECK: &str = "upd-check";
+
+/// The buttons About › Updates shows, in order, for `offer`; `hinted`: the status bar points
+/// at this release, so it can be dismissed. "Check now" is always last.
+///
+/// - Scoop: the command and "Copy".
+/// - Installer, portable zip, single exe: "Download and update" / "Retry", or "Restart and
+///   update" once it is ready (nothing while it downloads); then the release page, the main
+///   action when the release is unsigned.
+pub(super) fn update_buttons(offer: crate::update::Offer, hinted: bool) -> Vec<&'static str> {
+    use crate::update::Offer;
+    let mut b = match offer {
+        Offer::Nothing => return vec![UPD_CHECK],
+        Offer::Command(_) => vec![UPD_COPY],
+        Offer::Restart => vec![UPD_RESTART, UPD_OPEN],
+        Offer::Download { .. } => vec![UPD_GET, UPD_OPEN],
+        Offer::Downloading | Offer::ByHand => vec![UPD_OPEN],
+    };
+    if hinted {
+        b.push(UPD_DISMISS);
+    }
+    b.push(UPD_CHECK);
+    b
 }

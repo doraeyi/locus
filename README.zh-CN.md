@@ -58,7 +58,7 @@ Locus 支持 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 - 命令面板（`Ctrl+K`）、查询历史、浅色 / 深色 / 跟随系统主题、English、简体中文与繁體中文
 
 **连接**
-- MySQL / MariaDB、PostgreSQL、SQLite、Redis 由 Rust 直接连接；Oracle 和 SQL Server 通过一个小型 Go 辅助程序（`sidecar.exe`，已内置于 `locus.exe`）
+- MySQL / MariaDB、PostgreSQL、SQLite、Redis 由 Rust 直接连接；Oracle 和 SQL Server 通过一个小型 Go 辅助程序（`sidecar.exe`，放在 `locus.exe` 旁边，或内置于单文件版）
 - SSH 隧道；密码保存在 Windows 凭据管理器
 - Production 保护：默认只读、限时解锁、审计日志
 
@@ -110,7 +110,11 @@ Locus 支持 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 
 ## 安装
 
-到 [Releases](../../releases) 下载：可以运行安装程序 `locus-<版本>-windows-x64-setup.exe`（安装在当前用户下、不需要管理员权限，会创建开始菜单快捷方式和卸载程序），或直接运行便携版 `locus-<版本>-windows-x64.exe`，单个文件、无需安装。已内置 Oracle 支持，不需要额外文件：第一次连接 Oracle 时，会把一个小型辅助程序解压到 `%LOCALAPPDATA%\Locus\sidecar\`。
+到 [Releases](../../releases) 下载其中一个：
+
+- `locus-<版本>-windows-x64-setup.exe`：安装程序（安装在当前用户下、不需要管理员权限，会创建开始菜单快捷方式和卸载程序）。
+- `locus-<版本>-windows-x64-portable.zip`：便携版，解压到任意位置后运行 `locus.exe`。Oracle 和 SQL Server 辅助程序 `sidecar.exe` 要和它放在同一个文件夹。
+- `locus-<版本>-windows-x64.exe`：单个文件、无需安装。辅助程序已内置，第一次连接 Oracle 或 SQL Server 时会解压到 `%LOCALAPPDATA%\Locus\sidecar\`。有些杀毒软件会拦截这种会解压出另一个 exe 的程序，遇到时请改用安装程序或 zip。
 
 可执行文件尚未签名，第一次运行时 SmartScreen 可能会警告。验证下载的文件：
 
@@ -125,9 +129,9 @@ gh attestation verify .\locus-<版本>-windows-x64.exe --repo sao-coding/locus
 minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
 ```
 
-设置、已保存的连接和历史都在 `%APPDATA%\Locus`。删掉这个文件夹就等于重置。Oracle 辅助程序是唯一放在它之外的文件（`%LOCALAPPDATA%\Locus\sidecar\`），想完全移除请一并删除。
+设置、已保存的连接和历史都在 `%APPDATA%\Locus`。删掉这个文件夹就等于重置。单文件版还会把 Oracle 辅助程序解压到 `%LOCALAPPDATA%\Locus\sidecar\`，想完全移除请一并删除。
 
-Locus 大约每天向 GitHub 查一次有没有新版本（只发送 `User-Agent: Locus/<版本>`），有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”时才安装，而且只有 minisign 签名来自 `minisign.pub` 这把密钥时才会安装。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于”切换。
+Locus 大约每天向 GitHub 查一次有没有新版本（只发送 `User-Agent: Locus/<版本>`），有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”时才安装，而且只有 minisign 签名来自 `minisign.pub` 这把密钥时才会安装。每份 Locus 都用和原来相同的下载更新：安装版运行新的安装程序，zip 便携版用新 zip 里的 `locus.exe` 和 `sidecar.exe` 替换，单文件版替换自己。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于”切换。
 
 ## 快捷键
 
@@ -166,8 +170,9 @@ Locus 大约每天向 GitHub 查一次有没有新版本（只发送 `User-Agent
 需要 Windows、较新的 stable Rust，以及 Go（Oracle 辅助程序用）。
 
 ```powershell
-cargo build --release -p app       # target\release\locus.exe
+cargo build --release -p app       # target\release\locus.exe（使用 sidecar\bin\sidecar.exe）
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app --features embed-sidecar   # 单文件版，内置 sidecar
 cargo test --workspace --lib --bins
 ```
 
@@ -175,7 +180,7 @@ cargo test --workspace --lib --bins
 
 ## 隐私
 
-Locus 没有遥测、没有账号、没有更新检查，自己也不会产生网络流量。它只会连接你配置的数据库与 SSH 主机；可选的 MCP 服务器（默认关闭）只监听 127.0.0.1。密码保存到 Windows 凭据管理器，不会写入文件。查询历史和审计日志保存在你电脑的 `%APPDATA%\Locus`，结果数据不会写在那里。Locus 写入的唯一其他文件是 `%LOCALAPPDATA%\Locus\sidecar\` 里的 Oracle 辅助程序。
+Locus 没有遥测、没有账号、没有更新检查，自己也不会产生网络流量。它只会连接你配置的数据库与 SSH 主机；可选的 MCP 服务器（默认关闭）只监听 127.0.0.1。密码保存到 Windows 凭据管理器，不会写入文件。查询历史和审计日志保存在你电脑的 `%APPDATA%\Locus`，结果数据不会写在那里。Locus 写入的唯一其他文件是单文件版解压到 `%LOCALAPPDATA%\Locus\sidecar\` 的 Oracle 辅助程序。
 
 ## 致谢
 

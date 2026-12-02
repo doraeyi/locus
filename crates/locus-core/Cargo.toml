@@ -44,8 +44,14 @@ calamine.workspace = true
 semver.workspace = true
 ureq.workspace = true
 minisign-verify.workspace = true
+# Unpacks the portable zip update (same version and features calamine already pulls in).
+zip = { version = "=9.8.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
+# A throwaway minisign signer for the update tests (same versions russh already pulls in).
+base64 = "=0.22.1"
+blake2 = { version = "=0.11.0", default-features = false }
+ed25519-dalek = { version = "=3.0.0", default-features = false }
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [features]

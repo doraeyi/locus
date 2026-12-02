@@ -1,13 +1,18 @@
 ; Inno Setup script for the Locus installer: locus-<version>-windows-x64-setup.exe.
-; Built by release.yml:  ISCC /DAppVersion=<version> /DSourceExe=<path to locus.exe> installer\locus.iss
-; Per-user install by default (no admin); /ALLUSERS installs for every user. User data in
-; %LOCALAPPDATA%\Locus is left alone on uninstall.
+; Built by release.yml:
+;   ISCC /DAppVersion=<version> /DSourceExe=<path to locus.exe> /DSourceSidecar=<path to sidecar.exe> installer\locus.iss
+; SourceExe is a build without the embed-sidecar feature: sidecar.exe is installed next to it, so
+; nothing is unpacked at run time. Per-user install by default (no admin); /ALLUSERS installs for
+; every user. User data in %LOCALAPPDATA%\Locus is left alone on uninstall.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #ifndef SourceExe
   #define SourceExe "..\target\release\locus.exe"
+#endif
+#ifndef SourceSidecar
+  #define SourceSidecar "..\sidecar\bin\sidecar.exe"
 #endif
 
 [Setup]
@@ -47,6 +52,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "locus.exe"; Flags: ignoreversion
+; The Go helper for Oracle and SQL Server; locus.exe looks for it in its own folder first.
+Source: "{#SourceSidecar}"; DestDir: "{app}"; DestName: "sidecar.exe"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_LICENSES.md"; DestDir: "{app}"; Flags: ignoreversion
 

@@ -3,8 +3,10 @@
 Locus stores preferences and user data under `%APPDATA%\Locus`. On Windows this is normally
 `%USERPROFILE%\AppData\Roaming\Locus`. `LOCUS_DATA_DIR` relocates this folder (useful for
 isolated test runs); updates then go to `<LOCUS_DATA_DIR>\updates`. Without the override,
-downloaded updates are under `%LOCALAPPDATA%\Locus\updates`. The unpacked Oracle sidecar remains
-under `%LOCALAPPDATA%\Locus\sidecar` either way.
+downloaded updates are under `%LOCALAPPDATA%\Locus\updates` (a portable zip update is also
+unpacked into a folder there until it is installed). The single-file exe unpacks its Oracle
+sidecar under `%LOCALAPPDATA%\Locus\sidecar` either way; the installer and the portable zip run the
+`sidecar.exe` next to `locus.exe` and unpack nothing.
 
 | File | Contents |
 |---|---|
@@ -79,7 +81,7 @@ listed for discoverability but are read by their owning lower-level crates.
 | `LOCUS_LANG` | string; unset | All | Overrides the interface language. A present empty string is an explicit value and resolves to English. |
 | `LOCUS_THEME` | string; unset | All | Pins theme to `light` or `dark`; empty is unset, and other values follow system appearance. |
 | `LOCUS_GLASS` | presence flag; unset | All | Enables the experimental glass surface; value `debug` also enables diagnostics. |
-| `LOCUS_SIDECAR` | path; unset | All | Sidecar executable path, checked before automatic discovery. |
+| `LOCUS_SIDECAR` | path; unset | All | Sidecar executable path, used instead of automatic discovery. A value that is not a file is an error (no fall back). |
 | `LOCUS_SYNTAX_LIMIT` | unsigned integer; `1048576` | All | Maximum SQL buffer size parsed for syntax highlighting, in bytes. |
 | `LOCUS_KEYLOG` | path; unset | `dev` feature | Appends key events to the specified file. |
 | `LOCUS_DEMO_ENV` | string; unset | `dev` feature | Assigns the environment label to the demo's second connection. |
@@ -109,7 +111,7 @@ Build scripts read these directly; they are not runtime settings:
 |---|---|
 | `CI` | Disables the automatic local sidecar build when present. |
 | `LOCUS_SIDECAR_BUILD` | Set to `0` to disable the local sidecar build. |
-| `OUT_DIR` | Cargo-provided output directory for the embedded sidecar. |
+| `OUT_DIR` | Cargo-provided output directory for the embedded sidecar (`embed-sidecar` feature only). |
 | `CARGO_PKG_VERSION` | Cargo-provided package version used by the build. |
 
 ## Test and demo variables

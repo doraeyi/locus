@@ -47,8 +47,9 @@ jobs:
         with:
           shared-key: release
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The release build without the sidecar embedded (build.rs writes an empty placeholder, which
-      # only changes the app crate).
+      # The release build without the sidecar (no Go here). release.yml also builds with
+      # --features embed-sidecar, which only changes the app crate, so the same dependencies serve
+      # both builds.
       - name: build
         if: steps.lookup.outputs.cache-hit != 'true'
         run: cargo build --locked --release -p app

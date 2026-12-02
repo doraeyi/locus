@@ -12,7 +12,8 @@
 //!   is more than [`CHECK_EVERY`] ago; or by hand (Settings › About). `update.json` keeps the time
 //!   and what was found, so a release found yesterday is still shown after a restart.
 //! - How the copy was installed decides what to tell ([`Install`]): Scoop owns its copy, so its
-//!   users get `scoop update`; the installer and the portable exe get the release page.
+//!   users get `scoop update`; the installer, the portable zip and the single exe are updated
+//!   by Locus with the same kind of download (`update_install`).
 //! - Requests carry only `User-Agent: Locus/<version>`; nothing about the user or the machine.
 
 use semver::Version;
@@ -60,24 +61,43 @@ pub fn current_is_prerelease() -> bool {
     Version::parse(CURRENT).is_ok_and(|v| !v.pre.is_empty())
 }
 
-/// How this copy got onto the machine, judged by where `locus.exe` is.
+/// Which of the release downloads this copy is, so an update brings the same kind again.
+///
+/// Signals, first match wins:
+/// - Scoop: `locus.exe` under a Scoop `apps` folder (Scoop's layout, not ours to change).
+/// - Installer: `unins000.exe` next to `locus.exe`. Inno Setup writes it on every install
+///   (winget runs the same setup), and neither the zip nor the single exe carries one.
+/// - Single exe: the binary carries the embedded sidecar (the `embed-sidecar` build, known at
+///   compile time; [`crate::connection::driver::has_embedded_sidecar`]) and no `sidecar.exe`
+///   sits next to it.
+/// - Portable zip: everything else, i.e. a build without the embedded sidecar (it needs the
+///   `sidecar.exe` beside it), or a single exe someone put next to a `sidecar.exe`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Install {
-    /// A downloaded exe (anywhere else).
-    Portable,
-    /// Inno Setup (`unins000.exe` next to the exe); winget installs it the same way.
+    /// `locus-<version>-windows-x64.exe`, the sidecar embedded: replaced by the same file.
+    SingleExe,
+    /// `locus-<version>-windows-x64-portable.zip`: `locus.exe` and `sidecar.exe` side by side,
+    /// both replaced from the new zip.
+    PortableZip,
+    /// Inno Setup (`unins000.exe` next to the exe); the new setup runs silently.
     Installer,
     /// Scoop (`...\scoop\apps\...`): Scoop replaces the exe, Locus must not.
     Scoop,
 }
 
 impl Install {
-    /// The running copy (decided once).
+    /// The running copy (decided once). Call it after the app handed over the embedded
+    /// sidecar (`set_embedded_sidecar`, first thing in `main`).
     pub fn detect() -> Self {
         static FOUND: std::sync::OnceLock<Install> = std::sync::OnceLock::new();
         *FOUND.get_or_init(|| {
+            let embedded = crate::connection::driver::has_embedded_sidecar();
             let Ok(exe) = std::env::current_exe() else {
-                return Install::Portable;
+                return if embedded {
+                    Install::SingleExe
+                } else {
+                    Install::PortableZip
+                };
             };
             let roots: Vec<PathBuf> = [
                 &locus_settings::env::SCOOP,
@@ -86,28 +106,28 @@ impl Install {
             .iter()
             .filter_map(|v| locus_settings::env::os_string(v).map(PathBuf::from))
             .collect();
-            Self::of(&exe, &roots)
+            Self::of(&exe, &roots, embedded)
         })
     }
 
     /// [`detect`](Self::detect) for `exe`; `scoop_roots` are custom Scoop folders
-    /// (the `SCOOP` / `SCOOP_GLOBAL` variables).
-    pub fn of(exe: &Path, scoop_roots: &[PathBuf]) -> Self {
+    /// (the `SCOOP` / `SCOOP_GLOBAL` variables), `embedded`: this build carries the sidecar.
+    pub fn of(exe: &Path, scoop_roots: &[PathBuf], embedded: bool) -> Self {
         let path = exe.to_string_lossy().to_lowercase().replace('/', "\\");
         let in_root = scoop_roots.iter().any(|r| {
             let r = r.to_string_lossy().to_lowercase().replace('/', "\\");
             let r = r.trim_end_matches('\\');
             !r.is_empty() && path.starts_with(&format!("{r}\\apps\\"))
         });
+        let beside = |name: &str| exe.parent().is_some_and(|d| d.join(name).is_file());
         if in_root || path.contains("\\scoop\\apps\\") {
             Install::Scoop
-        } else if exe
-            .parent()
-            .is_some_and(|d| d.join("unins000.exe").is_file())
-        {
+        } else if beside("unins000.exe") {
             Install::Installer
+        } else if embedded && !beside("sidecar.exe") {
+            Install::SingleExe
         } else {
-            Install::Portable
+            Install::PortableZip
         }
     }
 
@@ -115,8 +135,14 @@ impl Install {
     pub fn command(self) -> Option<&'static str> {
         match self {
             Install::Scoop => Some("scoop update locus"),
-            Install::Installer | Install::Portable => None,
+            Install::Installer | Install::SingleExe | Install::PortableZip => None,
         }
+    }
+
+    /// Locus replaces its own files (single exe, portable zip), so their folder must be
+    /// writable; the installer and Scoop do it themselves.
+    pub fn swaps_in_place(self) -> bool {
+        matches!(self, Install::SingleExe | Install::PortableZip)
     }
 }
 
@@ -457,31 +483,177 @@ mod tests {
         );
     }
 
+    /// A folder holding `locus.exe` (never created: detection only looks at its neighbours),
+    /// removed when dropped.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(rel: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("locus-kind-{}", std::process::id()));
+            let d = root.join(rel);
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            Folder(d)
+        }
+
+        fn exe(&self) -> PathBuf {
+            self.0.join("locus.exe")
+        }
+
+        fn with(self, file: &str) -> Self {
+            std::fs::write(self.0.join(file), b"").unwrap();
+            self
+        }
+
+        /// The kind for the plain build and for the `embed-sidecar` build.
+        fn kinds(&self) -> (Install, Install) {
+            (
+                Install::of(&self.exe(), &[], false),
+                Install::of(&self.exe(), &[], true),
+            )
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    // One test per flavour.
+
     #[test]
-    fn install_kind_from_the_exe_path() {
-        let of = |p: &str, roots: &[PathBuf]| Install::of(Path::new(p), roots);
+    fn scoop_by_its_apps_folder() {
+        for embedded in [false, true] {
+            assert_eq!(
+                Install::of(
+                    Path::new(r"C:\Users\me\scoop\apps\locus\current\locus.exe"),
+                    &[],
+                    embedded
+                ),
+                Install::Scoop
+            );
+        }
+        // Forward slashes and another case are the same path.
         assert_eq!(
-            of(r"C:\Users\me\scoop\apps\locus\current\locus.exe", &[]),
-            Install::Scoop
-        );
-        assert_eq!(
-            of(
-                r"D:\tools\apps\locus\0.1.2\locus.exe",
-                &[PathBuf::from(r"D:\Tools\")]
+            Install::of(
+                Path::new("C:/Users/me/Scoop/Apps/locus/current/locus.exe"),
+                &[],
+                true
             ),
             Install::Scoop
         );
-        assert_eq!(of(r"D:\Downloads\locus.exe", &[]), Install::Portable);
-        assert_eq!(Install::Scoop.command(), Some("scoop update locus"));
-        assert_eq!(Install::Portable.command(), None);
-
-        let d = std::env::temp_dir().join(format!("locus-install-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("unins000.exe"), b"").unwrap();
-        assert_eq!(Install::of(&d.join("locus.exe"), &[]), Install::Installer);
-        let _ = std::fs::remove_dir_all(&d);
+        // A custom root (`SCOOP` / `SCOOP_GLOBAL`), any case, with or without the slash.
+        for root in [r"D:\Tools\", r"d:\tools"] {
+            assert_eq!(
+                Install::of(
+                    Path::new(r"D:\tools\apps\locus\0.1.2\locus.exe"),
+                    &[PathBuf::from(root)],
+                    true
+                ),
+                Install::Scoop
+            );
+        }
+        // An empty root matches nothing.
+        assert_eq!(
+            Install::of(Path::new(r"D:\apps\locus.exe"), &[PathBuf::new()], true),
+            Install::SingleExe
+        );
     }
 
+    #[test]
+    fn installer_by_its_uninstaller() {
+        let f = Folder::new("installer")
+            .with("unins000.exe")
+            .with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::Installer, Install::Installer));
+    }
+
+    #[test]
+    fn single_exe_is_the_embedded_build_alone() {
+        let f = Folder::new("single");
+        assert_eq!(f.kinds().1, Install::SingleExe);
+    }
+
+    #[test]
+    fn portable_zip_is_the_plain_build_with_its_sidecar() {
+        let f = Folder::new("zip").with("sidecar.exe");
+        assert_eq!(f.kinds().0, Install::PortableZip);
+    }
+
+    // Edge cases.
+
+    #[test]
+    fn scoop_wins_over_an_uninstaller_in_its_folder() {
+        let f = Folder::new(r"scoop\apps\locus\current")
+            .with("unins000.exe")
+            .with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::Scoop, Install::Scoop));
+    }
+
+    #[test]
+    fn single_exe_build_beside_a_sidecar_is_treated_as_the_zip() {
+        // Someone dropped the single exe into a zip folder: updating from the zip keeps the
+        // folder consistent (and drops the embedded copy).
+        let f = Folder::new("single-in-zip").with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::PortableZip));
+    }
+
+    #[test]
+    fn plain_build_alone_is_the_zip_kind() {
+        // The zip's locus.exe whose sidecar.exe was deleted, or a dev build: the zip update
+        // brings the sidecar back.
+        let f = Folder::new("plain-alone");
+        assert_eq!(f.kinds().0, Install::PortableZip);
+    }
+
+    #[test]
+    fn other_files_named_like_markers_do_not_count() {
+        // A folder named unins000.exe, or an uninstaller of another number, is not ours.
+        let f = Folder::new("not-markers");
+        std::fs::create_dir_all(f.0.join("unins000.exe")).unwrap();
+        std::fs::create_dir_all(f.0.join("sidecar.exe")).unwrap();
+        std::fs::write(f.0.join("unins001.exe"), b"").unwrap();
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::SingleExe));
+    }
+
+    #[test]
+    fn unicode_and_space_paths() {
+        let f = Folder::new("Program Files\\Locus 測試 ünï").with("unins000.exe");
+        assert_eq!(f.kinds(), (Install::Installer, Install::Installer));
+        let f = Folder::new("My Apps\\Locus 便攜 ü").with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::PortableZip));
+        let f = Folder::new("Téléchargements 下載");
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::SingleExe));
+        // Scoop under a user name with spaces and non-ASCII letters; a custom root likewise,
+        // compared without case (Ü vs ü).
+        assert_eq!(
+            Install::of(
+                Path::new(r"C:\Users\Jürgen Ö 用户\scoop\apps\locus\current\locus.exe"),
+                &[],
+                true
+            ),
+            Install::Scoop
+        );
+        assert_eq!(
+            Install::of(
+                Path::new(r"E:\Werkzeug Ü\apps\locus\1.0.0\locus.exe"),
+                &[PathBuf::from(r"e:\werkzeug ü")],
+                false
+            ),
+            Install::Scoop
+        );
+    }
+
+    #[test]
+    fn who_updates_each_kind() {
+        assert_eq!(Install::Scoop.command(), Some("scoop update locus"));
+        for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
+            assert_eq!(k.command(), None, "{k:?}");
+        }
+        assert!(Install::SingleExe.swaps_in_place() && Install::PortableZip.swaps_in_place());
+        assert!(!Install::Installer.swaps_in_place() && !Install::Scoop.swaps_in_place());
+    }
     /// Real request to GitHub: `cargo test -p locus-core -- --ignored update_check_live`.
     #[test]
     #[ignore = "network"]

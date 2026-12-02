@@ -276,6 +276,9 @@ pub(crate) struct SettingsPage {
     /// Re-renders MCP when the server state changes.
     _mcp: Option<Subscription>,
     _mcp_port: Subscription,
+    /// What the last render of About › Updates showed (button ids, optional rows), for tests.
+    #[cfg(test)]
+    pub(crate) shown: std::cell::RefCell<Vec<&'static str>>,
 }
 
 impl SettingsPage {
@@ -330,6 +333,8 @@ impl SettingsPage {
             mcp_port,
             _mcp: crate::mcp::entity(cx).map(|m| cx.observe(&m, |_, _, cx| cx.notify())),
             _mcp_port: mcp_sub,
+            #[cfg(test)]
+            shown: Default::default(),
         }
     }
 
@@ -400,5 +405,119 @@ mod tests {
         ] {
             assert_eq!(DEFS.iter().filter(|d| d.3 == ctl).count(), 1, "{ctl:?}");
         }
+    }
+}
+
+/// Settings › About › Updates per kind of copy, rendered for real: the buttons
+/// ([`render::update_buttons`]) and the rows a copy that updates itself gets.
+#[cfg(test)]
+mod about_update_tests {
+    use super::*;
+    use crate::update::{Dl, Offer, Updates};
+    use gpui_kit::TestAppContext;
+    use locus_core::update::update::Install;
+    use locus_core::update::update_install::DlError;
+    use std::path::PathBuf;
+    // `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
+    use std::prelude::v1::test;
+
+    const NEWER: &str = "99.0.0";
+
+    fn ready() -> Dl {
+        Dl::Ready {
+            version: NEWER.into(),
+            path: PathBuf::from("x"),
+        }
+    }
+
+    fn unsigned() -> Dl {
+        Dl::Failed {
+            version: NEWER.into(),
+            err: DlError::Unsigned,
+        }
+    }
+
+    /// Renders About with `u` as the app's updates; what it showed.
+    fn shown(cx: &mut TestAppContext, u: Updates) -> Vec<&'static str> {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            u.set_global_for_test(cx);
+        });
+        let (page, vcx) = cx.add_window_view(SettingsPage::new);
+        vcx.update(|window, cx| page.update(cx, |p, cx| p.show_cat(Cat::About, window, cx)));
+        vcx.run_until_parked();
+        vcx.update(|_, cx| page.read(cx).shown.borrow().clone())
+    }
+
+    const SELF_UPDATING: [Install; 3] =
+        [Install::SingleExe, Install::PortableZip, Install::Installer];
+
+    #[gpui_kit::test]
+    fn up_to_date_shows_only_check_now(cx: &mut TestAppContext) {
+        for k in SELF_UPDATING {
+            let s = shown(cx, Updates::for_test(k, None, Dl::Idle));
+            assert_eq!(s, ["upd-check", "row-auto-download", "row-beta"], "{k:?}");
+        }
+        let s = shown(cx, Updates::for_test(Install::Scoop, None, Dl::Idle));
+        assert_eq!(s, ["upd-check"]);
+    }
+
+    #[gpui_kit::test]
+    fn scoop_gets_the_command_and_no_download_rows(cx: &mut TestAppContext) {
+        let s = shown(cx, Updates::for_test(Install::Scoop, Some(NEWER), ready()));
+        assert_eq!(s, ["upd-copy", "upd-dismiss", "upd-check"]);
+    }
+
+    #[gpui_kit::test]
+    fn installer_zip_and_single_exe_get_download_then_restart(cx: &mut TestAppContext) {
+        for k in SELF_UPDATING {
+            let rows = ["row-auto-download", "row-beta"];
+            let s = shown(cx, Updates::for_test(k, Some(NEWER), Dl::Idle));
+            assert_eq!(
+                s,
+                [
+                    &["upd-get", "upd-open", "upd-dismiss", "upd-check"][..],
+                    &rows
+                ]
+                .concat(),
+                "{k:?}"
+            );
+            let s = shown(cx, Updates::for_test(k, Some(NEWER), ready()));
+            assert_eq!(
+                s,
+                [
+                    &["upd-restart", "upd-open", "upd-dismiss", "upd-check"][..],
+                    &rows
+                ]
+                .concat(),
+                "{k:?}"
+            );
+            let s = shown(cx, Updates::for_test(k, Some(NEWER), unsigned()));
+            assert_eq!(
+                s,
+                [&["upd-open", "upd-dismiss", "upd-check"][..], &rows].concat(),
+                "{k:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn buttons_per_offer() {
+        use render::update_buttons as b;
+        assert_eq!(b(Offer::Nothing, true), ["upd-check"]);
+        assert_eq!(
+            b(Offer::Command("scoop update locus"), false),
+            ["upd-copy", "upd-check"]
+        );
+        assert_eq!(
+            b(Offer::Download { retry: true }, false),
+            ["upd-get", "upd-open", "upd-check"]
+        );
+        assert_eq!(b(Offer::Downloading, false), ["upd-open", "upd-check"]);
+        assert_eq!(
+            b(Offer::Restart, true),
+            ["upd-restart", "upd-open", "upd-dismiss", "upd-check"]
+        );
+        assert_eq!(b(Offer::ByHand, false), ["upd-open", "upd-check"]);
     }
 }

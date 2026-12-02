@@ -1,9 +1,15 @@
 # Called by version.yml after it tags v<version> (a tag pushed with GITHUB_TOKEN starts no workflow);
-# run it by hand (workflow_dispatch) only to retry a release whose tag already exists. Publishes the
-# portable exe locus-<version>-windows-x64.exe (the Oracle helper sidecar.exe is embedded in it),
-# the Inno Setup installer locus-<version>-windows-x64-setup.exe (installer/locus.iss; winget uses
-# it), a .sha256 and a minisign .minisig (key: minisign.pub) for each, THIRD_PARTY_LICENSES.md and
-# a build provenance attestation.
+# run it by hand (workflow_dispatch) only to retry a release whose tag already exists. Publishes
+# three Windows builds:
+#   locus-<version>-windows-x64.exe              single file; the Go sidecar.exe is embedded in it
+#                                                (feature embed-sidecar) and unpacked on first use
+#   locus-<version>-windows-x64-portable.zip     locus.exe (nothing embedded) + sidecar.exe
+#   locus-<version>-windows-x64-setup.exe        Inno Setup installer (installer/locus.iss) of that
+#                                                same pair; winget and the in-app updater of
+#                                                installed copies use it
+# plus a .sha256 and a minisign .minisig (key: minisign.pub) for each, THIRD_PARTY_LICENSES.md and
+# a build provenance attestation. The zip and the installer exist because an exe that writes out
+# and starts another exe it carries trips antivirus heuristics.
 # The test and build jobs run side by side with a read-only token; only the publish job can write
 # to the repo, and it only uploads what the build job made.
 name: release
@@ -85,21 +91,51 @@ jobs:
         with:
           go-version-file: sidecar/go.mod
           cache-dependency-path: sidecar/go.sum
-      # The sidecar must exist before the app is built: build.rs embeds it.
+      # The sidecar must exist before the app is built: the single-file build embeds it and the
+      # other two ship it next to locus.exe.
       - name: build the sidecar
         run: ./sidecar/build.ps1
+      # Two builds of the app into the same target dir: only the app crate differs (the feature
+      # changes its fingerprint and its build script's OUT_DIR, so neither reuses the other's
+      # output), and each locus.exe is copied out before the next build overwrites it.
       # LOCUS_VERSION: the full release version (0.2.0-rc.1), which Cargo.toml (0.2.0) can't hold.
       # The update check and About read it, so an RC stays on the RC channel.
-      - name: build
+      - name: build (single file, sidecar embedded)
         env:
           LOCUS_VERSION: ${{ inputs.version }}
-        run: cargo build --locked --release -p app
+        run: |
+          cargo build --locked --release -p app --features embed-sidecar
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory stage/single, stage/plain | Out-Null
+          Copy-Item target/release/locus.exe stage/single/locus.exe
+      - name: build (sidecar next to the exe)
+        env:
+          LOCUS_VERSION: ${{ inputs.version }}
+        run: |
+          cargo build --locked --release -p app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target/release/locus.exe stage/plain/locus.exe
+          Copy-Item sidecar/bin/sidecar.exe stage/plain/sidecar.exe
+      # The embedded build is the other one plus sidecar.exe's bytes; a size gap much smaller than
+      # sidecar.exe means one of them is not what its name says.
+      - name: check the two builds differ by the sidecar
+        run: |
+          $single = (Get-Item stage/single/locus.exe).Length
+          $plain = (Get-Item stage/plain/locus.exe).Length
+          $sidecar = (Get-Item stage/plain/sidecar.exe).Length
+          "single $single, plain $plain, sidecar $sidecar"
+          if ($single - $plain -lt $sidecar - 1MB) {
+            throw "locus.exe with the sidecar embedded is not about sidecar.exe larger than the one without"
+          }
       - name: package
         run: |
-          $name = "locus-$($env:TAG.TrimStart('v'))-windows-x64.exe"
+          $base = "locus-$($env:TAG.TrimStart('v'))-windows-x64"
           New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/locus.exe "dist/$name"
+          Copy-Item stage/single/locus.exe "dist/$base.exe"
           Copy-Item THIRD_PARTY_LICENSES.md dist/THIRD_PARTY_LICENSES.md
+          # Portable zip: the two exes side by side, plus the licenses.
+          Copy-Item LICENSE, THIRD_PARTY_LICENSES.md stage/plain/
+          Compress-Archive -Path stage/plain/* -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
       # Inno Setup 6 comes with the windows-latest image; install it only if a new image drops it.
       - name: installer
         run: |
@@ -108,11 +144,11 @@ jobs:
             choco install innosetup --no-progress -y
             if ($LASTEXITCODE) { exit 1 }
           }
-          & $iscc /Q "/DAppVersion=$($env:TAG.TrimStart('v'))" "/DSourceExe=$PWD\target\release\locus.exe" installer\locus.iss
+          & $iscc /Q "/DAppVersion=$($env:TAG.TrimStart('v'))" "/DSourceExe=$PWD\stage\plain\locus.exe" "/DSourceSidecar=$PWD\stage\plain\sidecar.exe" installer\locus.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: checksums
         run: |
-          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+          Get-ChildItem dist/* -Include *.exe, *.zip -File | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$h  $($_.Name)" | Out-File "$($_.FullName).sha256" -Encoding ascii
           }
@@ -148,9 +184,11 @@ jobs:
           path: dist
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*.exe
-      # minisign signatures (<exe>.minisig) for Locus's updater and for anyone checking a download
-      # against minisign.pub. Only this job sees the key; sign.ps1 fails the release when it is
+          subject-path: |
+            dist/*.exe
+            dist/*.zip
+      # minisign signatures (<file>.minisig, for each .exe and .zip) for Locus's updater and for
+      # anyone checking a download against minisign.pub. Only this job sees the key; sign.ps1 fails the release when it is
       # missing or does not match minisign.pub.
       - name: install minisign
         run: |
@@ -162,6 +200,16 @@ jobs:
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
         run: ./scripts/ci/sign.ps1 -Dist dist -Version $env:TAG.TrimStart('v')
+      # Locus's updater fetches <file> and <file>.minisig by name (update_install.rs asset_name):
+      # the single exe, the portable zip and the setup must all be there, each signed.
+      - name: check the release files
+        shell: pwsh
+        run: |
+          $base = "dist/locus-$($env:TAG.TrimStart('v'))-windows-x64"
+          $missing = foreach ($f in "$base.exe", "$base-portable.zip", "$base-setup.exe") {
+            foreach ($p in $f, "$f.sha256", "$f.minisig") { if (-not (Test-Path $p)) { $p } }
+          }
+          if ($missing) { throw "missing release files: $($missing -join ', ')" }
       # Notes come from .github/release-notes.md + CHANGELOG.md; the virustotal job appends its links.
       - name: release notes
         shell: pwsh
@@ -173,10 +221,11 @@ jobs:
         run: |
           args=()
           case "$TAG" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$TAG" dist/*.exe dist/*.sha256 dist/*.minisig dist/THIRD_PARTY_LICENSES.md \
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 dist/*.minisig dist/THIRD_PARTY_LICENSES.md \
             --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
 
-  # Scans the published exe (needs the VirusTotal environment, so it lives in its own workflow).
+  # Scans the published exes and zip (needs the VirusTotal environment, so it lives in its own
+  # workflow).
   virustotal:
     needs: publish
     permissions:

@@ -1,4 +1,4 @@
-# Release signing: signs every .exe in -Dist with minisign, as <file>.minisig, and checks each
+# Release signing: signs every .exe and .zip in -Dist with minisign, as <file>.minisig, and checks each
 # signature against the committed public key (minisign.pub at the repo root), so a secret that
 # does not match it fails the release instead of publishing signatures nobody can check.
 #
@@ -17,8 +17,8 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:MINISIGN_SECRET_KEY) { throw 'MINISIGN_SECRET_KEY is not set' }
 if (-not (Get-Command minisign -ErrorAction SilentlyContinue)) { throw 'minisign is not on PATH' }
 if (-not (Test-Path $PublicKey)) { throw "no public key at $PublicKey" }
-$files = @(Get-ChildItem $Dist -Filter *.exe)
-if (-not $files) { throw "no .exe in $Dist" }
+$files = @(Get-ChildItem (Join-Path $Dist '*') -Include *.exe, *.zip -File)
+if (-not $files) { throw "no .exe or .zip in $Dist" }
 
 $key = Join-Path ([IO.Path]::GetTempPath()) "minisign-$([guid]::NewGuid()).key"
 try {
