@@ -64,7 +64,7 @@ encoding_rs = "=0.8.44"
 imagesize = "=0.14.0"
 encoding_rs_io = "=0.1.8"
 chardetng = "=1.0.0"
-calamine = { version = "=0.38.0", default-features = false }
+calamine = { version = "=0.39.0", default-features = false }
 rust_xlsxwriter = { version = "=0.103.0", features = ["constant_memory"] }
 jiff = "=1.0.3"
 semver = "=1.0.28"
