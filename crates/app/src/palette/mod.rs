@@ -37,6 +37,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::SaveAs, "actions.save_as"),
     (Shortcut::Export, "actions.export"),
     (Shortcut::ImportData, "imp.palette"),
+    (Shortcut::ImportDbeaver, "conn.dbeaver_palette"),
     (Shortcut::NextSpace, "actions.next_space"),
     (Shortcut::PrevSpace, "actions.prev_space"),
     (Shortcut::SplitRight, "actions.split_right"),
