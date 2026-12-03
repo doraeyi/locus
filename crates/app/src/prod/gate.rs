@@ -162,10 +162,7 @@ impl Locus {
     /// Entry of every path that sends SQL on a connection.
     pub(crate) fn gate(&mut self, g: Gated, window: &mut Window, cx: &mut Context<Self>) {
         // A read-only SQLite file refuses every write: say so before any confirm dialog.
-        if locus_core::connection::engine::spec(g.conn.kind).uses_file_path
-            && g.conn.read_only
-            && guard::WriteInfo::of(&g.classified).is_some()
-        {
+        if g.conn.refuses_writes() && guard::WriteInfo::of(&g.classified).is_some() {
             crate::shell::toast::show(t!("wavea.sqlite_ro_blocked").to_string(), cx);
             return;
         }
