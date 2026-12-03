@@ -62,6 +62,12 @@ pub enum ObjectsEvent {
         conn_id: String,
         schema: String,
     },
+    /// "Compare structure with …" on a schema: `a` is the base picked first
+    /// ("Set as comparison base"), `b` the schema right-clicked now. Both are (connection id, schema).
+    CompareSchemas {
+        a: (String, String),
+        b: (String, String),
+    },
     /// "Export table…" on a table or view.
     ExportTable {
         conn_id: String,
@@ -215,6 +221,8 @@ pub struct ObjectTree {
     edit: Option<RenameEdit>,
     /// Scroll the selected row into view once the rows are rebuilt (after a rename).
     reveal: bool,
+    /// (connection id, schema) picked with "Set as comparison base", for "Compare structure with …".
+    compare_base: Option<(String, String)>,
     _tasks: Vec<Task<()>>,
 }
 

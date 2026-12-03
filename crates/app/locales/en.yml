@@ -1555,3 +1555,28 @@ rename:
   unsupported: "This engine cannot rename this kind of object with one statement."
   select_first: "Select a table in the Schema panel first."
   failed: "Rename failed: %{msg}"
+schema_compare:
+  menu_base: Set as comparison base
+  menu_with: "Compare structure with %{schema} (%{conn})"
+  base_set: "Comparison base: %{schema} (%{conn}). Right-click another schema to compare with it."
+  title: Compare structure
+  side_a: "A: %{conn} · %{schema}"
+  side_b: "B: %{conn} · %{schema}"
+  reading: Reading the structure of both schemas…
+  failed: "Could not read %{conn}: %{msg}"
+  copy: Copy as text
+  copied: Copied.
+  close: Close
+  only_a_tables: "Tables only in A (%{n})"
+  only_b_tables: "Tables only in B (%{n})"
+  changed_tables: "Tables with different columns (%{n})"
+  only_a_col: "Only in A: %{col}"
+  only_b_col: "Only in B: %{col}"
+  type: "%{col}: type %{a} → %{b}"
+  nullable: "%{col}: nullable %{a} → %{b}"
+  pk: "%{col}: primary key %{a} → %{b}"
+  "yes": "yes"
+  "no": "no"
+  same: "%{n} table(s) are the same."
+  identical: "Same tables and columns on both sides (%{n} tables)."
+  truncated: "One side has more columns than a single read allows: its last tables were not read, so they may show as missing."

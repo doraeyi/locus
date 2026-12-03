@@ -1556,3 +1556,28 @@ rename:
   unsupported: "此資料庫引擎無法用單一陳述式重新命名這種物件。"
   select_first: "請先在 Schema 面板選取一個資料表。"
   failed: "重新命名失敗：%{msg}"
+schema_compare:
+  menu_base: 設為比對基準
+  menu_with: "與 %{schema}（%{conn}）比對結構"
+  base_set: "比對基準：%{schema}（%{conn}）。在另一個 schema 上按右鍵就能跟它比對。"
+  title: 比對結構
+  side_a: "A：%{conn} · %{schema}"
+  side_b: "B：%{conn} · %{schema}"
+  reading: 正在讀取兩邊的結構…
+  failed: "讀不到 %{conn}：%{msg}"
+  copy: 複製為文字
+  copied: 已複製。
+  close: 關閉
+  only_a_tables: "只有 A 有的資料表（%{n}）"
+  only_b_tables: "只有 B 有的資料表（%{n}）"
+  changed_tables: "欄位不同的資料表（%{n}）"
+  only_a_col: "只有 A 有：%{col}"
+  only_b_col: "只有 B 有：%{col}"
+  type: "%{col}：型別 %{a} → %{b}"
+  nullable: "%{col}：可為 NULL %{a} → %{b}"
+  pk: "%{col}：主鍵 %{a} → %{b}"
+  "yes": 是
+  "no": 否
+  same: "另有 %{n} 個資料表兩邊相同。"
+  identical: "兩邊的資料表和欄位都相同（%{n} 個資料表）。"
+  truncated: "有一邊的欄位超過一次能讀的上限，最後幾個資料表沒讀到，可能會被列成缺少。"

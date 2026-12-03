@@ -1556,3 +1556,28 @@ rename:
   unsupported: "此数据库引擎无法用单条语句重命名这种对象。"
   select_first: "请先在 Schema 面板选中一个数据表。"
   failed: "重命名失败：%{msg}"
+schema_compare:
+  menu_base: 设为比对基准
+  menu_with: "与 %{schema}（%{conn}）比对结构"
+  base_set: "比对基准：%{schema}（%{conn}）。在另一个 schema 上右键就能跟它比对。"
+  title: 比对结构
+  side_a: "A：%{conn} · %{schema}"
+  side_b: "B：%{conn} · %{schema}"
+  reading: 正在读取两边的结构…
+  failed: "读不到 %{conn}：%{msg}"
+  copy: 复制为文本
+  copied: 已复制。
+  close: 关闭
+  only_a_tables: "只有 A 有的表（%{n}）"
+  only_b_tables: "只有 B 有的表（%{n}）"
+  changed_tables: "字段不同的表（%{n}）"
+  only_a_col: "只有 A 有：%{col}"
+  only_b_col: "只有 B 有：%{col}"
+  type: "%{col}：类型 %{a} → %{b}"
+  nullable: "%{col}：可为 NULL %{a} → %{b}"
+  pk: "%{col}：主键 %{a} → %{b}"
+  "yes": 是
+  "no": 否
+  same: "另有 %{n} 个表两边相同。"
+  identical: "两边的表和字段都相同（%{n} 个表）。"
+  truncated: "有一边的字段超过一次能读的上限，最后几个表没读到，可能会被列成缺少。"
