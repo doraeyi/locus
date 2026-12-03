@@ -241,7 +241,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "embed-resource",
@@ -1718,7 +1718,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "db-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "futures",
  "tokio",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "db-mysql"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "db-core",
  "mysql_async",
@@ -1736,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "db-postgres"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "bytes",
  "db-core",
@@ -1751,7 +1751,7 @@ dependencies = [
 
 [[package]]
 name = "db-redis"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "redis",
  "tokio",
@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "db-sidecar-client"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "db-core",
  "db-mysql",
@@ -1772,7 +1772,7 @@ dependencies = [
 
 [[package]]
 name = "db-sqlite"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "db-core",
  "parking_lot 0.13.0",
@@ -2191,7 +2191,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "er-diagram"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "db-core",
  "db-mysql",
@@ -4802,7 +4802,7 @@ dependencies = [
 
 [[package]]
 name = "locus-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "bigdecimal",
@@ -4844,7 +4844,7 @@ dependencies = [
 
 [[package]]
 name = "locus-git"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "locus-log",
  "regex",
@@ -4852,7 +4852,7 @@ dependencies = [
 
 [[package]]
 name = "locus-log"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "jiff",
  "log",
@@ -4861,7 +4861,7 @@ dependencies = [
 
 [[package]]
 name = "locus-mcp"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -4881,11 +4881,11 @@ dependencies = [
 
 [[package]]
 name = "locus-paths"
-version = "0.6.0"
+version = "0.6.1"
 
 [[package]]
 name = "locus-settings"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "jiff",
  "locus-log",
