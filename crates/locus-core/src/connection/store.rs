@@ -141,6 +141,12 @@ impl SavedConnection {
         self.mcp.unwrap_or_else(|| McpAccess::default_for(self.env))
     }
 
+    /// The connection itself refuses every write: a SQLite file opened read-only.
+    /// (A locked Production connection is different: it can be unlocked.)
+    pub fn refuses_writes(&self) -> bool {
+        crate::connection::engine::spec(self.kind).uses_file_path && self.read_only
+    }
+
     pub fn options(&self, password: String) -> ConnectOptions {
         ConnectOptions {
             host: self.host.clone(),
@@ -535,5 +541,26 @@ mod kind_tests {
             serde_json::from_str::<SavedConnection>(&s).unwrap().kind,
             DbKind::Oracle
         );
+    }
+}
+
+#[cfg(test)]
+mod refuses_writes_tests {
+    use super::*;
+
+    #[::core::prelude::v1::test]
+    fn only_a_read_only_file_refuses_writes() {
+        let mut lite = sqlite_connection(r"C:\data\app.db");
+        assert!(!lite.refuses_writes());
+        lite.read_only = true;
+        assert!(lite.refuses_writes());
+
+        // A locked Production server can be unlocked: it does not refuse writes for good.
+        let (mut prod, _) = parse_url("mysql://u@db.example.com/app").unwrap();
+        prod.env = Env::Prod;
+        assert!(!prod.refuses_writes());
+        // `read_only` only means something for a file; a server ignores it.
+        prod.read_only = true;
+        assert!(!prod.refuses_writes());
     }
 }

@@ -165,6 +165,7 @@ edit:
   ro_no_pk: "資料表 %{table} 沒有主鍵。"
   ro_pk_missing: "結果沒有包含主鍵欄位 %{column}。"
   ro_no_catalog: 這個連線無法提供資料表的主鍵資訊。
+  ro_connection: 這個連線是唯讀的。
   ro_oracle: 尚未支援編輯 Oracle 結果（唯讀）。
   ro_catalog_error: "無法讀取資料表的主鍵（%{msg}）。"
   editable_hint: "可編輯：雙擊或按 F2 編輯儲存格，按右鍵有更多選項。"

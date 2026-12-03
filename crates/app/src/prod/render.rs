@@ -2,7 +2,7 @@ use super::*;
 
 impl Locus {
     fn chip_text(&self, c: &SavedConnection) -> String {
-        if locus_core::connection::engine::spec(c.kind).uses_file_path && c.read_only {
+        if c.refuses_writes() {
             return t!("wavea.chip_ro").into_owned();
         }
         if c.env != Env::Prod {
@@ -30,7 +30,7 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let prod = c.env == Env::Prod;
         let locked = self.conn_locked(c);
-        let sqlite_ro = locus_core::connection::engine::spec(c.kind).uses_file_path && c.read_only;
+        let sqlite_ro = c.refuses_writes();
         let (bg, fg, icon) = if sqlite_ro {
             (t.on, t.tx3, "lock")
         } else if !prod {
