@@ -199,7 +199,13 @@ Intel Core i5-14400F、15.8 GB RAM、Windows 11、MariaDB 11.8.5 與程式在同
 
 **更新怎麼運作？** Locus 大約每天向 GitHub 查一次有沒有新版本，有的話顯示在狀態列。新版本會在背景下載，只有在你選擇「重新啟動並更新」、而且 minisign 簽章符合 `minisign.pub` 時才會安裝。每份 Locus 都用原本的安裝方式更新：安裝版執行新的安裝程式，zip 可攜版替換 `locus.exe` 和 `sidecar.exe`，單一檔案版替換自己。用 Scoop 安裝的話交給 `scoop update`。兩者都可以在「設定 › 關於」關閉。
 
-**怎麼重設或完全移除？** 設定、連線和歷史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 放的是下載的更新，以及單一檔案版解壓縮出來的輔助程式。兩個資料夾都刪掉就好。
+**怎麼重設或完全移除？** 可攜版刪除它的 `data` 資料夾就好。其他情況下，設定、連線和歷史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 放的是下載的更新，以及單一檔案版解壓縮出來的輔助程式。兩個資料夾都刪掉就好。
+
+**可以把所有資料都放在程式旁邊嗎？** 可以，這就是可攜模式。zip 版在 `locus.exe` 旁邊附有一個 `data` 資料夾，只要它存在，Locus 寫入的所有內容（設定、連線、歷史、記錄檔、下載的更新）都會放進去，而不是 AppData。更新不會動它。想讓單一檔案版變成可攜版，在它旁邊建立一個空的 `data` 資料夾即可。安裝版和 Scoop 一律使用 AppData。
+
+- 儲存的密碼不會寫進檔案，而是留在儲存它們的那台電腦的 Windows 認證管理員中。把可攜資料夾複製到另一台電腦後，需要重新輸入密碼。
+- `data` 資料夾必須可寫入。如果不行（例如位於 Program Files 底下），Locus 啟動時會提示，並在你搬移資料夾之前改用 AppData。
+- Locus 不會自動複製現有資料。要帶過去，先結束 Locus，再把 `%APPDATA%\Locus` 裡的內容複製到 `data`。詳見 [docs/configuration.md](docs/configuration.md)。
 
 **我的密碼會被傳到哪裡嗎？** 不會。見[隱私](#隱私)。
 

@@ -135,6 +135,10 @@ jobs:
           Copy-Item THIRD_PARTY_LICENSES.md dist/THIRD_PARTY_LICENSES.md
           # Portable zip: the two exes side by side, plus the licenses.
           Copy-Item LICENSE, THIRD_PARTY_LICENSES.md stage/plain/
+          # The `data` folder turns on portable mode (crates/paths). Compress-Archive drops empty
+          # folders, so it carries a README.
+          New-Item -ItemType Directory stage/plain/data | Out-Null
+          Set-Content -Encoding utf8 stage/plain/data/README.txt "This folder makes Locus portable: settings, connections, history, logs and downloaded updates are kept here instead of in AppData. Saved passwords stay in Windows Credential Manager on this computer and do not travel with this folder. Delete this folder to use AppData instead."
           Compress-Archive -Path stage/plain/* -DestinationPath "dist/$base-portable.zip" -CompressionLevel Optimal
       # Inno Setup 6 comes with the windows-latest image; install it only if a new image drops it.
       - name: installer

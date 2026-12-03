@@ -1,12 +1,42 @@
 # Configuration
 
-Locus stores preferences and user data under `%APPDATA%\Locus`. On Windows this is normally
-`%USERPROFILE%\AppData\Roaming\Locus`. `LOCUS_DATA_DIR` relocates this folder (useful for
-isolated test runs); updates then go to `<LOCUS_DATA_DIR>\updates`. Without the override,
-downloaded updates are under `%LOCALAPPDATA%\Locus\updates` (a portable zip update is also
-unpacked into a folder there until it is installed). The single-file exe unpacks its Oracle
-sidecar under `%LOCALAPPDATA%\Locus\sidecar` either way; the installer and the portable zip run the
-`sidecar.exe` next to `locus.exe` and unpack nothing.
+## Where Locus keeps its files
+
+The data folder is chosen once at start; the first match wins:
+
+1. `LOCUS_DATA_DIR`, when set and not empty (useful for isolated test runs). Data goes there and
+   updates go to `<LOCUS_DATA_DIR>\updates`; the single exe's sidecar stays in
+   `%LOCALAPPDATA%\Locus\sidecar`.
+2. **Portable mode**: a folder named `data` next to `locus.exe`. Everything Locus writes goes in
+   it: the files below, logs, `audit.log`, downloaded updates (`data\updates`, where a zip update
+   is also unpacked until it is installed) and the single exe's unpacked sidecar
+   (`data\sidecar`).
+3. `%APPDATA%\Locus` (normally `%USERPROFILE%\AppData\Roaming\Locus`) for the files below, and
+   `%LOCALAPPDATA%\Locus` for downloaded updates and the single exe's unpacked sidecar.
+
+Which downloads are portable:
+
+- The portable zip ships with the `data` folder (it holds a `README.txt`), so it is portable
+  out of the box. Updating it replaces `locus.exe` and `sidecar.exe` only; `data` is left as it
+  is.
+- The installer and Scoop never have a `data` folder and always use AppData.
+- The single exe uses AppData by default. Create an empty `data` folder next to it to make it
+  portable. Delete or rename the folder to go back to AppData.
+
+The `data` folder must be writable. If Locus cannot create a file in it (for example, the zip was
+unpacked under `C:\Program Files`), it uses AppData for that run and shows a notice naming the
+folder, and the log says the same. It falls back rather than refusing to start so you can still
+work, and it says so every start so data is never split between two places without you knowing.
+Move the folder somewhere writable to use portable mode.
+
+**Passwords** are never written to these files. They are kept in Windows Credential Manager on
+the computer where they were saved, in portable mode too, so a portable folder copied to another
+computer keeps its connections but asks for their passwords again.
+
+**Moving to a portable copy**: Locus never copies existing data by itself. Quit Locus, copy the
+contents of `%APPDATA%\Locus` into the `data` folder, and start the portable copy. Copy the other
+way to go back. Passwords already saved on this computer are found again because they are keyed
+by connection, not by folder. For the same reason, removing a connection that exists in both copies removes its saved password for both.
 
 | File | Contents |
 |---|---|
@@ -95,7 +125,7 @@ listed for discoverability but are read by their owning lower-level crates.
 | `SCOOP` | path; unset | All | Optional Scoop root used to detect package-managed installation. |
 | `SCOOP_GLOBAL` | path; unset | All | Optional global Scoop root used for the same detection. |
 | `GODEBUG` | string; unset | All | Passed through to the sidecar process when set. |
-| `LOCUS_DATA_DIR` | path; `%APPDATA%\Locus` | All | Relocates user data; an empty value is unset; read by `locus-paths`. |
+| `LOCUS_DATA_DIR` | path; `<exe>\data` if present, else `%APPDATA%\Locus` | All | Relocates user data, ahead of portable mode; an empty value is unset; read by `locus-paths`. |
 | `LOCUS_LOG` | filter string; Locus `info`, dependencies `warn` | All | Log filter; read by `locus-log`. |
 | `RUST_LOG` | filter string; fallback only | All | Fallback log filter when `LOCUS_LOG` is unset; read by `locus-log`. |
 

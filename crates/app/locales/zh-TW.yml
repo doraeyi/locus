@@ -1308,6 +1308,7 @@ gate:
   fn_note: SELECT 裡呼叫的函式不會檢查是否有副作用。
 dataerr:
   datafile: "無法讀取 %{file}，已另存為 %{backup}。重新啟動前不會儲存對它的變更（下次啟動會從空白的 %{file} 開始）。"
+  portable_readonly: "Locus 無法寫入 %{dir}，因此暫時關閉可攜模式，資料儲存在 AppData。請把 Locus 資料夾移到可寫入的位置（例如「文件」或隨身碟），資料才會儲存在程式旁邊。"
   settings_save: "無法儲存設定：%{msg}"
   history_save: "無法儲存查詢歷史：%{msg}"
   saved_save: "無法儲存常用查詢或片段：%{msg}"

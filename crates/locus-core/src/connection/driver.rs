@@ -112,7 +112,7 @@ pub fn has_embedded_sidecar() -> bool {
 /// 2. `sidecar.exe` next to `locus.exe` (installer, portable zip). Nothing
 ///    is unpacked then.
 /// 3. The copy embedded in `locus.exe` (single-file exe only), unpacked once
-///    into `%LOCALAPPDATA%\Locus\sidecar`.
+///    into `%LOCALAPPDATA%\Locus\sidecar` (`<exe>\data\sidecar` when portable).
 /// 4. The build output of this checkout (development).
 ///
 /// Otherwise an error says to keep `sidecar.exe` next to `locus.exe`.
@@ -219,7 +219,7 @@ fn resolve_sidecar(
         let dir = extract_dir.ok_or_else(|| {
             let e = DbError::new(
                 ErrorKind::Internal,
-                "cannot unpack the embedded sidecar: LOCALAPPDATA is not set",
+                "cannot unpack the embedded sidecar: LOCALAPPDATA is not set and there is no portable data folder",
             );
             locus_log::error!(SIDECAR_LOG => "sidecar extract failed err={}", e.message);
             e

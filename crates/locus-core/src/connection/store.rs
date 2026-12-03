@@ -1,4 +1,4 @@
-//! Saved connections: metadata in `%APPDATA%\Locus\connections.json`,
+//! Saved connections: metadata in `<data folder>\connections.json`,
 //! passwords in Credential Manager (see `creds`). The JSON never holds a
 //! password field at all.
 
@@ -218,8 +218,11 @@ impl Store {
         if !self.persists() {
             return Ok(());
         }
-        let dir = locus_paths::data_dir()
-            .ok_or_else(|| StoreError::Io(std::io::Error::other("APPDATA is not set")))?;
+        let dir = locus_paths::data_dir().ok_or_else(|| {
+            StoreError::Io(std::io::Error::other(
+                "no data folder: APPDATA is not set and there is no portable data folder",
+            ))
+        })?;
         std::fs::create_dir_all(&dir).map_err(StoreError::Io)?;
         let bytes = serde_json::to_vec_pretty(list).map_err(|e| StoreError::Io(e.into()))?;
         locus_settings::write_atomic(&dir.join("connections.json"), &bytes).map_err(StoreError::Io)

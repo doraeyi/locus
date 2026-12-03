@@ -1308,6 +1308,7 @@ gate:
   fn_note: SELECT 中调用的函数不会检查是否有副作用。
 dataerr:
   datafile: "无法读取 %{file}，已另存为 %{backup}。重新启动前不会保存对它的更改（下次启动会从空白的 %{file} 开始）。"
+  portable_readonly: "Locus 无法写入 %{dir}，因此暂时关闭便携模式，数据保存在 AppData。请把 Locus 文件夹移到可写入的位置（例如“文档”或 U 盘），数据才会保存在程序旁边。"
   settings_save: "无法保存设置：%{msg}"
   history_save: "无法保存查询历史：%{msg}"
   saved_save: "无法保存常用查询或片段：%{msg}"

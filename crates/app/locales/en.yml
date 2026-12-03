@@ -1307,6 +1307,7 @@ gate:
   fn_note: Functions called by a SELECT are not checked for side effects.
 dataerr:
   datafile: "%{file} could not be read, so it was kept as %{backup}. Changes to it are not saved until you restart (the next start begins with an empty %{file})."
+  portable_readonly: "Locus cannot write to %{dir}, so portable mode is off for now and your data is kept in AppData. Move the Locus folder somewhere you can write to (for example your Documents or a USB drive) to keep data next to the program."
   settings_save: "Could not save the settings: %{msg}"
   history_save: "Could not save the query history: %{msg}"
   saved_save: "Could not save saved queries or snippets: %{msg}"

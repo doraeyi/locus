@@ -166,7 +166,7 @@ pub const GODEBUG: EnvVar = EnvVar {
 pub const DATA_DIR: EnvVar = EnvVar {
     name: "LOCUS_DATA_DIR",
     value_type: "path",
-    default: "%APPDATA%\\Locus",
+    default: "<exe>\\data if present, else %APPDATA%\\Locus",
     doc: "Relocates user data files; owned and read by locus-paths.",
     dev_only: false,
     documentation_only: true,

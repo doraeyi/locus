@@ -100,6 +100,15 @@ fn main() {
         mode,
         log::max_level()
     );
+    match locus_paths::portable() {
+        locus_paths::Portable::On(d) => {
+            locus_log::info!(LOG => "portable mode: data in {}", d.display())
+        }
+        locus_paths::Portable::Unwritable(d) => locus_log::warn!(
+            LOG => "portable data folder {} is not writable; using AppData", d.display()
+        ),
+        locus_paths::Portable::Off => {}
+    }
     let settings = locus_settings::Settings::load();
     let lang = match locus_settings::env::raw_string(&locus_settings::env::LANG) {
         Some(l) => locus_settings::normalize(&l),
@@ -183,6 +192,13 @@ fn main() {
             for n in locus_settings::datafile::take_notices() {
                 shell::toast::show(
                     rust_i18n::t!("dataerr.datafile", file = n.file, backup = n.backup).to_string(),
+                    cx,
+                );
+            }
+            // A `data` folder next to locus.exe that cannot be written to: AppData is used instead.
+            if let Some(dir) = locus_paths::portable_fallback() {
+                shell::toast::show(
+                    rust_i18n::t!("dataerr.portable_readonly", dir = dir.display()).to_string(),
                     cx,
                 );
             }

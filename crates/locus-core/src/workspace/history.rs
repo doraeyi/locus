@@ -1,5 +1,5 @@
 //! Query history per connection: statement, time, duration, rows or error.
-//! `%APPDATA%\Locus\history.json`, at most 1,000 entries per
+//! `<data folder>\history.json`, at most 1,000 entries per
 //! connection, never result data. The app wraps them in a shared
 //! entity (`app::history::History`) that the History tab shows.
 
@@ -188,7 +188,11 @@ pub fn load() -> Vec<Entry> {
 /// Writes `history.json` (a JSON array of entries); the next added entry
 /// writes it again, so the caller only logs a failure.
 pub fn save(snapshot: &[u8]) -> std::io::Result<()> {
-    let d = locus_paths::data_dir().ok_or_else(|| std::io::Error::other("APPDATA is not set"))?;
+    let d = locus_paths::data_dir().ok_or_else(|| {
+        std::io::Error::other(
+            "no data folder: APPDATA is not set and there is no portable data folder",
+        )
+    })?;
     std::fs::create_dir_all(&d)?;
     locus_settings::write_atomic(&d.join("history.json"), snapshot)
 }

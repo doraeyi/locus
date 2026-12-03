@@ -3,7 +3,7 @@
 //! JOIN, right-click menu, double-click -> query), and the operations the card
 //! header calls (depth, whole schema, zoom, auto arrange, Mermaid / DDL copy).
 //!
-//! Layout files (`%APPDATA%\Locus\diagrams\`):
+//! Layout files (`<data folder>\diagrams\`):
 //! - `<connection>__<schema>.json`: positions + camera of the whole schema
 //!   (the format the first diagram version wrote; still read and written).
 //! - `tab_<tab id>.json`: positions + camera of a centred / listed diagram.
@@ -104,7 +104,7 @@ impl DiagramState {
     }
 }
 
-/// `%APPDATA%\Locus\diagrams\<connection>__<schema>.json`.
+/// `<data folder>\diagrams\<connection>__<schema>.json`.
 fn layout_path(conn: &str, schema: &str) -> Option<std::path::PathBuf> {
     locus_paths::data_dir().map(|d| {
         d.join("diagrams")

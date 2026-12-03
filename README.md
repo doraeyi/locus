@@ -223,9 +223,23 @@ updates the way it was installed: the installer runs the new setup, a zip copy s
 and `sidecar.exe`, and the single exe replaces itself. Scoop installs are left to `scoop update`.
 Both can be turned off in Settings › About.
 
-**How do I reset or remove everything?** Settings, connections and history live in
+**How do I reset or remove everything?** In a portable copy, delete its `data` folder. Otherwise, settings, connections and history live in
 `%APPDATA%\Locus`. `%LOCALAPPDATA%\Locus` holds downloaded updates and, for the single exe, the
 unpacked helper. Delete both folders.
+
+**Can I keep everything next to the program?** Yes, that is portable mode. The zip comes with a
+`data` folder next to `locus.exe`, and while it is there everything Locus writes (settings,
+connections, history, logs, downloaded updates) goes into it instead of AppData. Updates leave it
+untouched. To make the single exe portable, create an empty `data` folder next to it. The installer
+and Scoop always use AppData.
+
+- Saved passwords are never written to files. They stay in Windows Credential Manager on the
+  computer where you saved them, so a portable folder copied to another computer asks for them
+  again.
+- The `data` folder must be writable. If it isn't (for example, under Program Files), Locus says
+  so at start and uses AppData until you move the folder.
+- Locus never copies existing data for you. To bring it along, quit Locus and copy the contents of
+  `%APPDATA%\Locus` into `data`. Details in [docs/configuration.md](docs/configuration.md).
 
 **Is my password sent anywhere?** No. See [Privacy](#privacy).
 

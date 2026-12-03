@@ -10,7 +10,7 @@
 //!   `file:<name> version:<version>`, so another signed file or an older release can't be
 //!   passed off as this one. Releases made before signing have no `.minisig`: they can only be
 //!   downloaded by hand.
-//! - Where: `%LOCALAPPDATA%\Locus\updates` (`LOCUS_DATA_DIR\updates` in UI tests). A download
+//! - Where: `%LOCALAPPDATA%\Locus\updates` (`<exe>\data\updates` when portable; `LOCUS_DATA_DIR\updates` in UI tests). A download
 //!   goes to `<file>.part` and is renamed only after the check. The zip is then unpacked
 //!   (only `locus.exe` and `sidecar.exe`) into the folder `locus-<version>-windows-x64-portable`
 //!   next to it, which is what gets installed.
@@ -135,7 +135,8 @@ impl std::fmt::Display for DlError {
 /// installs: the file, or for the portable zip the folder it was unpacked into. A file already
 /// downloaded and still valid is reused. Blocking (network): call it off the UI thread.
 pub fn download(version: &str, install: Install, progress: &Progress) -> Result<PathBuf, DlError> {
-    let dir = updates_dir().ok_or_else(|| DlError::Failed("LOCALAPPDATA is not set".into()))?;
+    let dir = updates_dir()
+        .ok_or_else(|| DlError::Failed("no updates folder: LOCALAPPDATA is not set".into()))?;
     let source = GitHub(crate::update::update::agent_with(None));
     download_in(&dir, &source, PUBLIC_KEY, version, install, progress)
 }
@@ -1106,6 +1107,62 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
         left.sort();
         assert_eq!(left, ["locus.exe", "sidecar.exe"]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A portable copy keeps its data in `data\` next to the exes, and its downloads in
+    /// `data\updates`. Updating swaps the two exes only: every data file stays as it was, even
+    /// when the new zip carries its own `data\` (its README).
+    #[test]
+    fn portable_update_leaves_the_data_folder_untouched() {
+        let app = temp("swap-data");
+        let data = app.join("data");
+        let updates = data.join("updates");
+        std::fs::create_dir_all(data.join("diagrams")).unwrap();
+        std::fs::create_dir_all(&updates).unwrap();
+        let exe = app.join("locus.exe");
+        std::fs::write(&exe, b"old app").unwrap();
+        std::fs::write(app.join("sidecar.exe"), b"old sidecar").unwrap();
+        let files: [(&str, &[u8]); 5] = [
+            ("settings.json", b"{\"theme\":\"dark\"}"),
+            ("connections.json", b"[{\"name\":\"prod\"}]"),
+            ("history.json", b"[]"),
+            ("audit.log", b"{\"sql\":\"DELETE\"}\n"),
+            ("diagrams/c__s.json", b"{}"),
+        ];
+        for (name, body) in files {
+            std::fs::write(data.join(name), body).unwrap();
+        }
+
+        let zip = updates.join("locus-9.9.9-windows-x64-portable.zip");
+        std::fs::write(
+            &zip,
+            zip_bytes(&[
+                ("locus.exe", b"new app"),
+                ("sidecar.exe", b"new sidecar"),
+                ("data/README.txt", b"readme"),
+                ("data/settings.json", b"{}"),
+            ]),
+        )
+        .unwrap();
+        let staged = updates.join("locus-9.9.9-windows-x64-portable");
+        unpack(&zip, &staged).unwrap();
+        swap_all(&swap_plan(&exe, &staged, Install::PortableZip)).unwrap();
+        remove_old_files(&app);
+        cleanup_in(Some(&app), Some(&updates), None);
+
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new app");
+        assert_eq!(
+            std::fs::read(app.join("sidecar.exe")).unwrap(),
+            b"new sidecar"
+        );
+        for (name, body) in files {
+            assert_eq!(std::fs::read(data.join(name)).unwrap(), body, "{name}");
+        }
+        assert!(!data.join("README.txt").exists());
+        let mut top = listing(&app);
+        top.sort();
+        assert_eq!(top, ["data", "locus.exe", "sidecar.exe"]);
+        let _ = std::fs::remove_dir_all(&app);
     }
 
     /// No sidecar.exe beside the exe yet (a dev build, or one deleted): it is just added.

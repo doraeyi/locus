@@ -199,7 +199,13 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 
 **更新是怎么进行的？** Locus 大约每天向 GitHub 查一次有没有新版本，有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”、并且 minisign 签名与 `minisign.pub` 一致时才会安装。每份 Locus 都按原来的安装方式更新：安装版运行新的安装程序，zip 便携版替换 `locus.exe` 和 `sidecar.exe`，单文件版替换自身。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于”关闭。
 
-**怎么重置或完全移除？** 设置、连接和历史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 存放下载的更新，以及单文件版解压出来的辅助程序。把两个文件夹都删掉即可。
+**怎么重置或完全移除？** 便携版删除它的 `data` 文件夹即可。其他情况下，设置、连接和历史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 存放下载的更新，以及单文件版解压出来的辅助程序。把两个文件夹都删掉即可。
+
+**可以把所有数据都放在程序旁边吗？** 可以，这就是便携模式。zip 版在 `locus.exe` 旁边附带一个 `data` 文件夹，只要它存在，Locus 写入的所有内容（设置、连接、历史、日志、下载的更新）都会放进去，而不是 AppData。更新不会动它。想让单文件版变成便携版，在它旁边新建一个空的 `data` 文件夹即可。安装版和 Scoop 始终使用 AppData。
+
+- 保存的密码不会写入文件，而是留在保存它们的那台电脑的 Windows 凭据管理器中。把便携文件夹复制到另一台电脑后，需要重新输入密码。
+- `data` 文件夹必须可写入。如果不能（例如位于 Program Files 下），Locus 启动时会提示，并在你移动文件夹之前改用 AppData。
+- Locus 不会自动复制已有数据。要带过去，先退出 Locus，再把 `%APPDATA%\Locus` 里的内容复制到 `data`。详见 [docs/configuration.md](docs/configuration.md)。
 
 **我的密码会被发送到哪里吗？** 不会。见[隐私](#隐私)。
 
