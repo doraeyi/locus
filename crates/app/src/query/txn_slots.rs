@@ -15,4 +15,88 @@ pub struct TxnSlots {
     /// What the pill says besides the count (DDL committed, rolled back by the server, ...).
     pub note: Option<String>,
     pub(crate) idle_task: Option<Task<()>>,
+    /// `session` was opened with settings the connection no longer has: it is
+    /// kept only for the transaction still open on it.
+    pub(crate) stale: bool,
+}
+
+impl TxnSlots {
+    /// The connection's settings changed (another host, another file): the pinned
+    /// session goes now, or, when a transaction is open on it, once that ends, so
+    /// uncommitted work is never dropped silently.
+    pub(crate) fn settings_changed(&mut self, tx_open: bool) {
+        if tx_open {
+            self.stale = true;
+        } else {
+            self.session = None;
+            self.stale = false;
+        }
+    }
+
+    /// The pinned session the next run uses. A stale one no transaction holds any
+    /// more is dropped, so the run opens a new session with the current settings.
+    pub(crate) fn for_next_run(
+        &mut self,
+        tx_open: bool,
+    ) -> Option<locus_core::query::txn::TxSession> {
+        if self.stale && !tx_open {
+            self.session = None;
+            self.stale = false;
+        }
+        self.session.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TxnSlots;
+    use locus_core::connection::driver::DriverHandle;
+    use locus_core::query::txn::TxSession;
+
+    /// A real pinned session on a throwaway SQLite file.
+    async fn session(name: &str) -> TxSession {
+        let p = std::env::temp_dir().join(format!("locus-txn-{name}-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        locus_core::connection::driver::create_sqlite_file(&p).unwrap();
+        let c = locus_core::connection::store::sqlite_connection(&p.display().to_string());
+        let rt = tokio::runtime::Handle::current();
+        let d = DriverHandle::connect(&rt, &c, String::new(), Default::default())
+            .await
+            .unwrap();
+        TxSession::open(&d, "c").await.unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn new_settings_drop_an_idle_session() {
+        let mut slots = TxnSlots {
+            session: Some(session("idle").await),
+            ..Default::default()
+        };
+        assert!(
+            slots.for_next_run(false).is_some(),
+            "reused while unchanged"
+        );
+        slots.settings_changed(false);
+        assert!(
+            slots.for_next_run(false).is_none(),
+            "the next run reconnects"
+        );
+        assert!(!slots.stale);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_open_transaction_keeps_its_session_until_it_ends() {
+        let mut slots = TxnSlots {
+            session: Some(session("open").await),
+            ..Default::default()
+        };
+        slots.settings_changed(true);
+        assert!(
+            slots.for_next_run(true).is_some(),
+            "Commit / Rollback still reach the open transaction"
+        );
+        // The transaction ended: the next run opens a session with the new settings.
+        assert!(slots.for_next_run(false).is_none());
+        assert!(!slots.stale);
+    }
 }

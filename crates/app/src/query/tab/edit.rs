@@ -178,7 +178,7 @@ impl QueryTab {
         self.ap.error = None;
         let tx = self.tx.manual().then(|| {
             (
-                self.txn.session.clone(),
+                self.txn.for_next_run(self.tx.open),
                 !self.tx.open,
                 self.conn_id.clone().unwrap_or_default(),
             )
