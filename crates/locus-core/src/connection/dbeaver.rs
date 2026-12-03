@@ -119,7 +119,7 @@ pub fn parse(text: &str, creds: Option<&Value>) -> Result<Found, serde_json::Err
 }
 
 /// Whether `list` already has a connection to the same place (same engine, host,
-/// port, user and database; for SQLite, the same file).
+/// port, user and database, through the same SSH jump host; for SQLite, the same file).
 pub fn already_saved(list: &[SavedConnection], c: &SavedConnection) -> bool {
     list.iter().any(|x| {
         x.kind == c.kind
@@ -127,7 +127,20 @@ pub fn already_saved(list: &[SavedConnection], c: &SavedConnection) -> bool {
             && x.port == c.port
             && x.user == c.user
             && x.database.as_deref().unwrap_or("") == c.database.as_deref().unwrap_or("")
+            && same_tunnel(x.ssh.as_ref(), c.ssh.as_ref())
     })
+}
+
+/// `localhost:3306` behind two jump hosts is two servers: the tunnel is part of
+/// the address.
+fn same_tunnel(a: Option<&SshConfig>, b: Option<&SshConfig>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.host.eq_ignore_ascii_case(&b.host) && a.port == b.port && a.user == b.user
+        }
+        _ => false,
+    }
 }
 
 fn kind_of(c: &Value) -> Option<DbKind> {
@@ -502,6 +515,23 @@ mod tests {
         assert!(already_saved(&[same.clone()], shop));
         same.database = Some("other_db".into());
         assert!(!already_saved(&[same], shop));
+    }
+
+    #[::core::prelude::v1::test]
+    fn the_ssh_tunnel_is_part_of_the_address() {
+        let f = parse(SOURCES, Some(&creds())).unwrap();
+        let shop = &by_name(&f, "Shop (prod)").conn;
+        let mut other = shop.clone();
+        other.id = "other".into();
+        other.ssh.as_mut().unwrap().host = "JUMP.example.com".into();
+        assert!(already_saved(&[other.clone()], shop), "host case aside");
+
+        // Same database address behind another jump host: another server.
+        other.ssh.as_mut().unwrap().host = "jump2.example.com".into();
+        assert!(!already_saved(&[other.clone()], shop));
+        // One through a tunnel, one direct: not the same either.
+        other.ssh = None;
+        assert!(!already_saved(&[other], shop));
     }
 
     #[::core::prelude::v1::test]
