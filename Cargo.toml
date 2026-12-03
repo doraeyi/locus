@@ -48,7 +48,7 @@ native-tls = "=0.2.18"
 futures-util = { version = "=0.3.34", default-features = false }
 mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal", "native-tls-tls"] }
 rusqlite = { version = "=0.43.0", features = ["bundled", "column_decltype", "column_metadata"] }
-redis = { version = "=1.8.2", default-features = false, features = ["tokio-comp", "tokio-native-tls-comp"] }
+redis = { version = "=1.8.3", default-features = false, features = ["tokio-comp", "tokio-native-tls-comp"] }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util", "net"] }
 rust-i18n = "=4.2.4"
 serde = { version = "=1.0.229", features = ["derive"] }
@@ -57,8 +57,8 @@ log = "=0.4.35"
 sys-locale = "=0.3.2"
 windows-sys = "=0.61.2"
 embed-resource = "=3.0.12"
-bigdecimal = { version = "=0.4.8", default-features = false }
-russh = { version = "=0.65.2", default-features = false, features = ["ring", "flate2", "rsa"] }
+bigdecimal = { version = "=0.4.11", default-features = false }
+russh = { version = "=0.65.4", default-features = false, features = ["ring", "flate2", "rsa"] }
 csv = "=1.4.0"
 encoding_rs = "=0.8.44"
 imagesize = "=0.14.0"
@@ -66,15 +66,15 @@ encoding_rs_io = "=0.1.8"
 chardetng = "=1.0.0"
 calamine = { version = "=0.38.0", default-features = false }
 rust_xlsxwriter = { version = "=0.103.0", features = ["constant_memory"] }
-jiff = "=1.0.1"
+jiff = "=1.0.3"
 semver = "=1.0.28"
 # Checks the minisign signature of an update before it is installed.
 minisign-verify = "=0.3.0"
 # Update check only. native-tls (schannel, like the database drivers) with the Windows root
 # store, and the Windows system proxy as well as the *_PROXY variables.
-ureq = { version = "=3.5.1", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
 parking_lot = "=0.13.0"
-uuid = { version = "=1.29.2", features = ["v7"] }
+uuid = { version = "=1.29.3", features = ["v7"] }
 hex = "=0.4.3"
 sha2 = "=0.11.1"
 futures = { version = "=0.3.34", default-features = false, features = ["executor", "std"] }

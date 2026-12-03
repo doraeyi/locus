@@ -45,7 +45,7 @@ semver.workspace = true
 ureq.workspace = true
 minisign-verify.workspace = true
 # Unpacks the portable zip update (same version and features calamine already pulls in).
-zip = { version = "=9.8.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.8.2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 # A throwaway minisign signer for the update tests (same versions russh already pulls in).
