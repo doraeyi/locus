@@ -235,6 +235,7 @@ impl QueryTab {
     /// The tab's connection changed: the old session goes (no transaction is open).
     pub(crate) fn reset_tx(&mut self, mode: TxMode) {
         self.txn.session = None;
+        self.txn.stale = false;
         self.txn.run = None;
         self.txn.note = None;
         self.txn.idle_task = None;
