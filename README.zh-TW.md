@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<p align="center"><b>Windows 上不卡頓的資料庫工具。</b><br>GPU 繪製、Rust 撰寫、一個小小的執行檔。</p>
+
 <p align="center">
   <a href="../../releases"><img alt="Release" src="https://img.shields.io/github/v/release/sao-coding/locus?include_prereleases"></a>
   <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sao-coding/locus/ci.yml?branch=main&label=CI"></a>
@@ -12,55 +14,109 @@
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b></p>
-
-# Locus
-
-Windows 上不卡頓的資料庫工具。GPU 繪製、Rust 撰寫、一個小小的執行檔。
-
-Locus 支援 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Server。查詢還在跑的時候，結果就已經串流進表格；取消查詢會真的讓伺服器停止。
+<p align="center">
+  <a href="../../releases/latest"><b>下載</b></a> ·
+  <a href="#功能">功能</a> ·
+  <a href="#常見問題">常見問題</a> ·
+  <a href="README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.png">
-    <img src=".github/assets/screenshots/hero-light.png" alt="Locus 查詢 30 萬行資料" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.gif">
+    <img src=".github/assets/screenshots/hero-light.gif" alt="串流載入 30 萬筆資料，再用 Ctrl+2、Ctrl+3、Ctrl+1 在三個 Space 之間切換" width="900">
   </picture>
+  <br>
+  <sub>30 萬筆資料串流進來，再用 <code>Ctrl+1…3</code> 切換 Space。每個 Space 有自己的連線、分頁和結果。</sub>
 </p>
+
+- **不會卡住。** 查詢還在跑，結果就已經串流進表格。查詢很慢或資料表很大，都不會影響打字、捲動或切換分頁；按下取消，伺服器上的查詢就真的停止。
+- **正式環境預設上鎖。** 標成 Production 的連線預設唯讀。要寫入得限時解鎖，每一筆寫入的指令都要各自確認，並留下稽核紀錄。
+- **一個視窗搞定。** Space、垂直分頁、分割窗格，其餘功能交給指令面板。
+
+## 下載
+
+到 [Releases](../../releases/latest) 下載最新版。三種都需要 64 位元的 Windows 10 或 11。
+
+| 檔案 | |
+|---|---|
+| `locus-<版本>-windows-x64-setup.exe` | 安裝程式。裝在目前使用者底下、不需要系統管理員權限，會建立開始功能表捷徑和解除安裝程式。 |
+| `locus-<版本>-windows-x64-portable.zip` | 可攜版。解壓縮到任何位置後執行 `locus.exe`；`sidecar.exe` 要放在同一個資料夾。 |
+| `locus-<版本>-windows-x64.exe` | 單一檔案、不用安裝。第一次使用時會解壓出輔助程式，有些防毒軟體會因此攔截；遇到時請改用另外兩種。 |
+
+執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。
+
+<details>
+<summary>驗證下載的檔案</summary>
+
+```powershell
+# 與 release 頁面上的 .sha256 比對
+Get-FileHash .\locus-<版本>-windows-x64.exe -Algorithm SHA256
+
+# 用 GitHub CLI 驗證建置來源
+gh attestation verify .\locus-<版本>-windows-x64.exe --repo sao-coding/locus
+
+# minisign 簽章（公鑰也在 repo 的 minisign.pub）
+minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
+```
+
+</details>
+
+## 支援的資料庫
+
+| 資料庫 | 連線方式 |
+|---|---|
+| MySQL / MariaDB | 內建（Rust） |
+| PostgreSQL | 內建（Rust） |
+| SQLite | 內建（Rust），直接開啟檔案 |
+| Redis | 內建（Rust），附 key 瀏覽器和指令視窗 |
+| Oracle | 附帶的輔助程式，純 Go 的 [go-ora](https://github.com/sijms/go-ora) 驅動 |
+| SQL Server | 附帶的輔助程式，純 Go 的 [go-mssqldb](https://github.com/microsoft/go-mssqldb) 驅動 |
+
+不用另外安裝任何東西：Oracle 和 SQL Server 透過每個版本都附帶的 `sidecar.exe` 連線。
+
+## 功能
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/spaces-dark.png">
+        <img src=".github/assets/screenshots/spaces-light.png" alt="Space 選項：名稱、顏色與圖示">
+      </picture>
+      <p align="center"><b>Space</b><br><sub>每個 Space 有自己的顏色和圖示</sub></p>
+    </td>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/prod-dark.png">
         <img src=".github/assets/screenshots/prod-light.png" alt="Production 連線在解鎖前會攔截寫入">
       </picture>
+      <p align="center"><b>Production 防護</b><br><sub>解鎖之前，寫入一律攔下</sub></p>
     </td>
-    <td width="50%">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/split-dark.png">
-        <img src=".github/assets/screenshots/split-light.png" alt="並排的兩個查詢窗格">
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
+        <img src=".github/assets/screenshots/diagram-light.png" alt="依外鍵畫出的資料表關聯圖">
       </picture>
+      <p align="center"><b>關聯圖</b><br><sub>依外鍵畫出，點一下連線就插入 JOIN</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/palette-dark.png">
+        <img src=".github/assets/screenshots/palette-light.png" alt="指令面板搜尋指令、分頁、資料表與歷史">
+      </picture>
+      <p align="center"><b>指令面板</b><br><sub><code>Ctrl+K</code> 搜尋指令、分頁、資料表和歷史</sub></p>
     </td>
   </tr>
 </table>
 
-## 為什麼用 Locus
-
-- **不會卡住。** 大型結果串流進虛擬化的表格。查詢很慢或資料表很大，都不會影響打字、捲動或切換分頁。
-- **對正式環境很謹慎。** 標成 Production 的連線預設唯讀。要寫入得限時解鎖，每一筆寫入的指令都要各自確認，並留下稽核紀錄。
-- **不擋路。** 一個視窗、垂直分頁、分割窗格，其餘功能交給指令面板。
-
-## 功能
-
 **工作區**
-- Space：把連線和分頁分組，每個 Space 有自己的顏色
+- Space：把連線和分頁分組，每個 Space 有自己的顏色和圖示
 - 垂直分頁；工作區最多分成 4 格（`Ctrl+Shift+M` 暫時放大其中一格）
-- 指令面板（`Ctrl+K`）、查詢歷史、亮色 / 暗色 / 跟隨系統主題、English、简体中文與繁體中文
-
-**連線**
-- MySQL / MariaDB、PostgreSQL、SQLite、Redis 由 Rust 直接連線；Oracle 和 SQL Server 透過一個小型 Go 輔助程式（`sidecar.exe`，放在 `locus.exe` 旁邊，或內建於單一檔案版）
-- SSH 通道；密碼存在 Windows 認證管理員
-- Production 保護：預設唯讀、限時解鎖、稽核日誌
+- 指令面板、查詢歷史、亮色 / 暗色 / 跟隨系統主題、English、简体中文與繁體中文
 
 **查詢**
 - SQL 編輯器：語法上色、尋找 / 取代、格式化、補全，並依外鍵建議 JOIN
@@ -78,6 +134,10 @@ Locus 支援 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 - 物件樹：可分頁、伺服器端搜尋
 - 資料表結構分頁、關聯圖
 - 預存程序、函式、觸發器與 Oracle package 的原始碼與編譯
+
+**連線與安全**
+- SSH 通道；密碼存在 Windows 認證管理員
+- Production 保護：預設唯讀、限時解鎖、稽核日誌
 
 **匯入與匯出**
 - 匯入 CSV 與 Excel
@@ -106,32 +166,14 @@ Locus 支援 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 | 載入完成後記憶體 | 約 360 MB | 約 1.3 GB（高峰 1.4 GB） |
 | 關閉結果後記憶體 | 幾秒內降到約 107 MB | 約 1.37 GB，沒有釋放 |
 
-量測條件：Intel Core i5-14400F、15.8 GB RAM、Windows 11、MariaDB 11.8.5 與程式在同一台機器上（127.0.0.1、不加密）。Locus 是 release 版、關閉每個分頁的列數上限（設定裡另有一個 100 萬列的記憶體上限仍然有效；這張表剛好是 100 萬列）。DBeaver 用預設的 1 GB heap，並把 fetch size 從預設的 200 調到 1,000,000，讓它一次全部載入。記憶體是程序的私有記憶體，大約每秒取樣一次。兩個程式是在不同時間量的，DBeaver 只量了一次，所以請把 DBeaver 那一欄當成一次觀察，不是基準測試。Locus 也不是每種情況都比較快：10 萬筆的結果兩邊都在一秒內完成。
+Locus 也不是每種情況都比較快：10 萬筆的結果兩邊都在一秒內完成。
 
-## 安裝
+<details>
+<summary>量測方式</summary>
 
-到 [Releases](../../releases) 下載其中一個：
+Intel Core i5-14400F、15.8 GB RAM、Windows 11、MariaDB 11.8.5 與程式在同一台機器上（127.0.0.1、不加密）。Locus 是 release 版、關閉每個分頁的列數上限（設定裡另有一個 100 萬列的記憶體上限仍然有效；這張表剛好是 100 萬列）。DBeaver 用預設的 1 GB heap，並把 fetch size 從預設的 200 調到 1,000,000，讓它一次全部載入。記憶體是程序的私有記憶體，大約每秒取樣一次。兩個程式是在不同時間量的，DBeaver 只量了一次，所以請把 DBeaver 那一欄當成一次觀察，不是基準測試。
 
-- `locus-<版本>-windows-x64-setup.exe`：安裝程式（裝在目前使用者底下、不需要系統管理員權限，會建立開始功能表捷徑和解除安裝程式）。
-- `locus-<版本>-windows-x64-portable.zip`：可攜版，解壓縮到任何位置後執行 `locus.exe`。Oracle 和 SQL Server 輔助程式 `sidecar.exe` 要和它放在同一個資料夾。
-- `locus-<版本>-windows-x64.exe`：單一檔案、不用安裝。輔助程式已內建，第一次連線 Oracle 或 SQL Server 時會解壓縮到 `%LOCALAPPDATA%\Locus\sidecar\`。有些防毒軟體會攔截這種會解壓出另一個 exe 的程式，遇到時請改用安裝程式或 zip。
-
-執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。驗證下載的檔案：
-
-```powershell
-# 與 release 頁面上的 .sha256 比對
-Get-FileHash .\locus-<版本>-windows-x64.exe -Algorithm SHA256
-
-# 用 GitHub CLI 驗證建置來源
-gh attestation verify .\locus-<版本>-windows-x64.exe --repo sao-coding/locus
-
-# minisign 簽章（公鑰也在 repo 的 minisign.pub）
-minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
-```
-
-設定、已儲存的連線和歷史都在 `%APPDATA%\Locus`。刪掉這個資料夾就等於重設。單一檔案版還會把 Oracle 輔助程式解壓縮到 `%LOCALAPPDATA%\Locus\sidecar\`，想完全移除請一併刪除。
-
-Locus 大約每天向 GitHub 查一次有沒有新版本（只送出 `User-Agent: Locus/<版本>`），有的話顯示在狀態列。新版本會在背景下載，只有在你選擇「重新啟動並更新」時才安裝，而且只有 minisign 簽章來自 `minisign.pub` 這把金鑰時才會安裝。每份 Locus 都用和原本相同的下載更新：安裝版執行新的安裝程式，zip 可攜版用新 zip 裡的 `locus.exe` 和 `sidecar.exe` 替換，單一檔案版替換自己。用 Scoop 安裝的話交給 `scoop update`。兩者都可以在「設定 › 關於」切換。
+</details>
 
 ## 快捷鍵
 
@@ -149,38 +191,38 @@ Locus 大約每天向 GitHub 查一次有沒有新版本（只送出 `User-Agent
 | `Ctrl+Shift+E` | 匯出結果 |
 | `Ctrl+,` | 設定 |
 
-完整清單在設定頁。
+完整清單在設定頁。要改快捷鍵，請編輯 `%APPDATA%\Locus\keymap.json`，說明見 [docs/keymap.md](docs/keymap.md)。
 
 ## 常見問題
 
-**支援哪些 Windows？** 64 位元的 Windows 10 和 11。
+**在 Production 連線上，`SELECT` 還有可能改到資料嗎？** 防護是依語句文字判斷的，看不到 `SELECT` 呼叫的函式實際做了什麼。已知有副作用的內建函式（`nextval`、`pg_terminate_backend`、`GET_LOCK` ……）會被當成寫入；你自己寫的函式不會。
 
-**支援哪些資料庫？** MySQL、MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Server。沒有 ClickHouse 或 MongoDB。
+**更新怎麼運作？** Locus 大約每天向 GitHub 查一次有沒有新版本，有的話顯示在狀態列。新版本會在背景下載，只有在你選擇「重新啟動並更新」、而且 minisign 簽章符合 `minisign.pub` 時才會安裝。每份 Locus 都用原本的安裝方式更新：安裝版執行新的安裝程式，zip 可攜版替換 `locus.exe` 和 `sidecar.exe`，單一檔案版替換自己。用 Scoop 安裝的話交給 `scoop update`。兩者都可以在「設定 › 關於」關閉。
 
-**Oracle 要裝 Oracle Client 嗎？** 不用。輔助程式用純 Go 的驅動（[go-ora](https://github.com/sijms/go-ora)），什麼都不必安裝。
+**怎麼重設或完全移除？** 設定、連線和歷史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 放的是下載的更新，以及單一檔案版解壓縮出來的輔助程式。兩個資料夾都刪掉就好。
 
 **我的密碼會被傳到哪裡嗎？** 不會。見[隱私](#隱私)。
 
-## 回報問題
+## 隱私
 
-請開 [issue](../../issues/new/choose)，寫明連線的資料庫與版本，以及你做了什麼。不要貼密碼或連線字串。資安問題請看 [SECURITY.md](SECURITY.md)，不要開公開 issue。
+Locus 沒有遙測、沒有帳號。除了你設定的資料庫、SSH 主機和 Git 遠端，它自己唯一的網路請求是每天向 GitHub 檢查更新，只送出 `User-Agent: Locus/<版本>`，而且可以關閉。選用的 MCP 伺服器（預設關閉）只監聽 127.0.0.1。密碼存進 Windows 認證管理員，不會寫進檔案。查詢歷史和稽核日誌留在你電腦的 `%APPDATA%\Locus`，結果資料不會被寫在那裡。
 
-## 從原始碼建置
+## 參與貢獻
 
-需要 Windows、較新的 stable Rust，以及 Go（Oracle 輔助程式用）。
+歡迎回報問題和送 pull request。開 [issue](../../issues/new/choose) 時，請寫明連線的資料庫與版本，以及你做了什麼。不要貼密碼或連線字串。資安問題請看 [SECURITY.md](SECURITY.md)，不要開公開 issue。
+
+### 從原始碼建置
+
+需要 Windows、較新的 stable Rust，以及 Go（Oracle / SQL Server 輔助程式用）。
 
 ```powershell
-cargo build --release -p app       # target\release\locus.exe（使用 sidecar\bin\sidecar.exe）
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app       # target\release\locus.exe（使用 sidecar\bin\sidecar.exe）
 cargo build --release -p app --features embed-sidecar   # 單一檔案版，內建 sidecar
 cargo test --workspace --lib --bins
 ```
 
-不要重新產生 `Cargo.lock`：`gpui-kit` 是某個時間點的快照，重新解析版本會讓建置失敗。詳見 [CONTRIBUTING.md](CONTRIBUTING.md)。設定檔與環境變數請見[設定文件](docs/configuration.md)。原始碼的地圖在 [docs/README.md](docs/README.md)。
-
-## 隱私
-
-Locus 沒有遙測、沒有帳號、沒有更新檢查，自己也不會產生網路流量。它只會連到你設定的資料庫與 SSH 主機；選用的 MCP 伺服器（預設關閉）只監聽 127.0.0.1。密碼存進 Windows 認證管理員，不會寫進檔案。查詢歷史和稽核日誌留在你電腦的 `%APPDATA%\Locus`，結果資料不會被寫在那裡。Locus 寫入的唯一其他檔案是單一檔案版解壓縮到 `%LOCALAPPDATA%\Locus\sidecar\` 的 Oracle 輔助程式。
+不要重新產生 `Cargo.lock`：`gpui-kit` 是某個時間點的快照，重新解析版本會讓建置失敗。詳見 [CONTRIBUTING.md](CONTRIBUTING.md)；設定檔與環境變數請見 [docs/configuration.md](docs/configuration.md)，原始碼的地圖在 [docs/README.md](docs/README.md)。
 
 ## 致謝
 
@@ -191,4 +233,4 @@ Locus 沒有遙測、沒有帳號、沒有更新檢查，自己也不會產生�
 
 ## 授權
 
-[AGPL-3.0](LICENSE)。
+[AGPL-3.0](LICENSE)

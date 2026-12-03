@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<p align="center"><b>A database client for Windows that stays smooth.</b><br>GPU-rendered, written in Rust, one small exe.</p>
+
 <p align="center">
   <a href="../../releases"><img alt="Release" src="https://img.shields.io/github/v/release/sao-coding/locus?include_prereleases"></a>
   <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sao-coding/locus/ci.yml?branch=main&label=CI"></a>
@@ -12,61 +14,114 @@
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
 </p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
-
-# Locus
-
-A database client for Windows that stays smooth. GPU-rendered, written in Rust, one small exe.
-
-Locus talks to MySQL / MariaDB, PostgreSQL, SQLite, Redis, Oracle and SQL Server. Results stream into the
-grid while the query is still running, and cancelling really stops the query on the server.
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.zh-TW.md">繁體中文</a>
+</p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.png">
-    <img src=".github/assets/screenshots/hero-light.png" alt="Locus running a query over 300,000 rows" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.gif">
+    <img src=".github/assets/screenshots/hero-light.gif" alt="Streaming 300,000 rows, then switching between three Spaces with Ctrl+2, Ctrl+3 and Ctrl+1" width="900">
   </picture>
+  <br>
+  <sub>300,000 rows stream in, then <code>Ctrl+1…3</code> switches Spaces. Each Space keeps its own connections, tabs and results.</sub>
 </p>
+
+- **No freezing.** Results stream into the grid while the query is still running. A slow query or
+  a huge table does not block typing, scrolling or switching tabs, and Cancel really stops the
+  query on the server.
+- **Production is locked by default.** A connection marked Production is read-only. Writes need
+  a timed unlock, every writing statement asks for its own confirmation, and each one lands in
+  an audit log.
+- **One window.** Spaces, vertical tabs, split panes, and a command palette for everything else.
+
+## Download
+
+Get the latest build from [Releases](../../releases/latest). All three need Windows 10 or 11, 64-bit.
+
+| File | |
+|---|---|
+| `locus-<version>-windows-x64-setup.exe` | Installer. Per user, no admin, with a Start menu entry and an uninstaller. |
+| `locus-<version>-windows-x64-portable.zip` | Portable. Unzip anywhere and run `locus.exe`; keep `sidecar.exe` in the same folder. |
+| `locus-<version>-windows-x64.exe` | Single file, nothing to install. Some antivirus tools flag it because it unpacks a helper on first use; pick another build if yours does. |
+
+The builds are not code-signed, so SmartScreen may warn the first time.
+
+<details>
+<summary>Checking a download</summary>
+
+```powershell
+# compare with the .sha256 file on the release page
+Get-FileHash .\locus-<version>-windows-x64.exe -Algorithm SHA256
+
+# build provenance, with the GitHub CLI
+gh attestation verify .\locus-<version>-windows-x64.exe --repo sao-coding/locus
+
+# minisign signature (the key is also in minisign.pub)
+minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
+```
+
+</details>
+
+## Supported databases
+
+| Database | How Locus connects |
+|---|---|
+| MySQL / MariaDB | Built in (Rust) |
+| PostgreSQL | Built in (Rust) |
+| SQLite | Built in (Rust), opens a file path |
+| Redis | Built in (Rust), with a key browser and command window |
+| Oracle | Bundled helper, pure-Go [go-ora](https://github.com/sijms/go-ora) driver |
+| SQL Server | Bundled helper, pure-Go [go-mssqldb](https://github.com/microsoft/go-mssqldb) driver |
+
+Nothing extra to install: Oracle and SQL Server go through `sidecar.exe`, which ships with every
+build.
+
+## Features
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/spaces-dark.png">
+        <img src=".github/assets/screenshots/spaces-light.png" alt="Space options: name, colours and icon">
+      </picture>
+      <p align="center"><b>Spaces</b><br><sub>Your own colours and icon per Space</sub></p>
+    </td>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/prod-dark.png">
         <img src=".github/assets/screenshots/prod-light.png" alt="A Production connection blocks a write until it is unlocked">
       </picture>
+      <p align="center"><b>Production lock</b><br><sub>Writes are blocked until you unlock</sub></p>
     </td>
-    <td width="50%">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/split-dark.png">
-        <img src=".github/assets/screenshots/split-light.png" alt="Two query panes side by side">
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
+        <img src=".github/assets/screenshots/diagram-light.png" alt="Relationship diagram of a schema, drawn from its foreign keys">
       </picture>
+      <p align="center"><b>Relationship diagram</b><br><sub>Drawn from foreign keys; click a line to insert a JOIN</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/palette-dark.png">
+        <img src=".github/assets/screenshots/palette-light.png" alt="Command palette searching commands, tabs, tables and history">
+      </picture>
+      <p align="center"><b>Command palette</b><br><sub><code>Ctrl+K</code> finds commands, tabs, tables and history</sub></p>
     </td>
   </tr>
 </table>
 
-## Why Locus
-
-- **It does not freeze.** Big results stream into a virtualized grid. A slow query or a huge
-  table does not block typing, scrolling or switching tabs.
-- **It is careful with production.** A connection marked Production is read-only by default.
-  Writes need a timed unlock, every writing statement asks for its own confirmation, and each
-  one lands in an audit log. The gate classifies the statement text; functions called by a `SELECT` are not checked for side effects, except known built-ins (`nextval`, `pg_terminate_backend`, `GET_LOCK` ...).
-- **It stays out of your way.** One window, vertical tabs, split panes, and a command palette
-  for everything else.
-
-## Features
-
 **Workspace**
-- Spaces: group connections and tabs, each with its own color
+- Spaces: group connections and tabs, each with its own colors and icon
 - Vertical tabs; split the work area into up to 4 panes (`Ctrl+Shift+M` zooms one temporarily)
-- Command palette (`Ctrl+K`), query history, light / dark / system theme, English, 简体中文 and 繁體中文
-
-**Connections**
-- MySQL / MariaDB, PostgreSQL, SQLite and Redis connect directly from Rust; Oracle and SQL Server go through
-  a small Go helper (`sidecar.exe`, next to `locus.exe` or built into the single-file exe)
-- SSH tunnels; passwords are stored in the Windows Credential Manager
-- Production protection: read-only by default, timed unlock, audit log
+- Command palette, query history, light / dark / system theme, English, 简体中文 and 繁體中文
 
 **Query**
 - SQL editor with syntax highlighting, find / replace, formatting, completion, and JOIN
@@ -85,6 +140,10 @@ grid while the query is still running, and cancelling really stops the query on 
 - Object tree with paging and server-side search
 - Table structure tab, relationship diagram
 - Source and compile for stored procedures, functions, triggers and Oracle packages
+
+**Connections and safety**
+- SSH tunnels; passwords are stored in the Windows Credential Manager
+- Production protection: read-only by default, timed unlock, audit log
 
 **Import and export**
 - Import CSV and Excel
@@ -117,51 +176,19 @@ real time.
 | Memory right after the load | about 360 MB | about 1.3 GB (peak 1.4 GB) |
 | Memory after closing the result | about 107 MB, within seconds | about 1.37 GB, not released |
 
-How it was measured: Intel Core i5-14400F, 15.8 GB RAM, Windows 11, MariaDB 11.8.5 on the same
+Locus is not always faster: on a 100,000-row result both were done in under a second.
+
+<details>
+<summary>How it was measured</summary>
+
+Intel Core i5-14400F, 15.8 GB RAM, Windows 11, MariaDB 11.8.5 on the same
 machine over 127.0.0.1, no TLS. Locus is the release build with the per-tab row limit off (a separate 1,000,000-row memory cap, set in Settings, still applies; this table has exactly that many rows). DBeaver uses its
 default 1 GB heap with the fetch size raised to 1,000,000 (its default is 200), so it loads
 everything at once. Memory is the process's private memory sampled about once a second. The
 two programs were measured in separate sessions, and DBeaver only once, so read the DBeaver
-column as one observation, not a benchmark. Locus is not always faster: on a 100,000-row
-result both were done in under a second.
+column as one observation, not a benchmark.
 
-## Install
-
-Download one of these from [Releases](../../releases):
-
-- `locus-<version>-windows-x64-setup.exe`: the installer (per user, no admin, with a Start menu
-  entry and an uninstaller).
-- `locus-<version>-windows-x64-portable.zip`: unzip anywhere and run `locus.exe`. Keep
-  `sidecar.exe`, the Oracle and SQL Server helper, in the same folder.
-- `locus-<version>-windows-x64.exe`: a single file with nothing to install. The helper is built
-  in, and the first Oracle or SQL Server connection unpacks it into `%LOCALAPPDATA%\Locus\sidecar\`.
-  Some antivirus tools flag an exe that unpacks another one; use the installer or the zip if
-  yours does.
-
-The builds are not code-signed, so SmartScreen may warn the first time. To check a download:
-
-```powershell
-# compare with the .sha256 file on the release page
-Get-FileHash .\locus-<version>-windows-x64.exe -Algorithm SHA256
-
-# build provenance, with the GitHub CLI
-gh attestation verify .\locus-<version>-windows-x64.exe --repo sao-coding/locus
-
-# minisign signature (the key is also in minisign.pub)
-minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
-```
-
-Settings, saved connections and history live in `%APPDATA%\Locus`. Delete the folder to reset. The
-single-file exe also unpacks its Oracle helper to `%LOCALAPPDATA%\Locus\sidecar\`; delete that
-folder too to remove everything.
-
-About once a day Locus asks GitHub whether a newer release exists (only `User-Agent: Locus/<version>`
-is sent) and shows it in the status bar. A new version is downloaded in the background and installed
-only when you pick Restart and update; it is installed only if its minisign signature is from the
-key in `minisign.pub`. Each copy gets the same kind of download it came from: an installed copy
-runs the new setup, a zip copy replaces `locus.exe` and `sidecar.exe` from the new zip, and the
-single exe replaces itself. A Scoop install is left to `scoop update`. Both are switched in
-Settings › About.
+</details>
 
 ## Keyboard
 
@@ -179,51 +206,59 @@ Settings › About.
 | `Ctrl+Shift+E` | Export the result |
 | `Ctrl+,` | Settings |
 
-Settings has the full list.
+Settings has the full list. To change a shortcut, edit `%APPDATA%\Locus\keymap.json`; see
+[docs/keymap.md](docs/keymap.md).
 
 ## FAQ
 
-**Which Windows versions work?** Windows 10 and 11, 64-bit.
+**Can a `SELECT` still change data on a Production connection?** The guard reads the statement
+text, so it cannot see what a function called from a `SELECT` does. Known built-ins with side
+effects (`nextval`, `pg_terminate_backend`, `GET_LOCK` ...) are treated as writes; your own
+functions are not.
 
-**Which databases?** MySQL, MariaDB, PostgreSQL, SQLite, Redis, Oracle and SQL Server. There is no
-ClickHouse or MongoDB support.
+**How do updates work?** About once a day Locus asks GitHub whether a newer release exists and
+shows it in the status bar. The new version downloads in the background and installs only when
+you pick Restart and update, and only if its minisign signature matches `minisign.pub`. Each copy
+updates the way it was installed: the installer runs the new setup, a zip copy swaps `locus.exe`
+and `sidecar.exe`, and the single exe replaces itself. Scoop installs are left to `scoop update`.
+Both can be turned off in Settings › About.
 
-**Does Oracle need an Oracle client?** No. The helper uses a pure-Go driver
-([go-ora](https://github.com/sijms/go-ora)) and ships with Locus (`sidecar.exe`), so there is
-nothing to install. The single-file exe unpacks it to `%LOCALAPPDATA%\Locus\sidecar\` on the first
-Oracle connection.
+**How do I reset or remove everything?** Settings, connections and history live in
+`%APPDATA%\Locus`. `%LOCALAPPDATA%\Locus` holds downloaded updates and, for the single exe, the
+unpacked helper. Delete both folders.
 
 **Is my password sent anywhere?** No. See [Privacy](#privacy).
 
-## Reporting a problem
+## Privacy
 
-Open an [issue](../../issues/new/choose). Say which database and version you connect to, and
-what you did. Never paste passwords or connection strings. For a security problem, see
-[SECURITY.md](SECURITY.md) and do not open a public issue.
+Locus has no telemetry and no account. Apart from the databases, SSH hosts and Git remotes you
+configure, its only network request is the daily update check to GitHub, which sends nothing but
+`User-Agent: Locus/<version>` and can be turned off. The optional MCP server (off by default)
+listens on 127.0.0.1 only. Passwords go to the Windows Credential Manager, never to a file. Query
+history and audit logs stay in `%APPDATA%\Locus` on your machine; result data is never written
+there.
 
-## Building from source
+## Contributing
 
-You need Windows, a recent stable Rust, and Go (for the Oracle helper).
+Bug reports and pull requests are welcome. When you open an [issue](../../issues/new/choose), say
+which database and version you connect to and what you did. Never paste passwords or connection
+strings. For a security problem, see [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+### Building from source
+
+You need Windows, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
 
 ```powershell
-cargo build --release -p app       # target\release\locus.exe (uses sidecar\bin\sidecar.exe)
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app       # target\release\locus.exe (uses sidecar\bin\sidecar.exe)
 cargo build --release -p app --features embed-sidecar   # single-file exe, sidecar embedded
 cargo test --workspace --lib --bins
 ```
 
 Do not regenerate `Cargo.lock`: `gpui-kit` is a snapshot and a fresh resolve breaks the build.
-See [configuration](docs/configuration.md) for settings files and environment variables.
-More in [CONTRIBUTING.md](CONTRIBUTING.md). A map of the source is in [docs/README.md](docs/README.md).
-
-## Privacy
-
-Locus has no telemetry, no account, no update check and no network traffic of its own. It only
-connects to the databases and SSH hosts you configure; the optional MCP server (off by default)
-listens on 127.0.0.1 only. Passwords go to the Windows Credential
-Manager, never to a file. Query history and audit logs stay in `%APPDATA%\Locus` on your
-machine, and result data is never written there. The only other file Locus writes is the Oracle
-helper the single-file exe unpacks into `%LOCALAPPDATA%\Locus\sidecar\`.
+More in [CONTRIBUTING.md](CONTRIBUTING.md); settings files and environment variables are in
+[docs/configuration.md](docs/configuration.md), and a map of the source is in
+[docs/README.md](docs/README.md).
 
 ## Acknowledgements
 
@@ -234,4 +269,4 @@ The licenses of all bundled components are in [THIRD_PARTY_LICENSES.md](THIRD_PA
 
 ## License
 
-[AGPL-3.0](LICENSE).
+[AGPL-3.0](LICENSE)
