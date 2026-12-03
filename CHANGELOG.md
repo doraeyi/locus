@@ -1,4 +1,14 @@
 # Changelog
+## 0.6.0 (2026-12-03)
+
+### Features
+
+- Three Windows downloads: the installer and a new portable zip ship `sidecar.exe` next to `locus.exe` instead of embedding it, so nothing is unpacked at run time (an exe that unpacks and starts another one trips some antivirus tools); the single-file `locus-<version>-windows-x64.exe` still embeds it. "Restart and update" keeps each copy the kind it is: an installed copy runs the new setup, a zip copy replaces `locus.exe` and `sidecar.exe` from the new signed zip (all or nothing), and the single exe replaces itself. `LOCUS_SIDECAR` set to something that is not a file is now an error instead of being skipped.
+
+### Fixes
+
+- UI polish: the relationship diagram header no longer overlaps its title and groups its tools (scope | zoom | layout and view | export), dropping labels to icons when the window is narrow. The SQL editor's connection and database are full-size dropdowns, and the tab title leaves no empty slot when it shrinks away. The sidebar's `+` opens the new-connection form directly (right-click it to add a saved connection). Labels in the editor and diagram headers, the mode chip, the transaction controls and segmented controls now sit on one shared baseline, so CJK and Latin text no longer drift up to 2 px apart, and every control in those bars is 28 px high. Segmented controls that fill a row (the unlock duration, the connection environment, MCP access, the Git panel switch) split it into equal segments. In the Production unlock dialog the reason is optional and the connection name can be copied with one click.
+
 ## 0.5.0 (2026-12-02)
 
 ### Features
