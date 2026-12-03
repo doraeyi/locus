@@ -276,10 +276,12 @@ More in [CONTRIBUTING.md](CONTRIBUTING.md); settings files and environment varia
 
 ## Acknowledgements
 
-- [GPUI](https://www.gpui.rs/) and `gpui-kit` for the UI
+- [GPUI](https://www.gpui.rs/) by Zed Industries, and Longbridge's `gpui-fast` and `gpui-kit`, for the UI
 - [Arc](https://arc.net) for the idea behind Spaces and vertical tabs
+- [DBeaver](https://dbeaver.io), [DataGrip](https://www.jetbrains.com/datagrip/) and [TablePlus](https://tableplus.com) for query parameters, JOIN completion and the structure tab
+- Zed's `zlog` for the shape of the logger
 
-The licenses of all bundled components are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md) lists every project Locus uses or follows, and what it took from each. The licenses of all bundled components are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## License
 

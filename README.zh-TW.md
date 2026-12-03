@@ -232,10 +232,12 @@ cargo test --workspace --lib --bins
 
 ## 致謝
 
-- [GPUI](https://www.gpui.rs/) 與 `gpui-kit`：介面
+- [GPUI](https://www.gpui.rs/)（Zed Industries）與 Longbridge 的 `gpui-fast`、`gpui-kit`：介面
 - [Arc](https://arc.net)：Space 與垂直分頁的設計靈感
+- [DBeaver](https://dbeaver.io)、[DataGrip](https://www.jetbrains.com/datagrip/)、[TablePlus](https://tableplus.com)：查詢參數、JOIN 自動完成與結構分頁的做法
+- Zed 的 `zlog`：記錄器的架構
 
-所有內含元件的授權見 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+Locus 使用或參考的每個專案、各參考了什麼，都列在 [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md)。所有內含元件的授權見 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
 
 ## 授權
 
