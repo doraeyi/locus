@@ -165,6 +165,7 @@ edit:
   ro_no_pk: "table %{table} has no primary key."
   ro_pk_missing: "the result does not include the key column %{column}."
   ro_no_catalog: this connection cannot report table keys.
+  ro_connection: The connection is read-only.
   ro_oracle: editing Oracle results is not supported yet (read-only).
   ro_catalog_error: "could not read the table's keys (%{msg})."
   editable_hint: "Editable: double-click or F2 edits a cell, right-click for more."
@@ -195,6 +196,14 @@ error:
 conn:
   add_title: New connection
   edit_title: Edit connection
+  dbeaver_palette: "Import connections from DBeaver…"
+  dbeaver_pick: "DBeaver's default folder was not found. Choose the folder that holds data-sources.json: in DBeaver's workspace folder, General › .dbeaver."
+  dbeaver_none: "No connections found in DBeaver's data-sources.json."
+  dbeaver_done: "Imported %{count} connections from DBeaver into this Space."
+  dbeaver_same: "%{count} were already in Locus and were skipped."
+  dbeaver_unsupported: "Not supported by Locus: %{names}."
+  dbeaver_no_creds: "DBeaver's saved user names and passwords could not be read (a master password may be set). Edit each connection to add them."
+  dbeaver_failed: "Could not read DBeaver's connections: %{msg}"
   name: Name
   host: Host
   port: Port

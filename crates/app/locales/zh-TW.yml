@@ -165,6 +165,7 @@ edit:
   ro_no_pk: "資料表 %{table} 沒有主鍵。"
   ro_pk_missing: "結果沒有包含主鍵欄位 %{column}。"
   ro_no_catalog: 這個連線無法提供資料表的主鍵資訊。
+  ro_connection: 這個連線是唯讀的。
   ro_oracle: 尚未支援編輯 Oracle 結果（唯讀）。
   ro_catalog_error: "無法讀取資料表的主鍵（%{msg}）。"
   editable_hint: "可編輯：雙擊或按 F2 編輯儲存格，按右鍵有更多選項。"
@@ -195,6 +196,14 @@ error:
 conn:
   add_title: 新增連線
   edit_title: 編輯連線
+  dbeaver_palette: "從 DBeaver 匯入連線…"
+  dbeaver_pick: "找不到 DBeaver 的預設資料夾。請選擇含有 data-sources.json 的資料夾：在 DBeaver 工作區資料夾裡的 General › .dbeaver。"
+  dbeaver_none: "DBeaver 的 data-sources.json 裡沒有連線。"
+  dbeaver_done: "已從 DBeaver 匯入 %{count} 個連線到這個 Space。"
+  dbeaver_same: "%{count} 個已經在 Locus 裡，已略過。"
+  dbeaver_unsupported: "Locus 不支援：%{names}。"
+  dbeaver_no_creds: "讀不到 DBeaver 儲存的使用者名稱和密碼（可能設定了主密碼）。請編輯每個連線補上。"
+  dbeaver_failed: "無法讀取 DBeaver 的連線：%{msg}"
   name: 名稱
   host: 主機
   port: 連接埠

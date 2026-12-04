@@ -8,24 +8,34 @@ impl QueryTab {
             return;
         };
         let single_result = self.out.results.len() == 1;
-        let default_db = self
+        let conn = self
             .conn_id
             .as_ref()
-            .and_then(|id| self.space_conns.iter().find(|c| &c.id == id))
-            .and_then(|c| c.database.clone());
+            .and_then(|id| self.space_conns.iter().find(|c| &c.id == id));
+        let default_db = conn.and_then(|c| c.database.clone());
+        let conn_read_only = conn.is_some_and(|c| c.refuses_writes());
         for r in &self.out.results {
-            self.check_result_editable(r.table.clone(), &driver, &default_db, single_result, cx);
+            self.check_result_editable(
+                r.table.clone(),
+                &driver,
+                &default_db,
+                single_result,
+                conn_read_only,
+                cx,
+            );
         }
     }
 
-    /// Decides whether one result grid is editable (single table, keys known) and wires its
-    /// foreign-key navigation; the column list from the catalog arrives asynchronously.
+    /// Decides whether one result grid is editable (single table, keys known, the
+    /// connection takes writes) and wires its foreign-key navigation; the column list
+    /// from the catalog arrives asynchronously.
     fn check_result_editable(
         &self,
         table: Entity<TableState<ResultGrid>>,
         driver: &Arc<locus_core::connection::driver::DriverHandle>,
         default_db: &Option<String>,
         single_result: bool,
+        conn_read_only: bool,
         cx: &mut Context<Self>,
     ) {
         let cols = table.read(cx).delegate().rs.columns().to_vec();
@@ -111,6 +121,15 @@ impl QueryTab {
             })
             .detach();
         }
+        // A read-only connection would refuse the edits only when they are applied:
+        // say so now. Foreign-key navigation above still works, it only reads.
+        if conn_read_only {
+            table.update(cx, |t, cx| {
+                t.delegate_mut().read_only_reason = reason("edit.ro_connection");
+                cx.notify();
+            });
+            return;
+        }
         let Some(catalog_fut) = driver.catalog().map(|c| c.columns(&o.schema, &o.table)) else {
             table.update(cx, |t, cx| {
                 t.delegate_mut().read_only_reason = Some(t!("edit.ro_no_catalog").into_owned());
@@ -178,11 +197,13 @@ impl QueryTab {
         self.ap.error = None;
         let tx = self.tx.manual().then(|| {
             (
-                self.txn.session.clone(),
+                self.txn.for_next_run(self.tx.open),
                 !self.tx.open,
                 self.conn_id.clone().unwrap_or_default(),
             )
         });
+        // A connection edit while this Apply runs makes the session it pins stale.
+        let epoch = self.txn.settings_epoch;
         let task = cx.spawn_in(window, async move |this, cx| {
             let res = match tx {
                 // Manual mode: the edits join the tab's transaction; nothing commits.
@@ -200,7 +221,7 @@ impl QueryTab {
                                 locus_core::query::apply::apply_in_tx(&*s.driver, begin, stmts)
                                     .await;
                             let _ = this.update(cx, |t, cx| {
-                                t.txn.session = Some(s);
+                                t.txn.pin(s, epoch);
                                 if begin {
                                     t.tx.began(Instant::now());
                                     t.txn.note = None;

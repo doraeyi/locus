@@ -88,6 +88,7 @@ commands!(
     Settings,
     Export,
     ImportData,
+    ImportDbeaver,
     PrevSpace,
     ToggleSidebar,
     IconSidebar,

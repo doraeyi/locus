@@ -66,7 +66,7 @@ impl QueryTab {
         let tx_classes = locus_core::query::txn::classify(&sql);
         let tx_manual = self.tx.manual();
         let tx_begin = self.tx.needs_begin(&tx_classes);
-        let tx_sess = self.txn.session.clone();
+        let tx_sess = self.txn.for_next_run(self.tx.open);
         let tx_conn = conn.id.clone();
         locus_log::debug!(
             LOG => "query run start conn={} stmts={} tx_mode={}",
@@ -747,6 +747,7 @@ impl QueryTab {
         }
         self.driver = None;
         self.slot = None;
+        self.txn.settings_changed(self.tx.open);
     }
 }
 

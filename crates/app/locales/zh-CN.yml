@@ -165,6 +165,7 @@ edit:
   ro_no_pk: "表 %{table} 没有主键。"
   ro_pk_missing: "结果没有包含主键列 %{column}。"
   ro_no_catalog: 这个连接无法提供表的主键信息。
+  ro_connection: 这个连接是只读的。
   ro_oracle: 暂不支持编辑 Oracle 结果（只读）。
   ro_catalog_error: "无法读取表的主键（%{msg}）。"
   editable_hint: "可编辑：双击或按 F2 编辑单元格，右键有更多选项。"
@@ -195,6 +196,14 @@ error:
 conn:
   add_title: 新建连接
   edit_title: 编辑连接
+  dbeaver_palette: "从 DBeaver 导入连接…"
+  dbeaver_pick: "找不到 DBeaver 的默认文件夹。请选择包含 data-sources.json 的文件夹：在 DBeaver 工作区文件夹里的 General › .dbeaver。"
+  dbeaver_none: "DBeaver 的 data-sources.json 里没有连接。"
+  dbeaver_done: "已从 DBeaver 导入 %{count} 个连接到这个 Space。"
+  dbeaver_same: "%{count} 个已经在 Locus 里，已跳过。"
+  dbeaver_unsupported: "Locus 不支持：%{names}。"
+  dbeaver_no_creds: "读取不到 DBeaver 保存的用户名和密码（可能设置了主密码）。请编辑每个连接补上。"
+  dbeaver_failed: "无法读取 DBeaver 的连接：%{msg}"
   name: 名称
   host: 主机
   port: 端口

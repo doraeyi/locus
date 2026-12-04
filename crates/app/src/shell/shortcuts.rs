@@ -20,6 +20,8 @@ pub(crate) enum Shortcut {
     Settings,
     Export,
     ImportData,
+    /// Connections from DBeaver's `data-sources.json` (palette only).
+    ImportDbeaver,
     PrevSpace,
     ToggleSidebar,
     IconSidebar,
@@ -252,6 +254,7 @@ impl Locus {
                     self.open_import(c, String::new(), None, None, window, cx)
                 }
             }
+            Shortcut::ImportDbeaver => self.import_dbeaver(window, cx),
             Shortcut::ToggleSchema => self.toggle_right_panel(RightPanel::Schema, cx),
             Shortcut::History => self.open_history(window, cx),
             Shortcut::LockAllProd => self.lock_all_prod(cx),
