@@ -4804,10 +4804,12 @@ dependencies = [
 name = "locus-core"
 version = "0.6.1"
 dependencies = [
+ "aes 0.9.4",
  "base64 0.22.1",
  "bigdecimal",
  "blake2",
  "calamine",
+ "cbc 0.2.1",
  "chardetng",
  "csv",
  "db-core",

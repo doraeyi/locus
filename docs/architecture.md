@@ -28,7 +28,7 @@ The dependency order is:
 |---|---|
 | `util/` | `fmt`, `hexfmt`, `copyfmt`, `tabfit`, `colors`, `palette_scope`, `keymap` |
 | `grid/` | `rowfilter`, `colfilter`, `colfilter_store`, `selstats`, `rowcap`, `viewer`, `fknav` |
-| `connection/` | `store`, `engine`, `creds`, `sshcfg`, `tunnel`, `driver`, `pool`, `guard`, `audit`, `activity` |
+| `connection/` | `store`, `engine`, `creds`, `sshcfg`, `tunnel`, `driver`, `pool`, `guard`, `audit`, `activity`, `dbeaver` |
 | `query/` | `params`, `vars`, `split`, `plan`, `runview`, `status`, `apply`, `txn`, `joinsug`, `sqlrefs`, `rename` |
 | `data_io/` | `export`, `export_stream`, `export_xlsx`, `export_tests`, `import/` |
 | `workspace/` | `history`, `saved`, `snippet`, `spaces`, `groups`, `space_theme`, `model` |

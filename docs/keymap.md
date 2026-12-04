@@ -125,6 +125,7 @@ Generated from the action list
 | `locus::PrevSnippetStop` | `shift-tab` | `SnippetMode > Input` |
 | `locus::ExitSnippet` | `escape` | `SnippetMode > Input` |
 | `locus::ImportData` | (palette only) | `Workspace` |
+| `locus::ImportDbeaver` | (palette only) | `Workspace` |
 | `locus::ExplainAnalyze` | (palette only) | `Workspace` |
 | `locus::LockAllProd` | (palette only) | `Workspace` |
 | `locus::BindFolder` | (palette only) | `Workspace` |

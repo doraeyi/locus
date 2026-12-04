@@ -196,6 +196,14 @@ error:
 conn:
   add_title: New connection
   edit_title: Edit connection
+  dbeaver_palette: "Import connections from DBeaver…"
+  dbeaver_pick: "DBeaver's default folder was not found. Choose the folder that holds data-sources.json: in DBeaver's workspace folder, General › .dbeaver."
+  dbeaver_none: "No connections found in DBeaver's data-sources.json."
+  dbeaver_done: "Imported %{count} connections from DBeaver into this Space."
+  dbeaver_same: "%{count} were already in Locus and were skipped."
+  dbeaver_unsupported: "Not supported by Locus: %{names}."
+  dbeaver_no_creds: "DBeaver's saved user names and passwords could not be read (a master password may be set). Edit each connection to add them."
+  dbeaver_failed: "Could not read DBeaver's connections: %{msg}"
   name: Name
   host: Host
   port: Port
