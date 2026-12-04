@@ -202,6 +202,8 @@ impl QueryTab {
                 self.conn_id.clone().unwrap_or_default(),
             )
         });
+        // A connection edit while this Apply runs makes the session it pins stale.
+        let epoch = self.txn.settings_epoch;
         let task = cx.spawn_in(window, async move |this, cx| {
             let res = match tx {
                 // Manual mode: the edits join the tab's transaction; nothing commits.
@@ -219,7 +221,7 @@ impl QueryTab {
                                 locus_core::query::apply::apply_in_tx(&*s.driver, begin, stmts)
                                     .await;
                             let _ = this.update(cx, |t, cx| {
-                                t.txn.session = Some(s);
+                                t.txn.pin(s, epoch);
                                 if begin {
                                     t.tx.began(Instant::now());
                                     t.txn.note = None;
