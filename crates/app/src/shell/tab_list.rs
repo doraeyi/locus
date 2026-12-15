@@ -97,6 +97,7 @@ impl Locus {
         let group = SharedString::from(format!("tab-row-{id}"));
         let mut row = h_flex()
             .id(SharedString::from(format!("tab-{id}")))
+            .test_support()
             .group(group.clone())
             .relative()
             .flex_none()
@@ -212,7 +213,17 @@ impl Locus {
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         match (&self.renaming, renaming) {
-            (Some((_, input, _)), true) => Input::new(input).xsmall().into_any_element(),
+            // Same height as the close button (H_COMPACT), so it fits both the 32 px row and the
+            // 44 px focused tab with room to spare. Radius and font match the buttons and the
+            // tab title; the row's `items_center` keeps it vertically centred.
+            (Some((_, input, _)), true) => Styled::h(Input::new(input), px(scale::H_COMPACT))
+                .id("tab-rename-input")
+                .px(px(scale::S4))
+                .py_0()
+                .rounded(px(scale::R_SM))
+                .text_size(px(scale::TX_BASE))
+                .w_full()
+                .into_any_element(),
             _ => v_flex()
                 .min_w_0()
                 .gap(px(scale::S1))

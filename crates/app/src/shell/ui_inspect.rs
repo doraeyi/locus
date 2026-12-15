@@ -1327,6 +1327,52 @@ mod tests {
         });
     }
 
+    /// The inline tab rename field: 24 px (H_COMPACT) high, centred in the tab row, inside
+    /// it with a margin, wide enough for a typical name.
+    /// (Radius R_SM and the 13 px font are set in `tab_label`; bounds do not show them.)
+    #[gpui_kit::test]
+    fn tab_rename_input_is_compact_and_centered_in_the_tab(cx: &mut TestAppContext) {
+        use crate::shell::{Rename, scale};
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        let id = in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                let id = l.space().focused_tab_id();
+                l.start_rename(Rename::Tab(id.clone()), window, cx);
+                id
+            })
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "tab-rename");
+            let field = bounds(w, "tab-rename-input");
+            let row = w
+                .find(gpui_kit::SharedString::from(format!("tab-{id}")))
+                .bounds();
+            assert!(
+                near(f32::from(field.size.height), scale::H_COMPACT, 0.5),
+                "field height {:?}, want {}",
+                field.size.height,
+                scale::H_COMPACT
+            );
+            assert_v_centers_aligned(&[("tab row", row), ("rename field", field)], 0.5);
+            assert_inset(row, field, scale::S2, "rename field in the tab row");
+            assert!(
+                f32::from(field.size.width) >= 120.,
+                "field is {:?} wide, want at least 120",
+                field.size.width
+            );
+            assert_clean(w, "tab-rename");
+        });
+    }
+
     fn sweep_after(
         cx: &mut TestAppContext,
         name: &str,
