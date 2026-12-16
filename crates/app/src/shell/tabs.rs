@@ -352,10 +352,11 @@ impl Locus {
                         )
                         .child(
                             h_flex()
-                                .gap_2()
+                                .gap(px(scale::S4))
+                                .items_center()
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("close-discard")
+                                    btn::secondary("close-discard")
                                         .label(t!("file.dont_save").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);
@@ -365,8 +366,7 @@ impl Locus {
                                         }),
                                 )
                                 .child(
-                                    Button::new("close-save")
-                                        .primary()
+                                    btn::primary("close-save")
                                         .label(t!("file.save").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);

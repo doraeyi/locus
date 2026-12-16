@@ -40,7 +40,7 @@ impl QueryTab {
                     .child(t!("rt.no_result_body").to_string()),
             )
             .child(
-                Button::new("go-messages")
+                crate::shell::btn::secondary("go-messages")
                     .label(t!("rt.view_messages").to_string())
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.ui.special = None;

@@ -405,25 +405,27 @@ impl Locus {
             .child(
                 h_flex()
                     .flex_none()
+                    .gap(px(scale::S2))
+                    .items_center()
                     // E6: the buttons stay quiet until the pane is hovered or focused.
                     .opacity(if focused { 1.0 } else { 0.55 })
                     .group_hover(SharedString::from(format!("pane-head-{ix}")), |s| {
                         s.opacity(1.0)
                     })
                     .child(
-                        ib(
+                        btn::icon(
                             ("zoom-pane", ix),
                             crate::shell::icons::icon(if zoomed { "restore" } else { "maximize" }),
-                            scale::H_COMPACT,
-                            false,
-                            cx,
                         )
-                        .tooltip(tip(if zoomed {
-                            t!("split2.restore_tip")
-                        } else {
-                            t!("split2.zoom_tip")
-                        }
-                        .into_owned()))
+                        .compact()
+                        .tooltip(
+                            if zoomed {
+                                t!("split2.restore_tip")
+                            } else {
+                                t!("split2.zoom_tip")
+                            }
+                            .into_owned(),
+                        )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.space_mut().focused = ix;
@@ -433,17 +435,12 @@ impl Locus {
                         )),
                     )
                     .child(
-                        ib(
-                            ("close-pane", ix),
-                            crate::shell::icons::icon("close"),
-                            scale::H_COMPACT,
-                            false,
-                            cx,
-                        )
-                        .tooltip(tip(t!("pane.close").into_owned()))
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.close_pane(ix, window, cx)),
-                        ),
+                        btn::icon(("close-pane", ix), crate::shell::icons::icon("close"))
+                            .compact()
+                            .tooltip(t!("pane.close").into_owned())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.close_pane(ix, window, cx)
+                            })),
                     ),
             )
             .context_menu(self.tab_context_menu(tab_id, me, cx))

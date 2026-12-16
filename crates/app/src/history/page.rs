@@ -8,7 +8,6 @@ use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use crate::ui::menu::Tick;
-use gpui_kit::component::Disableable as _;
 use locus_core::connection::store::{DbKind, Env};
 use locus_core::workspace::history::{Entry, Filter, Item, Row, Status};
 use std::ops::Range;
@@ -478,9 +477,9 @@ impl Render for HistoryPage {
             .iter()
             .map(|c| (c.id.clone(), c.name.clone()))
             .collect();
-        let picker = Button::new("hp-conn")
+        let picker = crate::shell::btn::secondary("hp-conn")
             .label(conn_label)
-            .icon(crate::shell::icons::icon("caret-down").size(px(11.)))
+            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 let m = me.clone();
                 menu = menu.item(

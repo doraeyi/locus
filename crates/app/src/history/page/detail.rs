@@ -54,7 +54,7 @@ impl HistoryPage {
         let (sql_copy, sql_open, sql_rerun) = (e.sql.clone(), e.sql.clone(), e.sql.clone());
         let (p_open, p_rerun) = (e.params.clone(), e.params.clone());
         let (c_open, c_rerun) = (e.conn_id.clone(), e.conn_id.clone());
-        let btn = |id: &'static str, label: String| Button::new(id).label(label);
+        let btn = |id: &'static str, label: String| crate::shell::btn::secondary(id).label(label);
         h_flex()
             .flex_none()
             .h(px(H_TAB - S2))

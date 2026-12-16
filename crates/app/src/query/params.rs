@@ -11,7 +11,6 @@
 //! Tab moves between the rows, and the first empty row has the focus.
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use locus_core::query::params::{self, ParamType, ParamValue, Placeholder};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -138,17 +137,15 @@ impl Locus {
             let body = v_flex().gap(px(S5)).child(hint).child(rows).child(
                 h_flex()
                     .gap(px(S4))
+                    .items_center()
                     .child(div().flex_1())
                     .child(
-                        Button::new("qp-cancel")
-                            .h(px(H_ROW))
+                        btn::secondary("qp-cancel")
                             .label(t!("common.cancel").to_string())
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
-                        Button::new("qp-run")
-                            .h(px(H_ROW))
-                            .primary()
+                        btn::primary("qp-run")
                             .label(t!("qp.run").to_string())
                             .disabled(!valid)
                             .on_click(move |_, window, cx| run_btn(window, cx)),
@@ -232,8 +229,7 @@ fn param_rows(
                 .child(if is_var {
                     div().w(px(W_TYPE)).flex_none().into_any_element()
                 } else {
-                    Button::new(("qp-type", i))
-                        .h(px(H_CONTROL))
+                    btn::secondary(("qp-type", i))
                         .w(px(W_TYPE))
                         .label(t!(ty.label_key()).to_string())
                         .tooltip(t!("qp.type_tip").to_string())

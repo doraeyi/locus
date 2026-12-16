@@ -320,37 +320,12 @@ pub(crate) fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + '
     }
 }
 
-/// Trash can for delete actions (lucide `trash`, shipped in the asset bundle;
-/// the component set's `Delete` is a backspace arrow).
+/// Trash can for delete actions (vendored lucide `trash` glyph).
 pub fn trash_icon() -> Icon {
-    Icon::default().path("icons/trash.svg")
+    crate::shell::icons::icon("trash")
 }
 
 // ---- v3 widgets ---------------------------------------------------------------
-
-/// The mockup's `.ib`: a square icon button (26 px, radius 6) with hover fill.
-pub(crate) fn ib(
-    id: impl Into<ElementId>,
-    icon: Icon,
-    size: f32,
-    on: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let t = crate::shell::theme::tokens(cx);
-    div()
-        .id(id)
-        .flex_none()
-        .size(px(size))
-        .rounded(px(6.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .text_color(if on { t.tx } else { t.tx3 })
-        .when(on, |d| d.bg(t.on))
-        .hover(|s| s.bg(t.on).text_color(t.tx))
-        .child(icon.size(px(if size >= 26.0 { 15. } else { 13. })))
-}
 
 /// A keyboard hint (`kbd`).
 pub(crate) fn kbd(text: &'static str, cx: &App) -> Div {

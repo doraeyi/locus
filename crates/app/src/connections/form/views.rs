@@ -36,16 +36,14 @@ impl ConnForm {
                     t!("sqlite.file").into_owned(),
                     h_flex()
                         .gap(px(S3))
+                        .items_center()
                         .child(div().flex_1().min_w_0().child(conn_input(
                             &self.database,
                             "conn-database",
                             cx,
                         )))
                         .child(
-                            Button::new("sqlite-browse")
-                                .outline()
-                                .h(px(H_CONTROL))
-                                .rounded(px(R_MD))
+                            crate::shell::btn::secondary("sqlite-browse")
                                 .icon(IconName::FolderOpen)
                                 .label(t!("sqlite.browse").to_string())
                                 .on_click(
@@ -53,10 +51,7 @@ impl ConnForm {
                                 ),
                         )
                         .child(
-                            Button::new("sqlite-new")
-                                .outline()
-                                .h(px(H_CONTROL))
-                                .rounded(px(R_MD))
+                            crate::shell::btn::secondary("sqlite-new")
                                 .icon(IconName::Plus)
                                 .label(t!("sqlite.new_file").to_string())
                                 .on_click(

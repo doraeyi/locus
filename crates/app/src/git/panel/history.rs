@@ -181,9 +181,8 @@ impl GitPanel {
                             ),
                         )
                         .child(
-                            Button::new("git-open-commit")
-                                .ghost()
-                                .xsmall()
+                            btn::ghost("git-open-commit")
+                                .compact()
                                 .label(t!("git.open_diff").to_string())
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.emit(GitEvent::OpenDiff(whole.clone()))
@@ -226,17 +225,12 @@ impl GitPanel {
                         .child(t!("git.history_of", file = p).into_owned()),
                 )
                 .child(
-                    ib(
-                        "git-file-history-x",
-                        crate::shell::icons::icon("x"),
-                        H_BADGE,
-                        false,
-                        cx,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.file_history = None;
-                        this.load_commits(true, cx);
-                    })),
+                    btn::icon("git-file-history-x", crate::shell::icons::icon("x"))
+                        .compact()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.file_history = None;
+                            this.load_commits(true, cx);
+                        })),
                 )
         });
         let list: AnyElement = if self.commits.is_empty() && self.commits_end {

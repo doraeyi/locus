@@ -242,17 +242,15 @@ impl Locus {
                         .child(
                             h_flex()
                                 .gap(px(S4))
+                                .items_center()
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("kill-cancel")
-                                        .h(px(H_ROW))
+                                    btn::secondary("kill-cancel")
                                         .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("kill-go")
-                                        .h(px(H_ROW))
-                                        .danger()
+                                    btn::danger("kill-go")
                                         .disabled(!ok)
                                         .label(t!("act.kill_go").to_string())
                                         .on_click(move |_, window, cx| go_click(window, cx)),

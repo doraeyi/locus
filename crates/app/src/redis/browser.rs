@@ -4,7 +4,6 @@
 use super::*;
 use crate::ui::menu;
 use crate::ui::menu::Tick;
-use gpui_kit::component::Disableable as _;
 use locus_core::redis::redis::{self as core, KeyTree, TreeRow};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -612,9 +611,9 @@ impl Browser {
         let t = crate::shell::theme::tokens(cx);
         let me = cx.entity().downgrade();
         let db = self.ctx.cfg.db;
-        let db_menu = Button::new("redis-db")
+        let db_menu = btn::secondary("redis-db")
             .label(format!("DB {db}"))
-            .icon(crate::shell::icons::icon("caret-down").size(px(11.)))
+            .dropdown_caret(true)
             .dropdown_menu({
                 let me = me.clone();
                 move |mut menu, _, _| {
@@ -631,8 +630,7 @@ impl Browser {
                     menu
                 }
             });
-        let add_menu = Button::new("redis-add-key")
-            .icon(crate::shell::icons::icon("plus").size(px(12.)))
+        let add_menu = btn::icon("redis-add-key", crate::shell::icons::icon("plus"))
             .tooltip(t!("redis2.add_key").to_string())
             .dropdown_menu({
                 let me = me.clone();
@@ -695,24 +693,23 @@ impl Browser {
             .border_color(t.ln)
             .child(
                 h_flex()
-                    .gap(px(S3))
+                    .gap(px(S2))
                     .items_center()
                     .child(db_menu)
                     .child(div().flex_1())
                     .child(
-                        ib(
+                        btn::icon(
                             "redis-viewmode",
                             crate::shell::icons::icon(if list_mode { "table" } else { "folder" }),
-                            H_CONTROL,
-                            false,
-                            cx,
                         )
-                        .tooltip(tip(if list_mode {
-                            t!("redis2.view_list")
-                        } else {
-                            t!("redis2.view_tree")
-                        }
-                        .into_owned()))
+                        .tooltip(
+                            if list_mode {
+                                t!("redis2.view_list")
+                            } else {
+                                t!("redis2.view_tree")
+                            }
+                            .into_owned(),
+                        )
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.list_mode = !this.list_mode;
                             this.rebuild();
@@ -720,15 +717,9 @@ impl Browser {
                         })),
                     )
                     .child(
-                        ib(
-                            "redis-refresh",
-                            crate::shell::icons::icon("refresh"),
-                            H_CONTROL,
-                            false,
-                            cx,
-                        )
-                        .tooltip(tip(t!("redis.refresh").into_owned()))
-                        .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
+                        btn::icon("redis-refresh", crate::shell::icons::icon("refresh"))
+                            .tooltip(t!("redis.refresh").into_owned())
+                            .on_click(cx.listener(|this, _, _, cx| this.reload(cx))),
                     )
                     .child(add_menu),
             )
@@ -811,8 +802,9 @@ impl Browser {
             .border_color(t.ln)
             .when(selected_n > 0, |f| {
                 f.child(
-                    Button::new("redis-bulk-del")
-                        .danger()
+                    btn::secondary("redis-bulk-del")
+                        .compact()
+                        .text_color(t.red_text)
                         .label(t!("redis2.delete_selected", n = selected_n).into_owned())
                         .on_click(cx.listener(|this, _, w, cx| {
                             let keys: Vec<String> = this.multi.iter().cloned().collect();
@@ -827,7 +819,8 @@ impl Browser {
             .child(div().flex_1())
             .when(!self.done, |f| {
                 f.child(
-                    Button::new("redis-more")
+                    btn::secondary("redis-more")
+                        .compact()
                         .label(if self.loading {
                             t!("redis.loading").into_owned()
                         } else {

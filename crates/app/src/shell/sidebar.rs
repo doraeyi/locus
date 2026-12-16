@@ -69,7 +69,7 @@ impl Locus {
             .px(px(scale::S4))
             .gap(px(scale::S4))
             .items_center()
-            .rounded(px(scale::R_MD))
+            .rounded(px(scale::R_SM))
             .bg(t.hv)
             .text_color(t.tx3)
             .cursor_pointer()
@@ -99,38 +99,32 @@ impl Locus {
         // `+` opens the new-connection form at once (its left column also lists
         // other Spaces' connections to reuse); right-click keeps the quick
         // "add an existing connection" menu.
-        let add_conn = ib(
-            "add-conn",
-            crate::shell::icons::icon("plus"),
-            scale::H_CONTROL,
-            false,
-            cx,
-        )
-        .test_support()
-        .tooltip(tip(t!("sidebar.add").into_owned()))
-        .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx)))
-        .context_menu(move |mut menu: PopupMenu, _, _| {
-            let me1 = me.clone();
-            menu = menu.item(
-                crate::ui::menu::new(t!("sidebar.add_new").to_string()).on_click(
-                    move |_, window, cx| {
-                        let _ = me1.update(cx, |this, cx| this.open_form(None, window, cx));
-                    },
-                ),
-            );
-            if !others.is_empty() {
-                menu = menu.separator().item(crate::ui::menu::head(
-                    t!("sidebar.add_existing").to_string(),
-                ));
-            }
-            for (id, name) in others.clone() {
-                let me = me.clone();
-                menu = menu.item(crate::ui::menu::new(name).on_click(move |_, _, cx| {
-                    let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
-                }));
-            }
-            menu
-        });
+        let add_conn = btn::icon("add-conn", crate::shell::icons::icon("plus"))
+            .compact()
+            .tooltip(t!("sidebar.add").into_owned())
+            .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx)))
+            .context_menu(move |mut menu: PopupMenu, _, _| {
+                let me1 = me.clone();
+                menu = menu.item(
+                    crate::ui::menu::new(t!("sidebar.add_new").to_string()).on_click(
+                        move |_, window, cx| {
+                            let _ = me1.update(cx, |this, cx| this.open_form(None, window, cx));
+                        },
+                    ),
+                );
+                if !others.is_empty() {
+                    menu = menu.separator().item(crate::ui::menu::head(
+                        t!("sidebar.add_existing").to_string(),
+                    ));
+                }
+                for (id, name) in others.clone() {
+                    let me = me.clone();
+                    menu = menu.item(crate::ui::menu::new(name).on_click(move |_, _, cx| {
+                        let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
+                    }));
+                }
+                menu
+            });
         let conn_head = h_flex()
             .flex_none()
             .h(px(scale::H_CONTROL))
@@ -329,7 +323,7 @@ impl Locus {
             .text_size(px(scale::TX_XS))
             .font_weight(FontWeight::MEDIUM)
             .text_color(t.tx3)
-            .child(t!("sidebar.tabs").into_owned())
+            .child(bar_text(t!("sidebar.tabs").into_owned(), scale::TX_XS, cx))
             .child(
                 div()
                     .ml(px(scale::S3))
@@ -339,15 +333,13 @@ impl Locus {
             )
             .child(div().flex_1())
             .child(
-                ib(
-                    "tab-filter",
-                    crate::shell::icons::icon("filter"),
-                    scale::H_COMPACT,
-                    filter_on,
-                    cx,
-                )
-                .tooltip(tip(t!("shell.filter_tabs").into_owned()))
-                .on_click(cx.listener(|this, _, window, cx| this.toggle_tab_filter(window, cx))),
+                btn::icon("tab-filter", crate::shell::icons::icon("filter"))
+                    .compact()
+                    .selected(filter_on)
+                    .tooltip(t!("shell.filter_tabs").into_owned())
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.toggle_tab_filter(window, cx)),
+                    ),
             );
         // Fade the bottom of the list into the window background.
         let fade = window_at(look, 0.95, cx);
@@ -449,15 +441,10 @@ impl Locus {
                     ),
             );
         }
-        let plus = ib(
-            "new-space",
-            crate::shell::icons::icon("plus"),
-            scale::H_CONTROL,
-            false,
-            cx,
-        )
-        .tooltip(tip(t!("space.new").into_owned()))
-        .on_click(cx.listener(|this, _, window, cx| this.new_space(window, cx)));
+        let plus = btn::icon("new-space", crate::shell::icons::icon("plus"))
+            .compact()
+            .tooltip(t!("space.new").into_owned())
+            .on_click(cx.listener(|this, _, window, cx| this.new_space(window, cx)));
         if collapsed {
             return v_flex()
                 .flex_none()
@@ -496,15 +483,9 @@ impl Locus {
             .items_center()
             .overflow_y_scroll();
         col = col.child(
-            ib(
-                "sb-search",
-                crate::shell::icons::icon("search"),
-                scale::H_ROW,
-                false,
-                cx,
-            )
-            .tooltip(tip(t!("shell.search_tip").into_owned()))
-            .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
+            btn::icon("sb-search", crate::shell::icons::icon("search"))
+                .tooltip(t!("shell.search_tip").into_owned())
+                .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
         );
         let members: Vec<SavedConnection> = s
             .connections

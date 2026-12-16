@@ -308,8 +308,7 @@ impl ResultGrid {
         col_ix: usize,
         cx: &mut Context<TableState<Self>>,
     ) -> Option<AnyElement> {
-        use gpui_kit::component::button::{Button, ButtonVariants as _};
-        use gpui_kit::component::{ActiveTheme as _, Sizable as _};
+        use gpui_kit::component::ActiveTheme as _;
         let view = self.colview.as_ref()?;
         let meta = self.rs.columns().get(col_ix)?;
         let (col, numeric) = (
@@ -328,41 +327,37 @@ impl ResultGrid {
         let me = cx.entity().downgrade();
         let accent = cx.theme().primary;
         let group = SharedString::from(format!("th{col_ix}"));
-        let btn = Button::new(("colmenu", col_ix))
-            .ghost()
-            .xsmall()
-            .size(px(20.))
-            .icon(
-                crate::shell::icons::icon(icon)
-                    .size(px(12.))
-                    .when(active, |i| i.text_color(accent)),
-            )
-            .tooltip(tip.to_string())
-            .on_click(move |_, window, cx| {
-                let cell = me.upgrade().and_then(|t| selected_cell(t.read(cx), col_ix));
-                let ctx = MenuCtx {
-                    col: col.clone(),
-                    numeric,
-                    cell,
-                    clip: clipboard_value(cx),
-                    saved,
-                    any,
-                };
-                // Same mechanism as the right-click menu: the tab shows it at
-                // window level (deferred + anchored), so no header clips it.
-                let weak = me.clone();
-                let menu = PopupMenu::build(window, cx, move |m, _, _| build(m, &weak, &ctx));
-                menu.read(cx).focus_handle(cx).focus(window, cx);
-                let pos = window.mouse_position();
-                let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::ColMenu(menu, pos), cx));
-            });
+        let btn = crate::shell::btn::icon(
+            ("colmenu", col_ix),
+            crate::shell::icons::icon(icon).when(active, |i| i.text_color(accent)),
+        )
+        .compact()
+        .tooltip(tip.to_string())
+        .on_click(move |_, window, cx| {
+            let cell = me.upgrade().and_then(|t| selected_cell(t.read(cx), col_ix));
+            let ctx = MenuCtx {
+                col: col.clone(),
+                numeric,
+                cell,
+                clip: clipboard_value(cx),
+                saved,
+                any,
+            };
+            // Same mechanism as the right-click menu: the tab shows it at
+            // window level (deferred + anchored), so no header clips it.
+            let weak = me.clone();
+            let menu = PopupMenu::build(window, cx, move |m, _, _| build(m, &weak, &ctx));
+            menu.read(cx).focus_handle(cx).focus(window, cx);
+            let pos = window.mouse_position();
+            let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::ColMenu(menu, pos), cx));
+        });
         Some(
             div()
                 .flex()
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(20.))
+                .size(px(crate::shell::scale::H_COMPACT))
                 .when(!active, |d| {
                     d.opacity(0.).group_hover(group, |s| s.opacity(1.))
                 })

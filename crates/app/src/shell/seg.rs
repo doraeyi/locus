@@ -68,7 +68,7 @@ fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
     let mut row = h_flex()
         .gap(px(S1))
         .p(px(S1))
-        .rounded(px(R_MD))
+        .rounded(px(R_SM))
         .bg(t.hv)
         .when(panel, |r| r.border_1().border_color(t.ln))
         .when(fill, |r| r.w_full())
@@ -95,7 +95,7 @@ fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
                 .when(!fill, |d| d.flex_grow_1().px(px(S5)))
                 .items_center()
                 .justify_center()
-                .rounded(px(R_SM))
+                .rounded(px(R_XS))
                 .cursor_pointer()
                 .text_color(col)
                 .when(sel, |d| {

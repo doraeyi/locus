@@ -186,9 +186,11 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
             }));
         let buttons = h_flex()
             .gap(px(S4))
+            .items_center()
             .child(div().flex_1())
             .child(
-                Button::new("cmp-copy")
+                btn::secondary("cmp-copy")
+                    .icon(crate::shell::icons::icon("copy"))
                     .label(t!("schema_compare.copy").to_string())
                     .on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
@@ -196,7 +198,7 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
                     }),
             )
             .child(
-                Button::new("cmp-close")
+                btn::primary("cmp-close")
                     .label(t!("schema_compare.close").to_string())
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             );

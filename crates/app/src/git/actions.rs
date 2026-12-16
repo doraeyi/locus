@@ -422,18 +422,16 @@ impl GitPanel {
                 .child(list)
                 .child(
                     h_flex()
+                        .items_center()
                         .gap(px(S4))
                         .child(div().flex_1())
                         .child(
-                            Button::new("git-secret-cancel")
-                                .h(px(H_ROW))
+                            btn::secondary("git-secret-cancel")
                                 .label(t!("common.cancel").to_string())
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("git-secret-go")
-                                .h(px(H_ROW))
-                                .primary()
+                            btn::primary("git-secret-go")
                                 .label(t!("git.commit_anyway").to_string())
                                 .on_click(move |_, window, cx| {
                                     window.close_dialog(cx);

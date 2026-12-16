@@ -340,16 +340,9 @@ impl Locus {
 
     /// The header button that moves the table view / diagram in front to its own window.
     pub(crate) fn pop_out_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        ib(
-            "pop-out",
-            crate::shell::icons::icon("external-link"),
-            scale::H_CONTROL,
-            false,
-            cx,
-        )
-        .tooltip(tip(t!("shell.pop_out").into_owned()))
-        .on_click(cx.listener(|this, _, window, cx| this.pop_out_active(window, cx)))
-        .test_support()
+        btn::icon("pop-out", crate::shell::icons::icon("external-link"))
+            .tooltip(t!("shell.pop_out").into_owned())
+            .on_click(cx.listener(|this, _, window, cx| this.pop_out_active(window, cx)))
     }
 
     /// Whether this window writes `spaces.json`.

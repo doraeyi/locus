@@ -10,11 +10,12 @@
 //!   inner gap and pill `px`, `S4` default gap / input `px` / card gutter, `S5` section and
 //!   dialog row gap / button `px`, `S6` panel padding / dialog field gap, `S7` page section
 //!   gap / dialog body padding (the mock's 18–20), `S8` page outer padding.
-//! * Heights: chips and badges `H_BADGE` 20 / `H_COMPACT` 24, buttons / inputs / header
-//!   buttons `H_CONTROL` 28, sidebar / nav / history rows `H_ROW` 32, active tab `H_TAB`
+//! * Heights: badges `H_BADGE` 20, compact buttons `H_COMPACT` 24, default buttons / inputs /
+//!   selects `H_CONTROL` 28, sidebar / nav / history rows `H_ROW` 32, active tab `H_TAB`
 //!   44, title bar `H_TITLEBAR` 36, status and prod bar `H_BAR` 28.
-//! * Radii: `R_XS` kbd / badge, `R_SM` icon button / input / seg, `R_MD` row / tab / button,
-//!   `R_LG` card / dialog; pills use `rounded_full`.
+//! * Radii: `R_XS` kbd / badge / segmented item (4), `R_SM` buttons / icon buttons / inputs /
+//!   selects / segmented outer (6), `R_MD` cards / popovers / rows / tabs (8),
+//!   `R_LG` dialogs (12); `rounded_full` only for status dots and avatars.
 //! * Text: 11 / 12 / 13 (body) / 14 / 16, mono 11.5 for kbd and code. CJK text: 12 minimum.
 //! * Widths: rail `W_RAIL` 40, dialogs `W_DLG_S` / `_M` / `_L` = 480 / 560 / 720.
 #![allow(dead_code)] // the constants are consumed by the per-screen workers

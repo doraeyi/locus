@@ -4,7 +4,6 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use locus_core::connection::activity::{self as act, KillCmd, KillMode, Session, SortKey};
 use locus_core::connection::pool::Slot;
 use locus_core::connection::store::{DbKind, SavedConnection};
@@ -372,8 +371,10 @@ impl ActivityPage {
             ),
         );
         row = row.child(
-            Button::new("act-refresh")
+            btn::secondary("act-refresh")
+                .icon(crate::shell::icons::icon("refresh"))
                 .label(t!("act.refresh").to_string())
+                .loading(self.loading)
                 .disabled(self.loading)
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
         );
@@ -610,13 +611,13 @@ impl ActivityPage {
         );
         bar = bar.child(div().flex_1());
         bar = bar.child(
-            Button::new("act-copy-sql")
+            btn::secondary("act-copy-sql")
                 .label(t!("act.copy_sql").to_string())
                 .disabled(sql.is_empty())
                 .on_click(cx.listener(move |_, _, _, cx| Self::copy(sql_copy.clone(), cx))),
         );
         bar = bar.child(
-            Button::new("act-open-sql")
+            btn::secondary("act-open-sql")
                 .label(t!("act.open_in_tab").to_string())
                 .disabled(sql.is_empty())
                 .on_click(cx.listener(move |_, _, _, cx| {
@@ -625,23 +626,23 @@ impl ActivityPage {
         );
         if let Some(text) = kill_text {
             bar = bar.child(
-                Button::new("act-copy-kill")
+                btn::secondary("act-copy-kill")
                     .label(t!("act.copy_kill").to_string())
                     .on_click(cx.listener(move |_, _, _, cx| Self::copy(text.clone(), cx))),
             );
         }
         if act::can_cancel(engine) {
             bar = bar.child(
-                Button::new("act-kill-q")
-                    .danger()
+                btn::secondary("act-kill-q")
+                    .text_color(t.red_text)
                     .label(t!("act.kill_query").to_string())
                     .disabled(s.mine || !s.active)
                     .on_click(cx.listener(|this, _, _, cx| this.start_kill(KillMode::Query, cx))),
             );
         }
         bar = bar.child(
-            Button::new("act-kill-c")
-                .danger()
+            btn::secondary("act-kill-c")
+                .text_color(t.red_text)
                 .label(t!("act.kill_session").to_string())
                 .disabled(s.mine)
                 .on_click(cx.listener(|this, _, _, cx| this.start_kill(KillMode::Connection, cx))),
@@ -736,7 +737,7 @@ impl ActivityPage {
                     .border_b_1()
                     .border_color(t.ln)
                     .child(
-                        Button::new("act-copy-all")
+                        btn::secondary("act-copy-all")
                             .label(t!("act.copy_all").to_string())
                             .disabled(ix.is_empty())
                             .on_click(cx.listener(move |_, _, _, cx| Self::copy(all.clone(), cx))),

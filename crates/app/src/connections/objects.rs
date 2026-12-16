@@ -25,11 +25,10 @@ struct Page {
     busy: bool,
 }
 use crate::ui::menu::{ContextMenuExt as _, PopupMenu};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _, Size, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -281,8 +280,6 @@ pub fn kind_label(kind: DbObjectKind) -> String {
 /// Tree node icon size and the gap between a row's icon and its text (every row kind).
 const NODE_ICON: f32 = 14.0;
 const ROW_GAP: f32 = 4.0;
-/// Button box whose icon (0.75 x) is NODE_ICON, so the row actions match the node icons.
-const ACTION_BTN: f32 = NODE_ICON / 0.75;
 
 const TREE_CAP: u32 = 1000;
 /// Rows a folder can grow to with "load more"; beyond that the filter finds the rest.

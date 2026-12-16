@@ -14,7 +14,6 @@ use crate::shell::scale::*;
 use crate::shell::*;
 use crate::ui::menu::Tick;
 use er_diagram::{Density, Depth, EdgeStyle};
-use gpui_kit::component::Disableable as _;
 
 /// Below this header width the labelled tools show their icon only.
 const HEAD_COMPACT_W: f32 = 1080.0;
@@ -29,29 +28,20 @@ fn head_bucket(w: f32) -> (bool, bool) {
 
 /// A ghost 28 px toolbar button: icon and label, or the icon alone (label in
 /// the tooltip) when `compact`.
-fn tool_button(
-    id: &'static str,
-    icon: &'static str,
-    label: String,
-    compact: bool,
-    cx: &App,
-) -> Button {
-    let b = Button::new(id)
-        .ghost()
-        .small()
-        .h(px(H_CONTROL))
-        .icon(crate::shell::icons::icon(icon).size(px(14.)))
-        .tooltip(label.clone());
+fn tool_button(id: &'static str, icon: &'static str, label: String, compact: bool) -> btn::Btn {
     if compact {
-        b.w(px(H_CONTROL))
+        btn::icon(id, crate::shell::icons::icon(icon)).tooltip(label)
     } else {
-        b.px(px(S4)).child(bar_text(label, TX_BASE, cx))
+        btn::ghost(id)
+            .icon(crate::shell::icons::icon(icon))
+            .label(label.clone())
+            .tooltip(label)
     }
 }
 
 /// A run of tools that belong together.
 fn group() -> Div {
-    h_flex().flex_none().gap(px(S1)).items_center()
+    h_flex().flex_none().gap(px(S2)).items_center()
 }
 
 impl Locus {
@@ -221,25 +211,21 @@ impl Locus {
             .when(self.can_pop_out(tab, cx), |h| {
                 h.child(self.pop_out_button(cx)).child(sep())
             })
-            .child(
-                ib(
-                    "panel-toggle",
-                    crate::shell::icons::icon("panel-right"),
-                    H_CONTROL,
-                    self.right_panel.is_some(),
-                    cx,
+            .when(!self.viewer, |h| {
+                h.child(
+                    btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
+                        .selected(self.right_panel.is_some())
+                        .tooltip(t!("shell.right_panel").into_owned())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let p = if this.right_panel.is_some() {
+                                None
+                            } else {
+                                Some(RightPanel::Schema)
+                            };
+                            this.set_right_panel(p, cx);
+                        })),
                 )
-                .when(self.viewer, |d| d.hidden())
-                .tooltip(tip(t!("shell.right_panel").into_owned()))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let p = if this.right_panel.is_some() {
-                        None
-                    } else {
-                        Some(RightPanel::Schema)
-                    };
-                    this.set_right_panel(p, cx);
-                })),
-            );
+            });
         tools.test_support().into_any_element()
     }
 
@@ -261,7 +247,6 @@ impl Locus {
             "download",
             t!("erv3.export").to_string(),
             compact,
-            cx,
         )
         .disabled(!loaded)
         .dropdown_menu(move |menu, _, _| {
@@ -323,13 +308,9 @@ impl Locus {
         if let Some(d) = depth {
             let weak = tab.downgrade();
             g = g.child(
-                Button::new("er-depth")
-                    .ghost()
-                    .small()
-                    .h(px(H_CONTROL))
-                    .px(px(S4))
+                btn::ghost("er-depth")
+                    .label(depth_label(d))
                     .dropdown_caret(true)
-                    .child(bar_text(depth_label(d), TX_BASE, cx))
                     .tooltip(t!("erv3.depth_hint").to_string())
                     .dropdown_menu(move |mut menu, _, _| {
                         for opt in [Depth::Hops(1), Depth::Hops(2), Depth::All] {
@@ -355,7 +336,6 @@ impl Locus {
                     "schema",
                     t!("erv3.show_whole").to_string(),
                     compact,
-                    cx,
                 )
                 .on_click(move |_, _, cx| tab.update(cx, |t, cx| t.diagram_show_whole(cx))),
             );
@@ -368,7 +348,6 @@ impl Locus {
                     "eye",
                     t!("erv3.show_hidden").to_string(),
                     compact,
-                    cx,
                 )
                 .on_click(move |_, _, cx| tab.update(cx, |t, cx| t.diagram_show_hidden(cx))),
             );
@@ -383,15 +362,9 @@ impl Locus {
         let (t_out, t_in, t_fit) = (tab.clone(), tab.clone(), tab.clone());
         group()
             .child(
-                ib(
-                    "er-zoom-out",
-                    crate::shell::icons::icon("minus"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("erv3.zoom_out").into_owned()))
-                .on_click(move |_, _, cx| t_out.update(cx, |t, cx| t.diagram_zoom(-1, cx))),
+                btn::icon("er-zoom-out", crate::shell::icons::icon("minus"))
+                    .tooltip(t!("erv3.zoom_out").into_owned())
+                    .on_click(move |_, _, cx| t_out.update(cx, |t, cx| t.diagram_zoom(-1, cx))),
             )
             .child(
                 h_flex()
@@ -408,26 +381,14 @@ impl Locus {
                     )),
             )
             .child(
-                ib(
-                    "er-zoom-in",
-                    crate::shell::icons::icon("plus"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("erv3.zoom_in").into_owned()))
-                .on_click(move |_, _, cx| t_in.update(cx, |t, cx| t.diagram_zoom(1, cx))),
+                btn::icon("er-zoom-in", crate::shell::icons::icon("plus"))
+                    .tooltip(t!("erv3.zoom_in").into_owned())
+                    .on_click(move |_, _, cx| t_in.update(cx, |t, cx| t.diagram_zoom(1, cx))),
             )
             .child(
-                ib(
-                    "er-fit",
-                    crate::shell::icons::icon("maximize"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("t2.diagram_fit_tip").into_owned()))
-                .on_click(move |_, _, cx| t_fit.update(cx, |t, cx| t.diagram_fit(cx))),
+                btn::icon("er-fit", crate::shell::icons::icon("maximize"))
+                    .tooltip(t!("t2.diagram_fit_tip").into_owned())
+                    .on_click(move |_, _, cx| t_fit.update(cx, |t, cx| t.diagram_fit(cx))),
             )
     }
 
@@ -442,26 +403,16 @@ impl Locus {
         let (t_auto, t_reload) = (tab.clone(), tab.clone());
         let mut g = group()
             .child(
-                ib(
-                    "er-arrange",
-                    crate::shell::icons::icon("workflow"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("erv3.arrange").into_owned()))
-                .on_click(move |_, _, cx| t_auto.update(cx, |t, cx| t.diagram_auto_arrange(cx))),
+                btn::icon("er-arrange", crate::shell::icons::icon("workflow"))
+                    .tooltip(t!("erv3.arrange").into_owned())
+                    .on_click(move |_, _, cx| {
+                        t_auto.update(cx, |t, cx| t.diagram_auto_arrange(cx))
+                    }),
             )
             .child(
-                ib(
-                    "er-reload",
-                    crate::shell::icons::icon("refresh"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("erv3.reload_tip").into_owned()))
-                .on_click(move |_, _, cx| t_reload.update(cx, |t, cx| t.reload_diagram(cx))),
+                btn::icon("er-reload", crate::shell::icons::icon("refresh"))
+                    .tooltip(t!("erv3.reload_tip").into_owned())
+                    .on_click(move |_, _, cx| t_reload.update(cx, |t, cx| t.reload_diagram(cx))),
             );
         let (density, minimap) = {
             let tr = tab.read(cx);
@@ -477,78 +428,65 @@ impl Locus {
         let (inferred, groups, _) = tab.read(cx).diagram_insights(cx).unwrap_or_default();
         g = g
             .child(
-                ib(
-                    "er-join-path",
-                    crate::shell::icons::icon("link"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("erv3.join_path_tip").into_owned()))
-                .on_click(move |_, _, cx| t_join.update(cx, |t, cx| t.diagram_join_path(cx))),
+                btn::icon("er-join-path", crate::shell::icons::icon("link"))
+                    .tooltip(t!("erv3.join_path_tip").into_owned())
+                    .on_click(move |_, _, cx| t_join.update(cx, |t, cx| t.diagram_join_path(cx))),
             )
             .child(
-                tool_button(
-                    "er-view",
-                    "layers",
-                    t!("erv3.view").to_string(),
-                    compact,
-                    cx,
-                )
-                .dropdown_menu(move |mut menu, _, _| {
-                    menu = menu.item(crate::ui::menu::head(t!("erv3.density").to_string()));
-                    for opt in [Density::Full, Density::Keys, Density::Header] {
-                        let weak = weak.clone();
-                        menu = menu.item(
-                            crate::ui::menu::new(density_label(opt))
-                                .tick(d == opt)
-                                .on_click(move |_, _, cx| {
-                                    let _ = weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
-                                }),
-                        );
-                    }
-                    menu = menu
-                        .separator()
-                        .item(crate::ui::menu::head(t!("erv3.edge_style").to_string()));
-                    for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
-                        let weak = weak.clone();
-                        menu = menu.item(
-                            crate::ui::menu::new(edge_label(opt))
-                                .tick(style == opt)
-                                .on_click(move |_, _, cx| {
-                                    let _ =
-                                        weak.update(cx, |t, cx| t.diagram_set_edge_style(opt, cx));
-                                }),
-                        );
-                    }
-                    let (w1, w2) = (weak.clone(), weak.clone());
-                    menu.separator()
-                        .item(
-                            crate::ui::menu::new(t!("erv3.show_inferred").to_string())
-                                .tick(inferred)
-                                .on_click(move |_, _, cx| {
-                                    let _ = w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
-                                }),
-                        )
-                        .item(
-                            crate::ui::menu::new(t!("erv3.color_groups").to_string())
-                                .tick(groups)
-                                .on_click(move |_, _, cx| {
-                                    let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));
-                                }),
-                        )
-                }),
+                tool_button("er-view", "layers", t!("erv3.view").to_string(), compact)
+                    .dropdown_menu(move |mut menu, _, _| {
+                        menu = menu.item(crate::ui::menu::head(t!("erv3.density").to_string()));
+                        for opt in [Density::Full, Density::Keys, Density::Header] {
+                            let weak = weak.clone();
+                            menu = menu.item(
+                                crate::ui::menu::new(density_label(opt))
+                                    .tick(d == opt)
+                                    .on_click(move |_, _, cx| {
+                                        let _ =
+                                            weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
+                                    }),
+                            );
+                        }
+                        menu = menu
+                            .separator()
+                            .item(crate::ui::menu::head(t!("erv3.edge_style").to_string()));
+                        for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
+                            let weak = weak.clone();
+                            menu = menu.item(
+                                crate::ui::menu::new(edge_label(opt))
+                                    .tick(style == opt)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = weak
+                                            .update(cx, |t, cx| t.diagram_set_edge_style(opt, cx));
+                                    }),
+                            );
+                        }
+                        let (w1, w2) = (weak.clone(), weak.clone());
+                        menu.separator()
+                            .item(
+                                crate::ui::menu::new(t!("erv3.show_inferred").to_string())
+                                    .tick(inferred)
+                                    .on_click(move |_, _, cx| {
+                                        let _ =
+                                            w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
+                                    }),
+                            )
+                            .item(
+                                crate::ui::menu::new(t!("erv3.color_groups").to_string())
+                                    .tick(groups)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));
+                                    }),
+                            )
+                    }),
             )
             .child(
-                ib(
-                    "er-minimap",
-                    crate::shell::icons::icon("map"),
-                    H_CONTROL,
-                    minimap,
-                    cx,
-                )
-                .tooltip(tip(t!("erv3.minimap").into_owned()))
-                .on_click(move |_, _, cx| t_mm.update(cx, |t, cx| t.diagram_toggle_minimap(cx))),
+                btn::icon("er-minimap", crate::shell::icons::icon("map"))
+                    .selected(minimap)
+                    .tooltip(t!("erv3.minimap").into_owned())
+                    .on_click(move |_, _, cx| {
+                        t_mm.update(cx, |t, cx| t.diagram_toggle_minimap(cx))
+                    }),
             );
         g
     }

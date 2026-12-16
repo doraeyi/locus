@@ -48,7 +48,7 @@ impl Locus {
             .px(px(crate::shell::scale::S4))
             .gap(px(crate::shell::scale::S3))
             .items_center()
-            .rounded_full()
+            .rounded(px(crate::shell::scale::R_SM))
             .bg(bg)
             .text_color(fg)
             .font_weight(FontWeight::MEDIUM)
@@ -115,20 +115,11 @@ impl Locus {
                     ),
                 )
                 .child(
-                    div()
-                        .id("prodbar-link")
-                        .flex_none()
-                        .h(px(crate::shell::scale::H_COMPACT))
-                        .px(px(crate::shell::scale::S4))
-                        .flex()
-                        .items_center()
-                        .rounded(px(crate::shell::scale::R_SM))
-                        .border_1()
+                    btn::secondary("prodbar-link")
+                        .compact()
                         .border_color(fg)
-                        .cursor_pointer()
-                        .hover(|s| s.bg(t.hv))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(
+                        .text_color(fg)
+                        .label(
                             if locked {
                                 t!("prod.bar_unlock")
                             } else {

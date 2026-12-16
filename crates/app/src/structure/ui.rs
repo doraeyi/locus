@@ -694,28 +694,28 @@ impl QueryTab {
                     .overflow_hidden()
                     .child(Editor::new(&editor).bordered(false).h_full())
                     .child(
-                        crate::shell::style::ib(
-                            "st-copy-ddl",
-                            crate::shell::icons::icon("copy"),
-                            H_CONTROL,
-                            false,
-                            cx,
-                        )
-                        .absolute()
-                        .top(px(S3))
-                        .invisible()
-                        .group_hover("st-ddl", |s| s.visible())
-                        .right(px(S6))
-                        .border_1()
-                        .border_color(t.ln)
-                        .bg(cx.theme().background)
-                        .tooltip(crate::shell::style::tip(
-                            t!("structure.copy_ddl").into_owned(),
-                        ))
-                        .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                            crate::shell::toast::show(t!("structure.copied").to_string(), cx);
-                        }),
+                        div()
+                            .absolute()
+                            .top(px(S3))
+                            .right(px(S6))
+                            .invisible()
+                            .group_hover("st-ddl", |s| s.visible())
+                            .rounded(px(R_SM))
+                            .bg(cx.theme().background)
+                            .child(
+                                btn::icon("st-copy-ddl", crate::shell::icons::icon("copy"))
+                                    .secondary()
+                                    .tooltip(t!("structure.copy_ddl").into_owned())
+                                    .on_click(move |_, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            text.clone(),
+                                        ));
+                                        crate::shell::toast::show(
+                                            t!("structure.copied").to_string(),
+                                            cx,
+                                        );
+                                    }),
+                            ),
                     )
                     .into_any_element()
             }
@@ -784,9 +784,7 @@ impl Locus {
             .child(crumb)
             // ALTER would sit here, left of Refresh.
             .child(
-                Button::new("st-refresh")
-                    .ghost()
-                    .small()
+                btn::ghost("st-refresh")
                     .label(t!("structure.refresh").to_string())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.load_structure(tab2.clone(), true, window, cx)

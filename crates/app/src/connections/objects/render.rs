@@ -143,10 +143,8 @@ impl ObjectTree {
                         .invisible()
                         .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
                         .child(
-                            Button::new(("conn-diagram", ix))
-                                .ghost()
-                                .with_size(Size::Size(px(ACTION_BTN)))
-                                .icon(IconName::Network)
+                            crate::shell::btn::icon(("conn-diagram", ix), IconName::Network)
+                                .compact()
                                 .tooltip(t!("erv3.conn_open").to_string())
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.stop_propagation();
@@ -195,10 +193,8 @@ impl ObjectTree {
             )
             .child(div().flex_1().min_w_0().truncate().child(schema.clone()))
             .child(
-                Button::new(("diagram", ix))
-                    .ghost()
-                    .with_size(Size::Size(px(ACTION_BTN)))
-                    .icon(IconName::Network)
+                crate::shell::btn::icon(("diagram", ix), IconName::Network)
+                    .compact()
                     .tooltip(t!("diagram.open").to_string())
                     .on_click(cx.listener(move |t, _, _, cx| {
                         cx.stop_propagation();
@@ -388,27 +384,28 @@ impl ObjectTree {
                     .invisible()
                     .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
                     .child(
-                        Button::new(("structure", ix))
-                            .ghost()
-                            .with_size(Size::Size(px(ACTION_BTN)))
-                            .icon(crate::shell::icons::icon("table-properties"))
-                            .tooltip(t!("structure.open").to_string())
-                            .on_click(cx.listener(move |t, _, _, cx| {
-                                cx.stop_propagation();
-                                if let Some((
-                                    _,
-                                    Row::Object {
-                                        conn, schema, obj, ..
-                                    },
-                                )) = t.rows.get(ix).cloned()
-                                {
-                                    cx.emit(ObjectsEvent::ShowStructure {
-                                        conn_id: conn,
-                                        schema,
-                                        table: obj.name,
-                                    });
-                                }
-                            })),
+                        crate::shell::btn::icon(
+                            ("structure", ix),
+                            crate::shell::icons::icon("table-properties"),
+                        )
+                        .compact()
+                        .tooltip(t!("structure.open").to_string())
+                        .on_click(cx.listener(move |t, _, _, cx| {
+                            cx.stop_propagation();
+                            if let Some((
+                                _,
+                                Row::Object {
+                                    conn, schema, obj, ..
+                                },
+                            )) = t.rows.get(ix).cloned()
+                            {
+                                cx.emit(ObjectsEvent::ShowStructure {
+                                    conn_id: conn,
+                                    schema,
+                                    table: obj.name,
+                                });
+                            }
+                        })),
                     ),
             )
             .child(
@@ -417,10 +414,8 @@ impl ObjectTree {
                     .invisible()
                     .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
                     .child(
-                        Button::new(("relations", ix))
-                            .ghost()
-                            .with_size(Size::Size(px(ACTION_BTN)))
-                            .icon(IconName::Network)
+                        crate::shell::btn::icon(("relations", ix), IconName::Network)
+                            .compact()
                             .tooltip(t!("diagram.relations").to_string())
                             .on_click(cx.listener(move |t, _, _, cx| {
                                 cx.stop_propagation();

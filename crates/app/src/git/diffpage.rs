@@ -238,18 +238,12 @@ impl DiffPage {
             .child(div().flex_1())
             .child(seg(items, cx))
             .child(
-                ib(
-                    "git-diff-reload",
-                    crate::shell::icons::icon("refresh"),
-                    H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("git.refresh").into_owned()))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.load(cx);
-                    this.git.update(cx, |g, cx| g.refresh(cx));
-                })),
+                btn::icon("git-diff-reload", crate::shell::icons::icon("refresh"))
+                    .tooltip(t!("git.refresh").into_owned())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.load(cx);
+                        this.git.update(cx, |g, cx| g.refresh(cx));
+                    })),
             )
             .into_any_element()
     }

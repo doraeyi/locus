@@ -251,17 +251,16 @@ impl Locus {
                         )
                         .child(
                             h_flex()
+                                .items_center()
                                 .gap(px(S4))
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("cf-cancel")
-                                        .h(px(H_ROW))
+                                    btn::secondary("cf-cancel")
                                         .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("cf-reload")
-                                        .h(px(H_ROW))
+                                    btn::secondary("cf-reload")
                                         .label(t!("routines.reload").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);
@@ -272,9 +271,7 @@ impl Locus {
                                         }),
                                 )
                                 .child(
-                                    Button::new("cf-overwrite")
-                                        .h(px(H_ROW))
-                                        .primary()
+                                    btn::danger("cf-overwrite")
                                         .label(t!("routines.overwrite").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);
@@ -375,18 +372,16 @@ impl Locus {
                         .child(Input::new(&typed).px(px(S5)))
                         .child(
                             h_flex()
+                                .items_center()
                                 .gap(px(S4))
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("sh-cancel")
-                                        .h(px(H_ROW))
+                                    btn::secondary("sh-cancel")
                                         .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("sh-go")
-                                        .h(px(H_ROW))
-                                        .primary()
+                                    btn::primary("sh-go")
                                         .disabled(!ok)
                                         .label(t!("routines.compile").to_string())
                                         .on_click(move |_, window, cx| go_click(window, cx)),
@@ -433,18 +428,16 @@ impl Locus {
                         )
                         .child(
                             h_flex()
+                                .items_center()
                                 .gap(px(S4))
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("dc-cancel")
-                                        .h(px(H_ROW))
+                                    btn::secondary("dc-cancel")
                                         .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("dc-go")
-                                        .h(px(H_ROW))
-                                        .primary()
+                                    btn::primary("dc-go")
                                         .label(t!("routines.save").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);

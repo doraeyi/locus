@@ -291,20 +291,13 @@ impl Locus {
                     .opacity(if focused && !dirty { 0.7 } else { 0.0 })
                     .group_hover(group.clone(), |s| s.opacity(1.0))
                     .child(
-                        ib(
-                            ("close-tab", i),
-                            crate::shell::icons::icon("close"),
-                            scale::H_COMPACT,
-                            false,
-                            cx,
-                        )
-                        .tooltip(tip(t!("tab.close").into_owned()))
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
+                        btn::icon(("close-tab", i), crate::shell::icons::icon("close"))
+                            .compact()
+                            .tooltip(t!("tab.close").into_owned())
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.close_tab(&close_id, window, cx);
-                            },
-                        )),
+                            })),
                     ),
             )
     }
@@ -405,20 +398,20 @@ impl Locus {
                     .child(group_label(name, on, zoomed, n, segs, cx)),
             )
             .child(
-                ib(
+                btn::icon(
                     SharedString::from(format!("grp-open-{gid}")),
                     crate::shell::icons::icon(if open { "caret-down" } else { "chevron-right" }),
-                    22.,
-                    false,
-                    cx,
                 )
+                .compact()
                 .mr(px(scale::S2))
-                .tooltip(tip(if open {
-                    t!("split2.collapse")
-                } else {
-                    t!("split2.expand")
-                }
-                .into_owned()))
+                .tooltip(
+                    if open {
+                        t!("split2.collapse")
+                    } else {
+                        t!("split2.expand")
+                    }
+                    .into_owned(),
+                )
                 .on_click({
                     let g = gid_s.clone();
                     cx.listener(move |this, _, _, cx| {
@@ -600,20 +593,13 @@ impl Locus {
                                 .child(c.name.clone())
                         }))
                         .child(
-                            ib(
-                                ("seg-close", ix),
-                                crate::shell::icons::icon("close"),
-                                scale::H_COMPACT,
-                                false,
-                                cx,
-                            )
-                            .tooltip(tip(t!("pane.unsplit").into_owned()))
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
+                            btn::icon(("seg-close", ix), crate::shell::icons::icon("close"))
+                                .compact()
+                                .tooltip(t!("pane.unsplit").into_owned())
+                                .on_click(cx.listener(move |this, _, window, cx| {
                                     cx.stop_propagation();
                                     this.unsplit_tab(&i1, window, cx);
-                                },
-                            )),
+                                })),
                         )
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.show_tab(&i2, window, cx)),

@@ -347,23 +347,11 @@ impl QueryTab {
         }
         if fit.hidden > 0 {
             left = left.child(
-                // Same height and padding as a tab, tab-label font, 14 px chevron; the default
-                // button size keeps the menu at the normal row size.
-                Button::new("tabs-more")
-                    .ghost()
+                crate::shell::btn::ghost("tabs-more")
+                    .compact()
                     .flex_none()
-                    .h(px(H_ROW + S2))
-                    .min_w(px(28.))
-                    .px(px(S5))
-                    .rounded(px(0.))
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(S2))
-                            .text_size(px(TX_BASE))
-                            .child(crate::shell::icons::icon("chevron-down").size(px(14.)))
-                            .child(format!("+{}", fit.hidden)),
-                    )
+                    .icon(crate::shell::icons::icon("chevron-down"))
+                    .label(format!("+{}", fit.hidden))
                     .tooltip(t!("results.all_results").to_string())
                     .dropdown_menu(move |mut menu, _, _| {
                         for (act, label, count, on) in list.clone() {
@@ -409,12 +397,17 @@ impl QueryTab {
     ) -> Stateful<Div> {
         let has_data = matches!(pane, Pane::Data(_));
         let tool = |id: &'static str, icon: &str, label: String, tip: String| {
-            let b = Button::new(id)
-                .ghost()
-                .flex_none()
-                .icon(crate::shell::icons::icon(icon).size(px(14.)))
-                .tooltip(tip);
-            if compact { b } else { b.label(label) }
+            if compact {
+                crate::shell::btn::icon(id, crate::shell::icons::icon(icon))
+                    .compact()
+                    .tooltip(tip)
+            } else {
+                crate::shell::btn::ghost(id)
+                    .compact()
+                    .icon(crate::shell::icons::icon(icon))
+                    .label(label)
+                    .tooltip(tip)
+            }
         };
         if has_data {
             strip = self.strip_filter(strip, cx);
@@ -522,10 +515,8 @@ impl QueryTab {
             _ => None,
         };
         strip.child(
-            Button::new("tools-more")
-                .ghost()
-                .flex_none()
-                .icon(crate::shell::icons::icon("more").size(px(14.)))
+            crate::shell::btn::icon("tools-more", crate::shell::icons::icon("more"))
+                .compact()
                 .tooltip(t!("results.more_actions").to_string())
                 .dropdown_menu(move |mut menu, _, _| {
                     if let Some(conn) = conn.clone() {

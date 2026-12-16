@@ -331,16 +331,16 @@ pub fn prompt(
         dialog.title(title.clone()).w(px(W_DLG_M)).child(
             body.child(
                 h_flex()
-                    .gap_2()
+                    .items_center()
+                    .gap(px(S4))
                     .child(div().flex_1())
                     .child(
-                        Button::new("redis-prompt-cancel")
+                        btn::secondary("redis-prompt-cancel")
                             .label(t!("common.cancel").to_string())
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
-                        Button::new("redis-prompt-ok")
-                            .primary()
+                        btn::primary("redis-prompt-ok")
                             .label(ok_label.clone())
                             .on_click(move |_, window, cx| {
                                 let values: Vec<String> =
@@ -366,18 +366,23 @@ pub fn confirm(
 ) {
     window.open_pop_dialog(cx, move |dialog, _, _| {
         let ok = ok.clone();
-        let mut b = Button::new("redis-confirm-ok").label(ok_label.clone());
-        b = if danger { b.danger() } else { b.primary() };
+        let b = if danger {
+            btn::danger("redis-confirm-ok")
+        } else {
+            btn::primary("redis-confirm-ok")
+        }
+        .label(ok_label.clone());
         dialog.title(title.clone()).w(px(W_DLG_S)).child(
             v_flex()
                 .gap_3()
                 .child(div().text_sm().whitespace_normal().child(body.clone()))
                 .child(
                     h_flex()
-                        .gap_2()
+                        .items_center()
+                        .gap(px(S4))
                         .child(div().flex_1())
                         .child(
-                            Button::new("redis-confirm-cancel")
+                            btn::secondary("redis-confirm-cancel")
                                 .label(t!("common.cancel").to_string())
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )

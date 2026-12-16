@@ -1,6 +1,5 @@
 use super::*;
 use gpui_kit::component::Icon;
-use gpui_kit::component::{Disableable as _, Selectable as _};
 use std::ops::Range;
 
 impl KeyView {
@@ -144,28 +143,18 @@ impl KeyView {
             // A set row has no dialog to open: its member is edited in the cell.
             .when(editable && !matches!(self.body, Body::Set { .. }), |d| {
                 d.child(
-                    ib(
-                        ("redis-edit", ix),
-                        crate::shell::icons::icon("pencil"),
-                        22.,
-                        false,
-                        cx,
-                    )
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.edit_row(ix, window, cx)),
-                    ),
+                    btn::icon(("redis-edit", ix), crate::shell::icons::icon("pencil"))
+                        .compact()
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.edit_row(ix, window, cx)),
+                        ),
                 )
             })
             .when(removable, |d| {
                 d.child(
-                    ib(
-                        ("redis-del", ix),
-                        crate::shell::icons::icon("close"),
-                        22.,
-                        false,
-                        cx,
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| this.delete_row(ix, cx))),
+                    btn::icon(("redis-del", ix), crate::shell::icons::icon("close"))
+                        .compact()
+                        .on_click(cx.listener(move |this, _, _, cx| this.delete_row(ix, cx))),
                 )
             })
             .into_any_element()
@@ -252,12 +241,9 @@ impl KeyView {
                 .text_color(t.tx2)
                 .child(text)
         };
-        let acts = |id: &'static str, icon: Icon, tip_text: String, danger: bool, cx: &App| {
-            let mut b = ib(id, icon, H_CONTROL, false, cx).tooltip(tip(tip_text));
-            if danger {
-                b = b.text_color(t.red_text);
-            }
-            b
+        let acts = |id: &'static str, icon: Icon, tip_text: String, danger: bool| {
+            let b = btn::icon(id, icon).tooltip(tip_text);
+            if danger { b.text_color(t.red_text) } else { b }
         };
         let write_tip = |s: String| {
             if locked {
@@ -292,7 +278,6 @@ impl KeyView {
                     crate::shell::icons::icon("refresh"),
                     t!("redis.refresh").into_owned(),
                     false,
-                    cx,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
             )
@@ -303,7 +288,6 @@ impl KeyView {
                         crate::shell::icons::icon("copy"),
                         t!("redis2.copy_name").into_owned(),
                         false,
-                        cx,
                     )
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(this.key.clone()))
@@ -315,9 +299,7 @@ impl KeyView {
                         crate::shell::icons::icon("trash"),
                         write_tip(t!("redis.delete").into_owned()),
                         true,
-                        cx,
                     )
-                    .when(locked, |d| d.opacity(0.45))
                     .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
                 )
             });
@@ -381,39 +363,43 @@ impl KeyView {
     /// Type-specific tool row.
     fn render_tools(&self, len: u64, cx: &mut Context<Self>) -> Option<AnyElement> {
         let t = crate::shell::theme::tokens(cx);
-        let btn = |id: &'static str, label: String| Button::new(id).label(label);
         let mode = self.mode;
         let dirty = self.is_dirty(cx);
         match &self.body {
             Body::Str { .. } => Some(
                 h_flex()
-                    .gap(px(S4))
+                    .gap(px(S2))
                     .items_center()
                     .child(
-                        btn("redis-s-auto", t!("redis.fmt_auto").into_owned())
+                        btn::ghost("redis-s-auto")
+                            .label(t!("redis.fmt_auto").into_owned())
                             .selected(mode == StrMode::Auto)
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.set_mode(StrMode::Auto, cx)),
                             ),
                     )
                     .child(
-                        btn("redis-s-raw", t!("redis.fmt_raw").into_owned())
+                        btn::ghost("redis-s-raw")
+                            .label(t!("redis.fmt_raw").into_owned())
                             .selected(mode == StrMode::Raw)
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.set_mode(StrMode::Raw, cx)),
                             ),
                     )
                     .child(
-                        btn("redis-s-hex", "Hex".into())
+                        btn::ghost("redis-s-hex")
+                            .label("Hex")
                             .selected(mode == StrMode::Hex)
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.set_mode(StrMode::Hex, cx)),
                             ),
                     )
                     .child(
-                        btn("redis-s-viewer", t!("viewer2.open").into_owned()).on_click(
-                            cx.listener(|this, _, window, cx| this.open_viewer(window, cx)),
-                        ),
+                        btn::secondary("redis-s-viewer")
+                            .label(t!("viewer2.open").into_owned())
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.open_viewer(window, cx)),
+                            ),
                     )
                     .child(div().flex_1())
                     .when(len as usize > STR_MAX, |h| {
@@ -428,8 +414,8 @@ impl KeyView {
                     // values keep the dialog, which explains why they cannot be edited.
                     .when(self.text.is_none(), |h| {
                         h.child(
-                            btn("redis-s-edit", t!("redis.edit_value").into_owned())
-                                .primary()
+                            btn::primary("redis-s-edit")
+                                .label(t!("redis.edit_value").into_owned())
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.edit_string(window, cx)),
                                 ),
@@ -445,7 +431,8 @@ impl KeyView {
                             )
                         })
                         .child(
-                            btn("redis-s-revert", t!("redis2.revert").into_owned())
+                            btn::secondary("redis-s-revert")
+                                .label(t!("redis2.revert").into_owned())
                                 .disabled(!dirty)
                                 .tooltip(t!("redis2.revert_tip").to_string())
                                 .on_click(cx.listener(|this, _, window, cx| {
@@ -453,8 +440,8 @@ impl KeyView {
                                 })),
                         )
                         .child(
-                            btn("redis-s-save", t!("redis.save").into_owned())
-                                .primary()
+                            btn::primary("redis-s-save")
+                                .label(t!("redis.save").into_owned())
                                 .disabled(!dirty)
                                 .on_click(cx.listener(|this, _, _, cx| this.save_string(cx))),
                         )
@@ -463,20 +450,25 @@ impl KeyView {
             ),
             Body::List { .. } => Some(
                 h_flex()
-                    .gap(px(S4))
+                    .gap(px(S2))
+                    .items_center()
                     .child(
-                        btn("redis-l-head", t!("redis.push_head").into_owned()).on_click(
-                            cx.listener(|this, _, window, cx| this.push_head(window, cx)),
-                        ),
+                        btn::secondary("redis-l-head")
+                            .label(t!("redis.push_head").into_owned())
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.push_head(window, cx)),
+                            ),
                     )
                     .child(
-                        btn("redis-l-tail", t!("redis.push_tail").into_owned())
+                        btn::secondary("redis-l-tail")
+                            .label(t!("redis.push_tail").into_owned())
                             .on_click(cx.listener(|this, _, window, cx| this.add_item(window, cx))),
                     )
                     .into_any_element(),
             ),
             Body::Hash { .. } | Body::Set { .. } | Body::Zset { .. } => Some(
-                btn("redis-add", t!("redis.add").into_owned())
+                btn::secondary("redis-add")
+                    .label(t!("redis.add").into_owned())
                     .on_click(cx.listener(|this, _, window, cx| this.add_item(window, cx)))
                     .into_any_element(),
             ),
@@ -554,23 +546,24 @@ impl KeyView {
     /// Pager: list / zset by index range, the others load more.
     fn render_pager(&self, n: usize, len: u64, cx: &mut Context<Self>) -> Option<AnyElement> {
         let t = crate::shell::theme::tokens(cx);
-        let btn = |id: &'static str, label: String| Button::new(id).label(label);
         match &self.body {
             Body::List { .. } | Body::Zset { .. } => {
                 let (from, to) = (self.page * PAGE + 1, (self.page * PAGE + n as u64).min(len));
                 Some(
                     h_flex()
-                        .gap(px(S4))
+                        .gap(px(S2))
                         .items_center()
                         .child(
-                            btn("redis-prev", "<".into())
+                            btn::icon("redis-prev", crate::shell::icons::icon("chevron-left"))
+                                .compact()
                                 .disabled(self.page == 0)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.goto_page(this.page.saturating_sub(1), cx)
                                 })),
                         )
                         .child(
-                            btn("redis-next", ">".into())
+                            btn::icon("redis-next", crate::shell::icons::icon("chevron-right"))
+                                .compact()
                                 .disabled((self.page + 1) * PAGE >= len)
                                 .on_click(
                                     cx.listener(|this, _, _, cx| this.goto_page(this.page + 1, cx)),
@@ -596,7 +589,9 @@ impl KeyView {
                     .items_center()
                     .when(!*done, |h| {
                         h.child(
-                            btn("redis-more", t!("redis.load_more").into_owned())
+                            btn::secondary("redis-more")
+                                .compact()
+                                .label(t!("redis.load_more").into_owned())
                                 .on_click(cx.listener(|this, _, _, cx| this.load_more(cx))),
                         )
                     })

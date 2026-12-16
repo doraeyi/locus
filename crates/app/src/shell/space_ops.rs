@@ -137,18 +137,26 @@ impl Locus {
                                 .child(t!("space.delete_body").to_string()),
                         )
                         .child(
-                            h_flex().gap_2().child(div().flex_1()).child(
-                                Button::new("delete-space-confirm")
-                                    .danger()
-                                    .small()
-                                    .label(t!("space.delete").to_string())
-                                    .on_click(move |_, window, cx| {
-                                        window.close_dialog(cx);
-                                        let _ = me.update(cx, |this, cx| {
-                                            this.delete_space(i, window, cx)
-                                        });
-                                    }),
-                            ),
+                            h_flex()
+                                .gap(px(scale::S4))
+                                .items_center()
+                                .child(div().flex_1())
+                                .child(
+                                    btn::secondary("delete-space-cancel")
+                                        .label(t!("conn.cancel").to_string())
+                                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                                )
+                                .child(
+                                    btn::danger("delete-space-confirm")
+                                        .icon(trash_icon())
+                                        .label(t!("space.delete").to_string())
+                                        .on_click(move |_, window, cx| {
+                                            window.close_dialog(cx);
+                                            let _ = me.update(cx, |this, cx| {
+                                                this.delete_space(i, window, cx)
+                                            });
+                                        }),
+                                ),
                         ),
                 )
         });

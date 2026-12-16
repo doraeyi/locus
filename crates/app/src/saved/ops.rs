@@ -213,17 +213,15 @@ impl Locus {
                 .child(
                     h_flex()
                         .gap(px(S4))
+                        .items_center()
                         .child(div().flex_1())
                         .child(
-                            Button::new("sqd-cancel")
-                                .h(px(H_ROW))
+                            btn::secondary("sqd-cancel")
                                 .label(t!("common.cancel").to_string())
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("sqd-save")
-                                .h(px(H_ROW))
-                                .primary()
+                            btn::primary("sqd-save")
                                 .label(t!("common.save").to_string())
                                 .on_click(move |_, window, cx| save_btn(window, cx)),
                         ),

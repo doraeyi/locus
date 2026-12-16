@@ -1,5 +1,4 @@
 use super::*;
-use gpui_kit::component::Size;
 use std::ops::Range;
 
 impl GitPanel {
@@ -50,10 +49,8 @@ impl GitPanel {
         };
         let gname = SharedString::from(format!("git-grow-{ix}"));
         let all_btn = |id: &'static str, icon: &'static str, tipk: &'static str| {
-            Button::new((id, ix))
-                .ghost()
-                .with_size(Size::Size(px(ACTION_BTN)))
-                .icon(crate::shell::icons::icon(icon))
+            btn::icon((id, ix), crate::shell::icons::icon(icon))
+                .compact()
                 .tooltip(t!(tipk).to_string())
         };
         let actions = h_flex()
@@ -121,11 +118,9 @@ impl GitPanel {
         let root = self.root_string().unwrap_or_default();
         let (p_click, p_open, p_stage, p_discard) =
             (path.clone(), path.clone(), path.clone(), path.clone());
-        let btn = |id: &'static str, icon: &'static str, tipk: &'static str| {
-            Button::new((id, ix))
-                .ghost()
-                .with_size(Size::Size(px(ACTION_BTN)))
-                .icon(crate::shell::icons::icon(icon))
+        let row_btn = |id: &'static str, icon: &'static str, tipk: &'static str| {
+            btn::icon((id, ix), crate::shell::icons::icon(icon))
+                .compact()
                 .tooltip(t!(tipk).to_string())
         };
         let actions = h_flex()
@@ -133,7 +128,7 @@ impl GitPanel {
             .invisible()
             .group_hover(gname.clone(), |s| s.visible())
             .child(
-                btn("git-open", "pencil", "git.open_file").on_click(cx.listener(
+                row_btn("git-open", "pencil", "git.open_file").on_click(cx.listener(
                     move |this, _, _, cx| {
                         cx.stop_propagation();
                         if let Some(root) = &this.root {
@@ -149,7 +144,7 @@ impl GitPanel {
                     (vec![p_discard.clone()], vec![])
                 };
                 d.child(
-                    btn("git-discard", "undo", "git.discard").on_click(cx.listener(
+                    row_btn("git-discard", "undo", "git.discard").on_click(cx.listener(
                         move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.confirm_discard(tr.clone(), un.clone(), window, cx)
@@ -160,7 +155,7 @@ impl GitPanel {
             .when(group != Group::Conflicts, |d| {
                 let staged = group == Group::Staged;
                 d.child(
-                    btn(
+                    row_btn(
                         "git-stage",
                         if staged { "minus" } else { "plus" },
                         if staged { "git.unstage" } else { "git.stage" },
@@ -298,18 +293,16 @@ impl GitPanel {
                 )
                 .child(
                     h_flex()
+                        .items_center()
                         .gap(px(S4))
                         .child(div().flex_1())
                         .child(
-                            Button::new("git-discard-cancel")
-                                .h(px(H_ROW))
+                            btn::secondary("git-discard-cancel")
                                 .label(t!("common.cancel").to_string())
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("git-discard-go")
-                                .h(px(H_ROW))
-                                .danger()
+                            btn::danger("git-discard-go")
                                 .label(t!("git.discard").to_string())
                                 .on_click(move |_, window, cx| {
                                     window.close_dialog(cx);

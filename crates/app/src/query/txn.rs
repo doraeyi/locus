@@ -3,7 +3,6 @@
 //! Rollback / Cancel prompt that closing, switching or quitting goes through.
 //! The state machine is `locus_core::query::txn`.
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use locus_core::query::txn::{Effect, Ended, TxMode, TxState};
 use std::time::Instant;
 
@@ -308,16 +307,16 @@ impl Locus {
                         }))
                         .child(
                             h_flex()
-                                .gap_2()
+                                .gap(px(scale::S4))
+                                .items_center()
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("tx-cancel")
+                                    btn::secondary("tx-cancel")
                                         .label(t!("txn.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("tx-rollback")
-                                        .danger()
+                                    btn::danger("tx-rollback")
                                         .label(t!("txn.rollback").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);
@@ -333,8 +332,7 @@ impl Locus {
                                         }),
                                 )
                                 .child(
-                                    Button::new("tx-commit")
-                                        .primary()
+                                    btn::primary("tx-commit")
                                         .label(t!("txn.commit").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);
@@ -470,21 +468,15 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let tr = tab.read(cx);
         let manual = tr.tx.manual();
-        let mode = Button::new("tx-mode")
-            .ghost()
-            .small()
-            .h(px(scale::H_CONTROL))
-            .px(px(scale::S4))
-            .child(crate::shell::bar_text(
+        let mode = btn::ghost("tx-mode")
+            .label(
                 if manual {
                     t!("txn.mode_manual")
                 } else {
                     t!("txn.mode_auto")
                 }
                 .into_owned(),
-                scale::TX_BASE,
-                cx,
-            ))
+            )
             .tooltip(t!("txn.mode_tip").to_string())
             .on_click(cx.listener(|this, _, window, cx| this.tx_toggle_mode(window, cx)));
         let mut row = h_flex()
@@ -525,7 +517,7 @@ impl Locus {
                         .px(px(scale::S4))
                         .gap(px(scale::S3))
                         .items_center()
-                        .rounded_full()
+                        .rounded(px(scale::R_SM))
                         .bg(bg)
                         .text_color(fg)
                         .font_weight(FontWeight::MEDIUM)
@@ -539,31 +531,18 @@ impl Locus {
                         .test_support(),
                 )
                 .child(
-                    Button::new("tx-commit-btn")
-                        .small()
-                        .primary()
-                        .h(px(scale::H_CONTROL))
+                    btn::primary("tx-commit-btn")
                         .disabled(tr.tx.aborted)
-                        .child(crate::shell::bar_text(
-                            t!("txn.commit").into_owned(),
-                            scale::TX_SM,
-                            cx,
-                        ))
+                        .label(t!("txn.commit").into_owned())
                         .tooltip(t!("txn.commit_tip").to_string())
                         .on_click(
                             cx.listener(|this, _, window, cx| this.tx_end_active(true, window, cx)),
                         ),
                 )
                 .child(
-                    Button::new("tx-rollback-btn")
-                        .small()
-                        .danger()
-                        .h(px(scale::H_CONTROL))
-                        .child(crate::shell::bar_text(
-                            t!("txn.rollback").into_owned(),
-                            scale::TX_SM,
-                            cx,
-                        ))
+                    btn::secondary("tx-rollback-btn")
+                        .text_color(t.red_text)
+                        .label(t!("txn.rollback").into_owned())
                         .tooltip(t!("txn.rollback_tip").to_string())
                         .on_click(
                             cx.listener(|this, _, window, cx| {

@@ -58,6 +58,9 @@ pub struct Tokens {
     pub tile: Hsla,
     pub tile_on: Hsla,
     pub acc: Hsla,
+    /// Accent hover (one step lighter) and active/pressed (one step darker).
+    pub acc_hover: Hsla,
+    pub acc_active: Hsla,
     /// Accent as text (links, active labels); darker than `acc` in light.
     pub acc_text: Hsla,
     /// Text on the accent (Run button).
@@ -65,9 +68,12 @@ pub struct Tokens {
     /// Grid selection fill and the active-cell outline.
     pub sel: Hsla,
     pub sel_ring: Hsla,
-    /// Focus ring of inputs: the accent at 55 %.
+    /// Focus ring of inputs and buttons: the accent at 55 %.
     pub focus: Hsla,
     pub red: Hsla,
+    /// Danger hover (one step lighter) and active/pressed (one step darker).
+    pub red_hover: Hsla,
+    pub red_active: Hsla,
     /// Red used as text (Production badge, errors).
     pub red_text: Hsla,
     pub grn: Hsla,
@@ -183,12 +189,16 @@ pub static DARK: LazyLock<Tokens> = LazyLock::new(|| {
         tile: hexa(0xfff4e6, 0.045),
         tile_on: hexa(0xfff4e6, 0.11),
         acc,
+        acc_hover: hex(0xef8f4d),
+        acc_active: hex(0xd6722f),
         acc_text,
         acc_fg: hex(0x1a1410),
         sel: acc.opacity(0.16),
         sel_ring: acc.opacity(0.70),
         focus: acc.opacity(0.55),
         red: hex(0xc9503a),
+        red_hover: hex(0xd55f49),
+        red_active: hex(0xb84733),
         red_text,
         grn: hex(0x7fb685),
         grn_text,
@@ -248,12 +258,16 @@ pub static LIGHT: LazyLock<Tokens> = LazyLock::new(|| {
         tile: hexa(0x3c2814, 0.05),
         tile_on: hexa(0x3c2814, 0.11),
         acc,
+        acc_hover: hex(0xde7c36),
+        acc_active: hex(0xc1631f),
         acc_text,
         acc_fg: hex(0x1a1410),
         sel: acc.opacity(0.14),
         sel_ring: acc.opacity(0.70),
         focus: acc.opacity(0.55),
         red: hex(0xc4513c),
+        red_hover: hex(0xcf5f4a),
+        red_active: hex(0xb34734),
         red_text,
         grn: hex(0x4e8a56),
         grn_text,
@@ -493,12 +507,12 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
         c.caret = t.acc;
         c.selection = t.acc.opacity(0.28);
         c.primary = t.acc;
-        c.primary_hover = t.acc.opacity(0.92);
-        c.primary_active = t.acc.opacity(0.85);
+        c.primary_hover = t.acc_hover;
+        c.primary_active = t.acc_active;
         c.primary_foreground = t.acc_fg;
         c.button_primary = t.acc;
-        c.button_primary_hover = t.acc.opacity(0.92);
-        c.button_primary_active = t.acc.opacity(0.85);
+        c.button_primary_hover = t.acc_hover;
+        c.button_primary_active = t.acc_active;
         c.button_primary_foreground = t.acc_fg;
         c.secondary = t.on;
         c.secondary_hover = t.ln2;
@@ -543,6 +557,13 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
         c.sidebar_accent = t.on;
         c.sidebar_accent_foreground = t.tx1;
         c.danger = t.red;
+        c.danger_hover = t.red_hover;
+        c.danger_active = t.red_active;
+        c.danger_foreground = gpui_kit::white();
+        c.button_danger = t.red;
+        c.button_danger_hover = t.red_hover;
+        c.button_danger_active = t.red_active;
+        c.button_danger_foreground = gpui_kit::white();
         c.success = t.grn;
         c.warning = t.yel;
         c.link = t.acc_text;
@@ -564,7 +585,7 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
         ht.style.editor_active_line_number = Some(t.tx2);
         ht.style.editor_foreground = Some(t.tx);
         th.highlight_theme = std::sync::Arc::new(ht);
-        th.radius = px(crate::shell::scale::R_MD);
+        th.radius = px(crate::shell::scale::R_SM);
         th.radius_lg = px(crate::shell::scale::R_LG);
         if let Some(f) = ui {
             th.font_family = f;

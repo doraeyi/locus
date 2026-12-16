@@ -318,8 +318,7 @@ impl Render for Console {
                     )
                     .child(div().flex_1().child(Input::new(&self.input).px(px(S5))))
                     .child(
-                        Button::new("redis-run")
-                            .primary()
+                        btn::primary("redis-run")
                             .label(t!("redis.run").to_string())
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                     ),

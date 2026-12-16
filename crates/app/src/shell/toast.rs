@@ -112,14 +112,9 @@ impl Render for ToastHost {
                     .text_color(t.tx)
                     .child(div().flex_1().min_w_0().child(text))
                     .child(
-                        ib(
-                            ("toast-x", id as usize),
-                            crate::shell::icons::icon("close"),
-                            H_BADGE,
-                            false,
-                            cx,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
+                        btn::icon(("toast-x", id as usize), crate::shell::icons::icon("close"))
+                            .compact()
+                            .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
                     ),
             );
         }

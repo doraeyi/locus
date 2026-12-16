@@ -5,7 +5,6 @@
 //! the Production gate.
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use locus_core::connection::db::{
     Cell, DbObjectKind, Driver as _, Outcome, QueryEvent, QueryOptions,
 };
@@ -354,10 +353,8 @@ impl QueryTab {
         let busy = src.busy;
         bar = bar
             .child(
-                Button::new("src-reload")
-                    .h(px(H_ROW))
-                    .ghost()
-                    .icon(IconName::RefreshCw)
+                btn::icon("src-reload", Icon::new(IconName::RefreshCw))
+                    .disabled(busy)
                     .tooltip(t!("routines.reload").to_string())
                     .on_click(cx.listener(move |_, _, _, cx| {
                         if !busy {
@@ -366,9 +363,7 @@ impl QueryTab {
                     })),
             )
             .child(
-                Button::new("src-compile")
-                    .h(px(H_ROW))
-                    .primary()
+                btn::primary("src-compile")
                     .loading(busy)
                     .label(label.into_owned())
                     .on_click(cx.listener(move |_, _, _, cx| {

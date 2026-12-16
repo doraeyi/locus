@@ -138,64 +138,35 @@ impl QueryTab {
         } else {
             t.tx3
         };
-        let tip_of = |k: &str| tip(t!(k).into_owned());
-        let case = ib(
-            "find-case",
-            crate::shell::icons::icon("case-sensitive"),
-            H_CONTROL,
-            f.case_sensitive,
-            cx,
-        )
-        .tooltip(tip_of("t4.find_case"))
-        .on_click(cx.listener(|this, _, _, cx| {
-            if let Some(f) = this.find.as_mut() {
-                f.case_sensitive = !f.case_sensitive;
-            }
-            this.run_find(cx);
-        }));
-        let prev = ib(
-            "find-prev",
-            crate::shell::icons::icon("chevron-up"),
-            H_CONTROL,
-            false,
-            cx,
-        )
-        .tooltip(tip_of("t4.find_prev"))
-        .on_click(cx.listener(|this, _, w, cx| this.find_step(false, w, cx)));
-        let next = ib(
-            "find-next",
-            crate::shell::icons::icon("chevron-down"),
-            H_CONTROL,
-            false,
-            cx,
-        )
-        .tooltip(tip_of("t4.find_next"))
-        .on_click(cx.listener(|this, _, w, cx| this.find_step(true, w, cx)));
-        let toggle = ib(
-            "find-replace-toggle",
-            crate::shell::icons::icon("replace"),
-            H_CONTROL,
-            f.replace_mode,
-            cx,
-        )
-        .tooltip(tip_of("t4.find_replace_toggle"))
-        .on_click(cx.listener(|this, _, _, cx| {
-            if let Some(f) = this.find.as_mut() {
-                f.replace_mode = !f.replace_mode;
-            }
-            cx.notify();
-        }));
-        let close = ib(
-            "find-close",
-            crate::shell::icons::icon("x"),
-            H_CONTROL,
-            false,
-            cx,
-        )
-        .tooltip(tip_of("t4.find_close"))
-        .on_click(cx.listener(|this, _, w, cx| this.close_find(w, cx)));
+        let case = btn::icon("find-case", crate::shell::icons::icon("case-sensitive"))
+            .selected(f.case_sensitive)
+            .tooltip(t!("t4.find_case").into_owned())
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let Some(f) = this.find.as_mut() {
+                    f.case_sensitive = !f.case_sensitive;
+                }
+                this.run_find(cx);
+            }));
+        let prev = btn::icon("find-prev", crate::shell::icons::icon("chevron-up"))
+            .tooltip(t!("t4.find_prev").into_owned())
+            .on_click(cx.listener(|this, _, w, cx| this.find_step(false, w, cx)));
+        let next = btn::icon("find-next", crate::shell::icons::icon("chevron-down"))
+            .tooltip(t!("t4.find_next").into_owned())
+            .on_click(cx.listener(|this, _, w, cx| this.find_step(true, w, cx)));
+        let toggle = btn::icon("find-replace-toggle", crate::shell::icons::icon("replace"))
+            .selected(f.replace_mode)
+            .tooltip(t!("t4.find_replace_toggle").into_owned())
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let Some(f) = this.find.as_mut() {
+                    f.replace_mode = !f.replace_mode;
+                }
+                cx.notify();
+            }));
+        let close = btn::icon("find-close", crate::shell::icons::icon("x"))
+            .tooltip(t!("t4.find_close").into_owned())
+            .on_click(cx.listener(|this, _, w, cx| this.close_find(w, cx)));
         let row1 = h_flex()
-            .gap(px(S4))
+            .gap(px(S2))
             .items_center()
             .child(
                 div()
@@ -210,6 +181,7 @@ impl QueryTab {
                 div()
                     .flex_none()
                     .min_w(px(48.))
+                    .px(px(S2))
                     .text_size(px(TX_SM))
                     .text_color(count_col)
                     .child(if has_query { label } else { String::new() }),
@@ -217,26 +189,14 @@ impl QueryTab {
             .child(toggle)
             .child(close);
         let row2 = f.replace_mode.then(|| {
-            let one = ib(
-                "replace-one",
-                crate::shell::icons::icon("replace"),
-                H_CONTROL,
-                false,
-                cx,
-            )
-            .tooltip(tip_of("t4.replace_one"))
-            .on_click(cx.listener(|this, _, w, cx| this.replace_one(w, cx)));
-            let all = ib(
-                "replace-all",
-                crate::shell::icons::icon("replace-all"),
-                H_CONTROL,
-                false,
-                cx,
-            )
-            .tooltip(tip_of("t4.replace_all"))
-            .on_click(cx.listener(|this, _, w, cx| this.replace_all(w, cx)));
+            let one = btn::icon("replace-one", crate::shell::icons::icon("replace"))
+                .tooltip(t!("t4.replace_one").into_owned())
+                .on_click(cx.listener(|this, _, w, cx| this.replace_one(w, cx)));
+            let all = btn::icon("replace-all", crate::shell::icons::icon("replace-all"))
+                .tooltip(t!("t4.replace_all").into_owned())
+                .on_click(cx.listener(|this, _, w, cx| this.replace_all(w, cx)));
             h_flex()
-                .gap(px(S4))
+                .gap(px(S2))
                 .items_center()
                 .child(
                     div()

@@ -53,14 +53,18 @@ impl Locus {
             let body = t!("prod.blocked_body", kw = kw, name = g.conn.name.clone()).into_owned();
             let (me1, me2, me3) = (me.clone(), me.clone(), me.clone());
             let (g1, g2) = (g.clone(), g.clone());
-            let mut buttons = h_flex().gap(px(S4)).child(div().flex_1()).child(
-                Button::new("blk-cancel")
-                    .label(t!("common.cancel").to_string())
-                    .on_click(|_, window, cx| window.close_dialog(cx)),
-            );
+            let mut buttons = h_flex()
+                .gap(px(S4))
+                .items_center()
+                .child(div().flex_1())
+                .child(
+                    btn::secondary("blk-cancel")
+                        .label(t!("common.cancel").to_string())
+                        .on_click(|_, window, cx| window.close_dialog(cx)),
+                );
             if let (Some(alt), Some(_)) = (alt.clone(), g.tab.as_ref()) {
                 buttons = buttons.child(
-                    Button::new("blk-elsewhere")
+                    btn::secondary("blk-elsewhere")
                         .label(t!("prod.run_elsewhere").to_string())
                         .on_click(move |_, window, cx| {
                             window.close_dialog(cx);
@@ -73,19 +77,19 @@ impl Locus {
                         }),
                 );
             }
-            buttons = buttons.child(danger_button(
-                "blk-unlock",
-                t!("prod.unlock_more").to_string(),
-                true,
-                t,
-                move |_, window, cx| {
-                    window.close_dialog(cx);
-                    let g = g2.clone();
-                    let then: Cont = Rc::new(move |wb, window, cx| wb.gate(g.clone(), window, cx));
-                    let id = g2.conn.id.clone();
-                    let _ = me2.update(cx, |this, cx| this.open_unlock(id, Some(then), window, cx));
-                },
-            ));
+            buttons = buttons.child(
+                btn::danger("blk-unlock")
+                    .label(t!("prod.unlock_more").to_string())
+                    .on_click(move |_, window, cx| {
+                        window.close_dialog(cx);
+                        let g = g2.clone();
+                        let then: Cont =
+                            Rc::new(move |wb, window, cx| wb.gate(g.clone(), window, cx));
+                        let id = g2.conn.id.clone();
+                        let _ =
+                            me2.update(cx, |this, cx| this.open_unlock(id, Some(then), window, cx));
+                    }),
+            );
             let _ = &me3;
             dialog
                 .title(t!("prod.blocked_title").to_string())
@@ -186,27 +190,21 @@ impl Locus {
             let run_click = confirm_run_click(me.clone(), g.clone(), info.clone());
             let enter = run_click.clone();
             let run_btn = run_click.clone();
-            let run: AnyElement = if prod {
-                danger_button("confirm-run", run_label, ok, t, move |e, w, cx| {
-                    run_btn(e, w, cx)
-                })
-                .into_any_element()
+            let run = if prod {
+                btn::danger("confirm-run")
             } else {
-                Button::new("confirm-run")
-                    .h(px(H_ROW))
-                    .primary()
-                    .label(run_label)
-                    .disabled(!ok)
-                    .on_click(move |e, w, cx| run_btn(e, w, cx))
-                    .into_any_element()
-            };
+                btn::primary("confirm-run")
+            }
+            .label(run_label)
+            .disabled(!ok)
+            .on_click(move |e, w, cx| run_btn(e, w, cx));
             body = body.child(
                 h_flex()
                     .gap(px(S4))
+                    .items_center()
                     .child(div().flex_1())
                     .child(
-                        Button::new("confirm-cancel")
-                            .h(px(H_ROW))
+                        btn::secondary("confirm-cancel")
                             .label(t!("common.cancel").to_string())
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
@@ -295,26 +293,24 @@ impl Locus {
                 .child(
                     h_flex()
                         .gap(px(S4))
+                        .items_center()
                         .child(div().flex_1())
                         .child(
-                            Button::new("mcp-deny")
-                                .h(px(H_ROW))
+                            btn::secondary("mcp-deny")
                                 .label(t!("mcp.deny").into_owned())
                                 .on_click(move |_, window, cx| {
                                     answer(&s1, false);
                                     window.close_dialog(cx);
                                 }),
                         )
-                        .child(danger_button(
-                            "mcp-allow",
-                            t!("mcp.allow").into_owned(),
-                            true,
-                            t,
-                            move |_, window, cx| {
-                                answer(&s2, true);
-                                window.close_dialog(cx);
-                            },
-                        )),
+                        .child(
+                            btn::danger("mcp-allow")
+                                .label(t!("mcp.allow").into_owned())
+                                .on_click(move |_, window, cx| {
+                                    answer(&s2, true);
+                                    window.close_dialog(cx);
+                                }),
+                        ),
                 );
             dialog
                 .title(t!("mcp.confirm_title").into_owned())
@@ -433,29 +429,33 @@ impl Locus {
                         .child(
                             h_flex()
                                 .gap(px(S4))
+                                .items_center()
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("unlock-cancel")
+                                    btn::secondary("unlock-cancel")
                                         .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
-                                .child(danger_button(
-                                    "unlock-ok",
-                                    t!("prod.unlock_btn").to_string(),
-                                    ok,
-                                    t,
-                                    move |_, window, cx| {
-                                        window.close_dialog(cx);
-                                        let (id, then, m, reason) =
-                                            (id.clone(), then.clone(), mode.get(), reason2.clone());
-                                        let _ = me.update(cx, |this, cx| {
-                                            this.do_unlock(&id, m, reason.trim(), cx);
-                                            if let Some(then) = then {
-                                                then(this, window, cx);
-                                            }
-                                        });
-                                    },
-                                )),
+                                .child(
+                                    btn::danger("unlock-ok")
+                                        .label(t!("prod.unlock_btn").to_string())
+                                        .disabled(!ok)
+                                        .on_click(move |_, window, cx| {
+                                            window.close_dialog(cx);
+                                            let (id, then, m, reason) = (
+                                                id.clone(),
+                                                then.clone(),
+                                                mode.get(),
+                                                reason2.clone(),
+                                            );
+                                            let _ = me.update(cx, |this, cx| {
+                                                this.do_unlock(&id, m, reason.trim(), cx);
+                                                if let Some(then) = then {
+                                                    then(this, window, cx);
+                                                }
+                                            });
+                                        }),
+                                ),
                         ),
                 )
         });
@@ -536,11 +536,11 @@ fn name_to_type(
                 .id("unlock-name-copy")
                 .min_w_0()
                 .max_w_full()
-                .h(px(H_BADGE + S1))
+                .h(px(H_COMPACT))
                 .px(px(S3))
                 .gap(px(S3))
                 .items_center()
-                .rounded(px(R_XS))
+                .rounded(px(R_SM))
                 .border_1()
                 .border_color(t.ln2)
                 .bg(t.hv)
@@ -563,40 +563,6 @@ fn name_to_type(
                 })
                 .test_support(),
         )
-}
-
-/// Danger action button (audit D4): `red` fill with white text (4.6 : 1 on both themes);
-/// disabled = `hv` fill with `tx4` text. 28 px high.
-fn danger_button(
-    id: &'static str,
-    label: String,
-    enabled: bool,
-    t: &crate::shell::theme::Tokens,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let (bg, fg, hover) = (t.red, gpui_kit::white(), t.red.opacity(0.88));
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(H_CONTROL))
-        .px(px(S5))
-        .flex()
-        .items_center()
-        .rounded(px(R_SM))
-        .text_size(px(TX_SM))
-        .font_weight(FontWeight::MEDIUM)
-        .when(enabled, |d| {
-            d.bg(bg)
-                .text_color(fg)
-                .cursor_pointer()
-                .hover(|h| h.bg(hover))
-                .on_click(on_click)
-        })
-        .when(!enabled, |d| d.bg(t.hv).text_color(t.tx4))
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .child(label)
-        .test_support()
 }
 
 /// SQL preview (`.sqlp`): monospace, first 40 lines.

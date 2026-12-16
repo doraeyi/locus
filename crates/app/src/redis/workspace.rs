@@ -274,20 +274,10 @@ impl Render for RedisTab {
         let panel = self.panel;
         let dragging = self.drag.is_some();
         let toggle = |id: &'static str, label: String, which: Panel, cx: &mut Context<Self>| {
-            let on = panel == Some(which);
-            div()
-                .id(id)
-                .px(px(S4))
-                .h(px(H_BAR - 6.))
-                .flex()
-                .items_center()
-                .rounded(px(R_SM))
-                .cursor_pointer()
-                .text_size(px(TX_SM))
-                .text_color(if on { t.tx } else { t.tx2 })
-                .when(on, |d| d.bg(t.on))
-                .hover(|d| d.bg(t.hv))
-                .child(label)
+            btn::ghost(id)
+                .compact()
+                .selected(panel == Some(which))
+                .label(label)
                 .on_click(
                     cx.listener(move |this, _, window, cx| this.toggle_panel(which, window, cx)),
                 )

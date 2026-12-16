@@ -109,20 +109,13 @@ impl Locus {
                             .invisible()
                             .group_hover(group.clone(), |s| s.visible())
                             .child(
-                                ib(
-                                    ("conn-q", i),
-                                    crate::shell::icons::icon("plus"),
-                                    20.,
-                                    false,
-                                    cx,
-                                )
-                                .tooltip(tip(t!("shell.new_query_here").into_owned()))
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
+                                btn::icon(("conn-q", i), crate::shell::icons::icon("plus"))
+                                    .compact()
+                                    .tooltip(t!("shell.new_query_here").into_owned())
+                                    .on_click(cx.listener(move |this, _, window, cx| {
                                         cx.stop_propagation();
                                         this.new_tab_on(Some(id_q.clone()), window, cx);
-                                    },
-                                )),
+                                    })),
                             )
                             .child(
                                 div()
@@ -131,12 +124,8 @@ impl Locus {
                                         cx.stop_propagation()
                                     })
                                     .child(
-                                        Button::new(("conn-more", i))
-                                            .ghost()
-                                            .w(px(20.))
-                                            .h(px(20.))
-                                            .p_0()
-                                            .icon(Icon::new(IconName::Ellipsis).size(px(13.)))
+                                        btn::icon(("conn-more", i), IconName::Ellipsis)
+                                            .compact()
                                             .tooltip(t!("shell.conn_options").to_string())
                                             .dropdown_menu(move |m, w, cx| menu(m, w, cx)),
                                     ),

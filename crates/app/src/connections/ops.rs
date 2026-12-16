@@ -356,16 +356,17 @@ impl Locus {
                         )
                         .child(
                             h_flex()
-                                .gap_2()
+                                .gap(px(S4))
+                                .items_center()
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("del-conn-cancel")
+                                    btn::secondary("del-conn-cancel")
                                         .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(
-                                    Button::new("del-conn-ok")
-                                        .danger()
+                                    btn::danger("del-conn-ok")
+                                        .icon(trash_icon())
                                         .label(t!("conn.delete_confirm").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);

@@ -52,19 +52,13 @@ impl Locus {
             .collect();
         let active = self.active_space;
         let icon = crate::shell::space_popover::space_icon(self.space().icon.as_deref());
-        let mut button = Button::new("space-chip");
+        let mut button = btn::ghost("space-chip").compact();
         if let Some(i) = icon {
             button = button.icon(Icon::new(i).text_color(col));
         }
         let button = button
-            .ghost()
-            .h(px(scale::H_BADGE))
-            .px(px(scale::S4))
-            .rounded_full()
             .bg(chip_bg)
             .text_color(col)
-            .text_size(px(scale::TX_XS))
-            .font_weight(FontWeight::MEDIUM)
             .label(self.space().name.clone())
             .tooltip(t!("space.menu").to_string())
             .dropdown_menu(move |mut menu, _, cx| {
@@ -112,27 +106,23 @@ impl Locus {
 impl Locus {
     /// Show / hide the sidebar (Ctrl+B). Lives in each page header and stays put, so the
     /// same button that hides the sidebar brings it back.
-    pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.viewer {
             // A pop-out window has no sidebar to bring back.
-            return div().id("toggle-sidebar").hidden();
+            return div().into_any_element();
         }
         let on = self.sidebar != SidebarMode::Hidden;
-        ib(
-            "toggle-sidebar",
-            crate::shell::icons::icon("sidebar"),
-            scale::H_CONTROL,
-            on,
-            cx,
-        )
-        .tooltip(tip(t!("shell.toggle_sidebar").into_owned()))
-        .on_click(cx.listener(|this, _, _, cx| {
-            let m = if this.sidebar == SidebarMode::Hidden {
-                SidebarMode::Full
-            } else {
-                SidebarMode::Hidden
-            };
-            this.set_sidebar_mode(m, cx);
-        }))
+        btn::icon("toggle-sidebar", crate::shell::icons::icon("sidebar"))
+            .selected(on)
+            .tooltip(t!("shell.toggle_sidebar").into_owned())
+            .on_click(cx.listener(|this, _, _, cx| {
+                let m = if this.sidebar == SidebarMode::Hidden {
+                    SidebarMode::Full
+                } else {
+                    SidebarMode::Hidden
+                };
+                this.set_sidebar_mode(m, cx);
+            }))
+            .into_any_element()
     }
 }

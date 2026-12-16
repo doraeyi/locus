@@ -240,10 +240,11 @@ impl Locus {
                         )
                         .child(
                             h_flex()
-                                .gap_2()
+                                .gap(px(scale::S4))
+                                .items_center()
                                 .child(div().flex_1())
                                 .child(
-                                    Button::new("split-new-group")
+                                    btn::secondary("split-new-group")
                                         .label(t!("split2.new_group").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);
@@ -254,8 +255,7 @@ impl Locus {
                                         }),
                                 )
                                 .child(
-                                    Button::new("split-replace")
-                                        .primary()
+                                    btn::primary("split-replace")
                                         .label(t!("split2.replace").to_string())
                                         .on_click(move |_, window, cx| {
                                             window.close_dialog(cx);

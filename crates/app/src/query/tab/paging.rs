@@ -192,19 +192,15 @@ impl QueryTab {
                 .border_t_1()
                 .border_color(theme.border)
                 .child(
-                    Button::new("page-first")
-                        .small()
-                        .ghost()
-                        .icon(IconName::ArrowLeft)
+                    crate::shell::btn::icon("page-first", IconName::ArrowLeft)
+                        .compact()
                         .tooltip(t!("pager.first").to_string())
                         .disabled(self.pg.page == 0)
                         .on_click(cx.listener(|t, _, _, cx| t.first_page(cx))),
                 )
                 .child(
-                    Button::new("page-prev")
-                        .small()
-                        .ghost()
-                        .icon(IconName::ChevronLeft)
+                    crate::shell::btn::icon("page-prev", IconName::ChevronLeft)
+                        .compact()
                         .tooltip(t!("pager.prev").to_string())
                         .disabled(self.pg.page == 0)
                         .on_click(cx.listener(|t, _, _, cx| t.prev_page(cx))),
@@ -215,10 +211,8 @@ impl QueryTab {
                         .child(self.range_text(a, b, rows, fetched, filtered).to_string()),
                 )
                 .child(
-                    Button::new("page-next")
-                        .small()
-                        .ghost()
-                        .icon(IconName::ChevronRight)
+                    crate::shell::btn::icon("page-next", IconName::ChevronRight)
+                        .compact()
                         .tooltip(t!("pager.next").to_string())
                         .disabled(!can_next)
                         .on_click(cx.listener(|t, _, _, cx| t.next_page(cx))),
@@ -230,9 +224,8 @@ impl QueryTab {
                 .children(self.sel_stats(cx))
                 .when(actions.load_more, |h| {
                     h.child(
-                        Button::new("page-more")
-                            .small()
-                            .ghost()
+                        crate::shell::btn::ghost("page-more")
+                            .compact()
                             .label(t!("runview.load_more").to_string())
                             .tooltip(t!("runview.load_more_hint").to_string())
                             .on_click(cx.listener(|t, _, _, cx| t.load_more(cx))),
@@ -240,9 +233,8 @@ impl QueryTab {
                 })
                 .when(actions.load_all, |h| {
                     h.child(
-                        Button::new("page-all")
-                            .small()
-                            .ghost()
+                        crate::shell::btn::ghost("page-all")
+                            .compact()
                             .label(t!("runview.load_all").to_string())
                             .tooltip(t!("runview.load_all_hint").to_string())
                             .on_click(cx.listener(|t, _, _, cx| t.load_all(cx))),
@@ -250,9 +242,8 @@ impl QueryTab {
                 })
                 .when(actions.release, |h| {
                     h.child(
-                        Button::new("page-release")
-                            .small()
-                            .ghost()
+                        crate::shell::btn::ghost("page-release")
+                            .compact()
                             .label(t!("runview.release").to_string())
                             .tooltip(t!("runview.release_hint").to_string())
                             .on_click(cx.listener(|t, _, _, cx| t.cancel(cx))),

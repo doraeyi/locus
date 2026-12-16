@@ -5,7 +5,6 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use locus_core::grid::viewer::{self as core, Kind, TreeRow, View};
 use rust_i18n::t;
@@ -263,7 +262,7 @@ impl ValueViewer {
         let n = self.rows.len();
         let selected = self.selected.clone();
         let json = self.json.clone();
-        let btn = |id: &'static str, label: String| Button::new(id).small().label(label);
+        let btn = |id: &'static str, label: String| btn::ghost(id).compact().label(label);
         let list = uniform_list(
             "vj-list",
             n,
@@ -557,8 +556,7 @@ impl Render for ValueViewer {
                     .child(div().flex_1())
                     .when(text_view, |h| {
                         h.child(
-                            Button::new("vv-wrap")
-                                .small()
+                            btn::secondary("vv-wrap")
                                 .label(if self.wrap {
                                     t!("viewer2.wrap_off").into_owned()
                                 } else {
@@ -571,16 +569,14 @@ impl Render for ValueViewer {
                         )
                     })
                     .child(
-                        Button::new("vv-copy")
-                            .small()
+                        btn::secondary("vv-copy")
                             .label(t!("viewer2.copy").into_owned())
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
                             }),
                     )
                     .child(
-                        Button::new("vv-save")
-                            .small()
+                        btn::secondary("vv-save")
                             .label(t!("viewer2.save").into_owned())
                             .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                     ),

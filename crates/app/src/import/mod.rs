@@ -6,7 +6,6 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use locus_core::connection::db::Driver as _;
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::DbKind;

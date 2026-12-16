@@ -163,8 +163,7 @@ impl QueryTab {
                     .child(Input::new(&m.filter)),
             )
             .child(
-                Button::new("tblv-sql")
-                    .ghost()
+                crate::shell::btn::ghost("tblv-sql")
                     .icon(icon("query"))
                     .label(t!("tblv.sql").to_string())
                     .tooltip(t!("tblv.sql_tip").to_string())

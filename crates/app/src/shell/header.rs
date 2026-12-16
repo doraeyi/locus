@@ -3,7 +3,6 @@
 //! right-panel toggle.
 use super::*;
 use crate::ui::menu::Tick;
-use gpui_kit::component::Disableable as _;
 
 /// Below this header width the database picker and Explain show their icon
 /// only (the name and label move to the tooltip).
@@ -155,11 +154,7 @@ impl Locus {
         let tab2 = tab.clone();
         // Connection picker: a full-height (28 px) target holding the engine
         // badge, the name and a caret, so the whole pill opens the menu.
-        let picker = Button::new("conn-picker")
-            .ghost()
-            .small()
-            .h(px(scale::H_CONTROL))
-            .px(px(scale::S3))
+        let picker = btn::ghost("conn-picker")
             .min_w(px(112.))
             .flex_none()
             .dropdown_caret(true)
@@ -207,25 +202,13 @@ impl Locus {
             .unwrap_or_else(|| "—".into());
         let me_db = cx.entity().downgrade();
         let conn_db = conn.clone();
-        let db_picker = Button::new("crumb-db")
-            .ghost()
-            .small()
-            .h(px(scale::H_CONTROL))
-            .px(px(scale::S3))
+        let db_picker = btn::ghost("crumb-db")
             .flex_none()
             .dropdown_caret(true)
             .disabled(conn.is_none())
-            .child(
-                crate::shell::icons::icon("db")
-                    .size(px(14.))
-                    .flex_none()
-                    .text_color(t.tx3),
-            )
+            .icon(crate::shell::icons::icon("db").text_color(t.tx3))
             .when(!tight, |b| {
-                b.child(
-                    bar_text(short_label(db_file_name(&database), 24), scale::TX_BASE, cx)
-                        .text_color(t.tx2),
-                )
+                b.label(short_label(db_file_name(&database), 24))
             })
             .tooltip(database)
             .dropdown_menu(move |menu, _, _| {
@@ -300,32 +283,17 @@ impl Locus {
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let tab = tab.clone();
-        h_flex()
-            .id("stop")
-            .flex_none()
-            .h(px(scale::H_CONTROL))
-            .px(px(scale::S5))
-            .gap(px(scale::S3))
-            .items_center()
-            .rounded(px(scale::R_MD))
-            .border_1()
+        btn::secondary("stop")
             .border_color(t.red)
             .text_color(t.red_text)
             .font_weight(FontWeight::SEMIBOLD)
-            .text_size(px(scale::TX_BASE))
-            .cursor_pointer()
-            .hover(|s| s.bg(t.hv))
-            .tooltip(tip(t!("toolbar.cancel_hint").into_owned()))
+            .tooltip(t!("toolbar.cancel_hint").into_owned())
             .child(crate::shell::style::spinner(t.red_text))
-            .child(bar_text(
-                if stopping {
-                    t!("runview.status_cancelling").into_owned()
-                } else {
-                    t!("shell.stop").into_owned()
-                },
-                scale::TX_BASE,
-                cx,
-            ))
+            .label(if stopping {
+                t!("runview.status_cancelling").into_owned()
+            } else {
+                t!("shell.stop").into_owned()
+            })
             .child(bar_mono("Esc", scale::TX_XS, cx).opacity(0.6))
             .on_click(cx.listener(move |_, _, _, cx| tab.update(cx, |t, cx| t.cancel(cx))))
             .into_any_element()
@@ -334,10 +302,7 @@ impl Locus {
     /// Table view: reload the rows, in place of the editor's Run button.
     fn header_refresh_button(&self, tab: &Entity<QueryTab>, cx: &mut Context<Self>) -> AnyElement {
         let tab = tab.clone();
-        Button::new("table-refresh")
-            .small()
-            .primary()
-            .h(px(scale::H_CONTROL))
+        btn::primary("table-refresh")
             .icon(crate::shell::icons::icon("refresh"))
             .label(t!("tblv.refresh").to_string())
             .tooltip(t!("tblv.refresh_tip").to_string())
@@ -360,73 +325,70 @@ impl Locus {
         let tab_a = tab.clone();
         let me = cx.entity().downgrade();
         let tab_m = tab.clone();
-        let caret = Button::new("run-menu")
-            .ghost()
-            .xsmall()
-            .icon(
-                crate::shell::icons::icon("caret-down")
-                    .size(px(11.))
-                    .text_color(if prod { t.red_text } else { t.acc_fg }),
-            )
-            .tooltip(t!("shell.run_options").to_string())
-            .disabled(!can_run)
-            .dropdown_menu(move |menu, _, _| {
-                let (m1, m2, t1, t2) = (me.clone(), me.clone(), tab_m.clone(), tab_m.clone());
-                let (m3, m4) = (me.clone(), me.clone());
-                menu.item(crate::ui::menu::row(
-                    t!("shell.run_current").to_string(),
-                    Some("play"),
-                    Some("Ctrl+Enter"),
-                    false,
-                    move |window, cx| {
-                        let _ = m1.update(cx, |this, cx| {
-                            this.run_tab(t1.clone(), RunMode::Current, None, window, cx)
-                        });
-                    },
-                ))
-                .item(crate::ui::menu::row(
-                    t!("shell.run_all").to_string(),
-                    Some("script"),
-                    Some("Ctrl+Shift+Enter"),
-                    false,
-                    move |window, cx| {
-                        let _ = m2.update(cx, |this, cx| {
-                            this.run_tab(t2.clone(), RunMode::Script, None, window, cx)
-                        });
-                    },
-                ))
-                .when(can_explain, |m| {
-                    m.separator()
-                        .item(crate::ui::menu::row(
-                            t!("explain.menu").to_string(),
-                            Some("explain"),
-                            Some("Ctrl+E"),
-                            false,
-                            move |window, cx| {
-                                let _ = m3.update(cx, |this, cx| this.explain(false, window, cx));
-                            },
-                        ))
-                        .item(crate::ui::menu::item(
-                            t!("explain.menu_analyze").to_string(),
-                            Some("explain"),
-                            move |window, cx| {
-                                let _ = m4.update(cx, |this, cx| this.explain(true, window, cx));
-                            },
-                        ))
-                })
-            });
+        let caret = if prod {
+            btn::icon("run-menu", crate::shell::icons::icon("caret-down")).text_color(t.red_text)
+        } else {
+            btn::icon("run-menu", crate::shell::icons::icon("caret-down")).primary()
+        }
+        .tooltip(t!("shell.run_options").to_string())
+        .disabled(!can_run)
+        .dropdown_menu(move |menu, _, _| {
+            let (m1, m2, t1, t2) = (me.clone(), me.clone(), tab_m.clone(), tab_m.clone());
+            let (m3, m4) = (me.clone(), me.clone());
+            menu.item(crate::ui::menu::row(
+                t!("shell.run_current").to_string(),
+                Some("play"),
+                Some("Ctrl+Enter"),
+                false,
+                move |window, cx| {
+                    let _ = m1.update(cx, |this, cx| {
+                        this.run_tab(t1.clone(), RunMode::Current, None, window, cx)
+                    });
+                },
+            ))
+            .item(crate::ui::menu::row(
+                t!("shell.run_all").to_string(),
+                Some("script"),
+                Some("Ctrl+Shift+Enter"),
+                false,
+                move |window, cx| {
+                    let _ = m2.update(cx, |this, cx| {
+                        this.run_tab(t2.clone(), RunMode::Script, None, window, cx)
+                    });
+                },
+            ))
+            .when(can_explain, |m| {
+                m.separator()
+                    .item(crate::ui::menu::row(
+                        t!("explain.menu").to_string(),
+                        Some("explain"),
+                        Some("Ctrl+E"),
+                        false,
+                        move |window, cx| {
+                            let _ = m3.update(cx, |this, cx| this.explain(false, window, cx));
+                        },
+                    ))
+                    .item(crate::ui::menu::item(
+                        t!("explain.menu_analyze").to_string(),
+                        Some("explain"),
+                        move |window, cx| {
+                            let _ = m4.update(cx, |this, cx| this.explain(true, window, cx));
+                        },
+                    ))
+            })
+        });
         // Production: outlined, no accent fill (the mockup's `.run.prod`).
         let fg = if prod { t.red_text } else { t.acc_fg };
         h_flex()
             .id("run-split")
             .flex_none()
             .h(px(scale::H_CONTROL))
-            .rounded(px(scale::R_MD))
+            .rounded(px(scale::R_SM))
             .overflow_hidden()
             .when(!prod, |d| d.bg(t.acc))
             .when(prod, |d| d.border_1().border_color(t.red))
             .text_color(fg)
-            .when(!can_run, |d| d.opacity(0.5))
+            .when(!can_run, |d| d.opacity(0.45))
             .child(
                 h_flex()
                     .id("run")
@@ -434,18 +396,15 @@ impl Locus {
                     .px(px(scale::S5))
                     .gap(px(scale::S3))
                     .items_center()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_size(px(scale::TX_BASE))
-                    .cursor_pointer()
-                    .hover(move |s| {
-                        s.bg(if prod {
-                            t.hv
-                        } else {
-                            mix(t.acc, gpui_kit::white(), 0.08)
-                        })
+                    .when(can_run, |d| {
+                        d.cursor_pointer()
+                            .hover(move |s| s.bg(if prod { t.hv } else { t.acc_hover }))
+                            .active(move |s| s.bg(if prod { t.on } else { t.acc_active }))
                     })
                     .tooltip(tip(t!("toolbar.run_hint").into_owned()))
-                    .child(crate::shell::icons::icon("play").size(px(12.)))
+                    .child(crate::shell::icons::icon("play").size(px(14.)))
                     .child(bar_text(t!("toolbar.run").into_owned(), scale::TX_BASE, cx))
                     .child(bar_mono("Ctrl+Enter", scale::TX_XS, cx).opacity(0.55))
                     .when(can_run, |d| {
@@ -462,7 +421,7 @@ impl Locus {
             }))
             .child(
                 div()
-                    .w(px(scale::H_COMPACT))
+                    .w(px(scale::H_CONTROL))
                     .h_full()
                     .flex()
                     .items_center()
@@ -484,100 +443,60 @@ impl Locus {
     ) -> Div {
         let t = crate::shell::theme::tokens(cx);
         let tab_s = tab.clone();
+        let explain_btn = if tight {
+            btn::icon("explain", crate::shell::icons::icon("explain")).secondary()
+        } else {
+            btn::secondary("explain")
+                .icon(crate::shell::icons::icon("explain"))
+                .label(t!("explain.button").into_owned())
+        }
+        .tooltip(t!("explain.tooltip").into_owned())
+        .on_click(cx.listener(|this, _, window, cx| this.explain(false, window, cx)));
+
         h_flex()
             .flex_none()
-            .gap(px(scale::S3))
+            .gap(px(scale::S2))
             .items_center()
             .child(run)
-            .when(can_explain, |h| {
-                h.child(
-                    h_flex()
-                        .id("explain")
-                        .flex_none()
-                        .h(px(scale::H_CONTROL))
-                        .px(px(scale::S4))
-                        .gap(px(scale::S3))
-                        .items_center()
-                        .rounded(px(scale::R_MD))
-                        .border_1()
-                        .border_color(t.ln2)
-                        .text_size(px(scale::TX_BASE))
-                        .text_color(t.tx2)
-                        .cursor_pointer()
-                        .hover(|s| s.bg(t.hv))
-                        .tooltip(tip(t!("explain.tooltip").into_owned()))
-                        .child(crate::shell::icons::icon("explain").size(px(14.)))
-                        .when(!tight, |d| {
-                            d.child(bar_text(
-                                t!("explain.button").into_owned(),
-                                scale::TX_BASE,
-                                cx,
-                            ))
-                        })
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.explain(false, window, cx)),
-                        )
-                        .test_support(),
-                )
-            })
+            .when(can_explain, |h| h.child(explain_btn))
             .when(self.can_pop_out(tab, cx), |h| {
                 h.child(self.pop_out_button(cx))
             })
-            .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.on))
+            .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.ln2))
             .child(
-                ib(
-                    "format",
-                    crate::shell::icons::icon("format"),
-                    scale::H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("format.tooltip").into_owned()))
-                .on_click(cx.listener(|this, _, window, cx| this.format_sql(window, cx))),
+                btn::icon("format", crate::shell::icons::icon("format"))
+                    .tooltip(t!("format.tooltip").into_owned())
+                    .on_click(cx.listener(|this, _, window, cx| this.format_sql(window, cx))),
             )
             .child(
-                ib(
-                    "find",
-                    crate::shell::icons::icon("search"),
-                    scale::H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("find.tooltip").into_owned()))
-                .on_click(cx.listener(|this, _, window, cx| this.find_replace(false, window, cx))),
+                btn::icon("find", crate::shell::icons::icon("search"))
+                    .tooltip(t!("find.tooltip").into_owned())
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.find_replace(false, window, cx)),
+                    ),
             )
             .child(
-                ib(
-                    "save",
-                    crate::shell::icons::icon("save"),
-                    scale::H_CONTROL,
-                    false,
-                    cx,
-                )
-                .tooltip(tip(t!("shell.save").into_owned()))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.save_tab(tab_s.clone(), false, false, window, cx)
-                })),
+                btn::icon("header-save", crate::shell::icons::icon("save"))
+                    .tooltip(t!("shell.save").into_owned())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.save_tab(tab_s.clone(), false, false, window, cx)
+                    })),
             )
-            .child(
-                ib(
-                    "panel-toggle",
-                    crate::shell::icons::icon("panel-right"),
-                    scale::H_CONTROL,
-                    self.right_panel.is_some(),
-                    cx,
+            .when(!self.viewer, |h| {
+                h.child(
+                    btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
+                        .selected(self.right_panel.is_some())
+                        .tooltip(t!("shell.right_panel").into_owned())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let p = if this.right_panel.is_some() {
+                                None
+                            } else {
+                                Some(RightPanel::Schema)
+                            };
+                            this.set_right_panel(p, cx);
+                        })),
                 )
-                .when(self.viewer, |d| d.hidden())
-                .tooltip(tip(t!("shell.right_panel").into_owned()))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let p = if this.right_panel.is_some() {
-                        None
-                    } else {
-                        Some(RightPanel::Schema)
-                    };
-                    this.set_right_panel(p, cx);
-                })),
-            )
+            })
     }
 }
 

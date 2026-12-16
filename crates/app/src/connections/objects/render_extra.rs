@@ -8,11 +8,9 @@ impl ObjectTree {
         kind: DbObjectKind,
         name: String,
         cx: &mut Context<Self>,
-    ) -> Button {
-        Button::new(id)
-            .ghost()
-            .with_size(Size::Size(px(ACTION_BTN)))
-            .icon(IconName::FileText)
+    ) -> crate::shell::btn::Btn {
+        crate::shell::btn::icon(id, IconName::FileText)
+            .compact()
             .tooltip(t!("objects.view_ddl").to_string())
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();
@@ -200,9 +198,8 @@ impl ObjectTree {
                     .child(msg),
             )
             .child(
-                Button::new(("more", ix))
-                    .ghost()
-                    .xsmall()
+                crate::shell::btn::ghost(("more", ix))
+                    .compact()
                     .loading(busy)
                     .label(t!("wavea.load_more").to_string())
                     .on_click(cx.listener(move |t, _, _, cx| {
@@ -282,10 +279,8 @@ impl ObjectTree {
             })
             .when(routine, |r| {
                 r.child(
-                    Button::new(("entry-src", ix))
-                        .ghost()
-                        .with_size(Size::Size(px(ACTION_BTN)))
-                        .icon(crate::shell::icons::icon("script"))
+                    crate::shell::btn::icon(("entry-src", ix), crate::shell::icons::icon("script"))
+                        .compact()
                         .tooltip(t!("routines.edit_source").to_string())
                         .flex_none()
                         .on_click(cx.listener(move |_, _, _, cx| {

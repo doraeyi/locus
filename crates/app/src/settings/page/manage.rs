@@ -145,8 +145,7 @@ impl SettingsPage {
                     ),
             )
             .child(
-                Button::new(btn_id)
-                    .ghost()
+                btn::ghost(btn_id)
                     .label(t!("sp.m_edit").into_owned())
                     .on_click(on_edit),
             )
@@ -197,7 +196,7 @@ impl SettingsPage {
                 h_flex()
                     .pt(px(S5))
                     .child(
-                        Button::new("mspace-new")
+                        btn::secondary("mspace-new")
                             .label(t!("sp.m_new_space").into_owned())
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(SettingsPageEvent::Manage(ManageEvent::NewSpace))
@@ -272,8 +271,9 @@ impl SettingsPage {
         );
         if q.is_empty() || matches_query(&footer_hay, q) {
             let me = cx.entity().downgrade();
-            let import = Button::new("mconn-import")
+            let import = btn::secondary("mconn-import")
                 .label(t!("sp.m_import").into_owned())
+                .dropdown_caret(true)
                 .dropdown_menu(move |menu, _, _| {
                     let (a, b) = (me.clone(), me.clone());
                     menu.item(
@@ -298,11 +298,11 @@ impl SettingsPage {
             rows.push(
                 h_flex()
                     .pt(px(S5))
-                    .gap(px(S3))
+                    .gap(px(S4))
+                    .items_center()
                     .flex_wrap()
                     .child(
-                        Button::new("mconn-new")
-                            .primary()
+                        btn::primary("mconn-new")
                             .label(t!("sp.m_new_conn").into_owned())
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(SettingsPageEvent::Manage(ManageEvent::NewConnection))
@@ -310,7 +310,7 @@ impl SettingsPage {
                     )
                     .child(import)
                     .child(
-                        Button::new("mconn-export")
+                        btn::secondary("mconn-export")
                             .label(t!("sp.m_export").into_owned())
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(SettingsPageEvent::Manage(ManageEvent::ExportConnections))

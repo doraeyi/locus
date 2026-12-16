@@ -3,6 +3,7 @@
 //! query tab with its own editor, results and status bar).
 
 pub(crate) mod bartext;
+pub(crate) mod btn;
 pub(crate) mod dnd;
 pub(crate) mod files;
 pub(crate) mod groups;
@@ -45,7 +46,6 @@ pub(crate) use crate::query::tab::{QueryTab, RunMode, TabEvent};
 pub(crate) use crate::ui::menu::{
     ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem,
 };
-pub(crate) use gpui_kit::component::button::{Button, ButtonVariants as _};
 pub(crate) use gpui_kit::component::input::{Input, InputEvent, InputState};
 pub(crate) use gpui_kit::component::resizable::{
     ResizableState, h_resizable, resizable_panel, v_resizable,

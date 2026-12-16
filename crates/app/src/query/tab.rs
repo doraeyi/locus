@@ -7,7 +7,6 @@ use crate::query::export::ExportJob;
 use crate::query::status::RunStatus;
 use crate::results::grid::{EditTarget, ResultGrid, open_viewer, param_text, truncate_batch};
 use crate::ui::menu::PopupMenu;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Editor;
 use locus_core::connection::db::{
     Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions,
@@ -22,8 +21,8 @@ use crate::shell::PopDialog;
 use crate::shell::scale as sc;
 use gpui_kit::component::table::{DataTable, TableEvent, TableSelection, TableState};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex,
-    resizable_panel, v_flex, v_resizable,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex, resizable_panel,
+    v_flex, v_resizable,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;

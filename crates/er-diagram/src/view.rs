@@ -2178,11 +2178,11 @@ impl ErDiagram {
                 .flex_1()
                 .min_w_0()
                 .h(px(PANEL_BTN_H))
-                .px_2()
+                .px(px(12.0))
                 .gap(px(6.0))
                 .items_center()
                 .justify_center()
-                .rounded_md()
+                .rounded(px(6.0))
                 .border_1()
                 .border_color(border)
                 .cursor_pointer()
@@ -2237,7 +2237,7 @@ impl ErDiagram {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded_sm()
+                                .rounded(px(6.0))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(t.muted))
                                 .child(glyph(Glyph::Close, t.muted_foreground, 12.0))
@@ -2452,7 +2452,7 @@ impl ErDiagram {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_sm()
+                        .rounded(px(6.0))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover))
                         .child(glyph(Glyph::Close, muted, 12.0))
@@ -2604,7 +2604,12 @@ impl Render for ErDiagram {
         } else if self.floating_toolbar {
             let l = self.labels.clone();
             let btn = |id: &'static str, text: SharedString| {
-                Button::new(id).small().label(text.clone()).tooltip(text)
+                Button::new(id)
+                    .small()
+                    .h(px(24.0))
+                    .rounded(px(6.0))
+                    .label(text.clone())
+                    .tooltip(text)
             };
             root = root.child(
                 h_flex()

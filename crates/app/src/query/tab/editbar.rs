@@ -4,10 +4,9 @@
 use super::*;
 
 impl QueryTab {
-    pub(super) fn add_row_button(&self, cx: &mut Context<Self>) -> Button {
-        Button::new("add-row")
-            .small()
-            .ghost()
+    pub(super) fn add_row_button(&self, cx: &mut Context<Self>) -> crate::shell::btn::Btn {
+        crate::shell::btn::ghost("add-row")
+            .compact()
             .icon(IconName::Plus)
             .label(t!("grid.add_row").to_string())
             .disabled(self.ap.applying)
@@ -73,9 +72,8 @@ impl QueryTab {
                     .child(t!("grid.rows_pick_hint").to_string()),
             )
             .child(
-                Button::new("pick-copy")
-                    .small()
-                    .ghost()
+                crate::shell::btn::ghost("pick-copy")
+                    .compact()
                     .icon(IconName::Copy)
                     .label(t!("grid.copy_rows").to_string())
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -94,9 +92,9 @@ impl QueryTab {
                     t!("grid.delete_rows", n = count.clone())
                 };
                 h.child(
-                    Button::new("pick-delete")
-                        .small()
-                        .when(!all_deleted, |b| b.danger())
+                    crate::shell::btn::secondary("pick-delete")
+                        .compact()
+                        .when(!all_deleted, |b| b.text_color(tk.red_text))
                         .label(label.to_string())
                         .tooltip("Del")
                         .disabled(self.ap.applying)
@@ -112,10 +110,8 @@ impl QueryTab {
                 )
             })
             .child(
-                Button::new("pick-clear")
-                    .small()
-                    .ghost()
-                    .icon(IconName::Close)
+                crate::shell::btn::icon("pick-clear", IconName::Close)
+                    .compact()
                     .tooltip(t!("grid.clear_pick").to_string())
                     .on_click(cx.listener(|this, _, _, cx| {
                         if let Some(t) = this.current_table() {
@@ -174,18 +170,16 @@ impl QueryTab {
                     .child(div().flex_1())
                     .child(self.add_row_button(cx))
                     .child(
-                        Button::new("preview")
-                            .small()
-                            .ghost()
+                        crate::shell::btn::ghost("preview")
+                            .compact()
                             .label(t!("edit.preview").to_string())
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.preview_edits(window, cx)),
                             ),
                     )
                     .child(
-                        Button::new("discard")
-                            .small()
-                            .ghost()
+                        crate::shell::btn::ghost("discard")
+                            .compact()
                             .label(t!("edit.discard").to_string())
                             .disabled(self.ap.applying)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -200,9 +194,8 @@ impl QueryTab {
                             })),
                     )
                     .child(
-                        Button::new("apply")
-                            .small()
-                            .primary()
+                        crate::shell::btn::primary("apply")
+                            .compact()
                             .label(
                                 if self.ap.applying {
                                     t!("edit.applying")

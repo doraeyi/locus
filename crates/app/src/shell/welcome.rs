@@ -84,10 +84,7 @@ impl Locus {
             )
             .child(
                 h_flex().justify_center().mb(px(scale::S5)).child(
-                    Button::new("welcome-add")
-                        .primary()
-                        .h(px(scale::H_CONTROL))
-                        .rounded(px(scale::R_MD))
+                    btn::primary("welcome-add")
                         .icon(IconName::Plus)
                         .label(t!("conn.add_title").to_string())
                         .on_click(cx.listener(|this, _, window, cx| {
@@ -103,7 +100,7 @@ impl Locus {
                     .bg(t.side)
                     .border_1()
                     .border_color(t.ln2)
-                    .rounded(px(scale::R_MD))
+                    .rounded(px(scale::R_SM))
                     .prefix(
                         crate::shell::icons::icon("link")
                             .size(px(14.))

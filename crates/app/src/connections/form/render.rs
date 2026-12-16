@@ -26,11 +26,7 @@ impl Render for ConnForm {
                     .child(title.to_string()),
             )
             .child(
-                Button::new("conn-close")
-                    .ghost()
-                    .small()
-                    .rounded(px(R_MD))
-                    .icon(IconName::Close)
+                crate::shell::btn::icon("conn-close", IconName::Close)
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnFormEvent::Cancelled))),
             )
             .test_support()
@@ -248,10 +244,7 @@ impl ConnForm {
             .map(|e| div().text_sm().text_color(theme.danger).child(e));
         let test = self.render_test_result(cx);
         let trust = self.trust.clone().map(|(host, port)| {
-            Button::new("ssh-trust")
-                .outline()
-                .h(px(H_CONTROL))
-                .rounded(px(R_MD))
+            crate::shell::btn::secondary("ssh-trust")
                 .label(t!("ssh.trust", host = host.clone()).to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let path = locus_paths::known_hosts_file().unwrap_or_default();
@@ -328,10 +321,7 @@ impl ConnForm {
             .border_t_1()
             .border_color(t.ln)
             .child(
-                Button::new("test")
-                    .outline()
-                    .h(px(H_CONTROL))
-                    .rounded(px(R_MD))
+                crate::shell::btn::secondary("test")
                     .icon(IconName::RefreshCw)
                     .label(t!("conn.test").to_string())
                     .loading(matches!(self.test, Some(TestState::Running)))
@@ -340,18 +330,12 @@ impl ConnForm {
             )
             .child(div().flex_1())
             .child(
-                Button::new("cancel")
-                    .ghost()
-                    .h(px(H_CONTROL))
-                    .rounded(px(R_MD))
+                crate::shell::btn::secondary("cancel")
                     .label(t!("common.cancel").to_string())
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnFormEvent::Cancelled))),
             )
             .child(
-                Button::new("save")
-                    .primary()
-                    .h(px(H_CONTROL))
-                    .rounded(px(R_MD))
+                crate::shell::btn::primary("save")
                     .label(t!("common.save").to_string())
                     .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
             )

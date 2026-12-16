@@ -213,9 +213,8 @@ fn row_limit_button(tab: &Entity<QueryTab>, cur: Option<u64>) -> impl IntoElemen
         None => t!("limit.unlimited").into_owned(),
     };
     let tab_l = tab.downgrade();
-    Button::new("row-limit")
-        .ghost()
-        .xsmall()
+    btn::ghost("row-limit")
+        .compact()
         .label(limit_label)
         .tooltip(locus_core::query::runview::limit_hint(
             cur,

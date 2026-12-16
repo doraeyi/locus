@@ -52,7 +52,7 @@ impl ImportWizard {
                 .gap(px(S4))
                 .items_center()
                 .child(
-                    Button::new("imp-pick")
+                    btn::secondary("imp-pick")
                         .label(t!("imp.choose").to_string())
                         .on_click(cx.listener(|this, _, window, cx| this.pick_file(window, cx))),
                 )
@@ -291,7 +291,7 @@ impl ImportWizard {
                         )
                         .child(div().text_color(t.tx3).child("→"))
                         .child(
-                            Button::new(("imp-map", i))
+                            btn::secondary(("imp-map", i))
                                 .w(px(240.))
                                 .label(label)
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -328,7 +328,7 @@ impl ImportWizard {
                                 .child(Input::new(&self.new_type[i]).disabled(skip)),
                         )
                         .child(
-                            Button::new(("imp-skip", i))
+                            btn::secondary(("imp-skip", i))
                                 .label(if skip {
                                     t!("imp.use").to_string()
                                 } else {
@@ -587,11 +587,11 @@ impl Render for ImportWizard {
                 .when(*s == self.step, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .child(t!(*k).to_string())
         }));
-        let mut foot = h_flex().gap(px(S4)).child(div().flex_1());
+        let mut foot = h_flex().gap(px(S4)).items_center().child(div().flex_1());
         let step = self.step;
         if self.running {
             foot = foot.child(
-                Button::new("imp-cancel")
+                btn::secondary("imp-cancel")
                     .label(t!("common.cancel").to_string())
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.cancel.store(true, Ordering::Relaxed);
@@ -600,20 +600,19 @@ impl Render for ImportWizard {
             );
         } else if step == Step::Run {
             foot = foot.child(
-                Button::new("imp-close")
-                    .primary()
+                btn::primary("imp-close")
                     .label(t!("imp.close").to_string())
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             );
         } else {
             foot = foot.child(
-                Button::new("imp-x")
+                btn::secondary("imp-x")
                     .label(t!("common.cancel").to_string())
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             );
             if step != Step::File {
                 foot = foot.child(
-                    Button::new("imp-back")
+                    btn::secondary("imp-back")
                         .label(t!("imp.back").to_string())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.step = if step == Step::Options {
@@ -637,15 +636,17 @@ impl Render for ImportWizard {
                     t!("imp.run").to_string()
                 };
                 foot = foot.child(
-                    Button::new("imp-run")
-                        .primary()
-                        .label(label)
-                        .on_click(cx.listener(|this, _, window, cx| this.request(window, cx))),
+                    if self.confirm_clear {
+                        btn::danger("imp-run")
+                    } else {
+                        btn::primary("imp-run")
+                    }
+                    .label(label)
+                    .on_click(cx.listener(|this, _, window, cx| this.request(window, cx))),
                 );
             } else {
                 foot = foot.child(
-                    Button::new("imp-next")
-                        .primary()
+                    btn::primary("imp-next")
                         .label(t!("imp.next").to_string())
                         .disabled(!next_ok)
                         .on_click(cx.listener(move |this, _, _, cx| {

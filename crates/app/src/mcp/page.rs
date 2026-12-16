@@ -4,16 +4,15 @@ use super::{Mcp, Status};
 use crate::settings::page::{SettingsPage, SettingsPageEvent, matches_query};
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::switch::Switch;
 use locus_core::connection::store::McpAccess;
 
 /// Monospace chip used for the URL, the token and the snippets.
 fn mono_chip(text: String, cx: &App) -> Div {
     let t = crate::shell::theme::tokens(cx);
-    // Same height as the buttons beside it (2 rem, like `Button`).
+    // Same height as the buttons beside it (`H_CONTROL` = 28 px).
     div()
-        .h_8()
+        .h(px(H_CONTROL))
         .flex()
         .items_center()
         .px(px(S4))
@@ -25,8 +24,8 @@ fn mono_chip(text: String, cx: &App) -> Div {
         .child(text)
 }
 
-fn copy_button(id: &'static str, text: String, enabled: bool) -> Button {
-    Button::new(id)
+fn copy_button(id: &'static str, text: String, enabled: bool) -> btn::Btn {
+    btn::secondary(id)
         .label(t!("mcp.copy").into_owned())
         .disabled(!enabled)
         .on_click(move |_, _, cx| {
@@ -127,7 +126,7 @@ impl SettingsPage {
                 .items_center()
                 .child(div().w(px(96.)).child(Input::new(&input).px(px(S5))))
                 .child(
-                    Button::new("mcp-port-apply")
+                    btn::secondary("mcp-port-apply")
                         .label(t!("mcp.apply").into_owned())
                         .on_click(apply),
                 )
@@ -165,7 +164,7 @@ impl SettingsPage {
                 .child(mono_chip(shown, cx))
                 .child(copy_button("mcp-copy-token", token.clone(), have_token))
                 .child(
-                    Button::new("mcp-regen")
+                    btn::secondary("mcp-regen")
                         .label(t!("mcp.regenerate").into_owned())
                         .disabled(!have_token)
                         .on_click(move |_, _, cx| {
@@ -349,8 +348,7 @@ impl SettingsPage {
                                 .child(access_label(a)),
                         )
                         .child(
-                            Button::new(("mcp-edit", i))
-                                .ghost()
+                            btn::ghost(("mcp-edit", i))
                                 .label(t!("mcp.edit").into_owned())
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.emit(SettingsPageEvent::EditConnection(id.clone()))

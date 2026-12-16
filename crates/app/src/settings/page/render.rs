@@ -236,7 +236,7 @@ impl SettingsPage {
                             .child(c),
                     )
                     .child(
-                        Button::new(UPD_COPY)
+                        btn::secondary(UPD_COPY)
                             .label(t!("upd.copy").into_owned())
                             .on_click(move |_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(c.into()));
@@ -245,8 +245,7 @@ impl SettingsPage {
                     )
                 }
                 (UPD_RESTART, _) => ctl.child(
-                    Button::new(UPD_RESTART)
-                        .primary()
+                    btn::primary(UPD_RESTART)
                         .label(t!("upd.restart").into_owned())
                         .on_click(
                             cx.listener(|_, _, _, cx| cx.emit(SettingsPageEvent::RestartToUpdate)),
@@ -259,8 +258,7 @@ impl SettingsPage {
                         t!("upd.download_update")
                     };
                     ctl.child(
-                        Button::new(UPD_GET)
-                            .primary()
+                        btn::primary(UPD_GET)
                             .label(label.into_owned())
                             .on_click(move |_, _, cx| u.update(cx, |u, cx| u.download(true, cx))),
                     )
@@ -269,23 +267,22 @@ impl SettingsPage {
                 // action for an unsigned release).
                 (UPD_OPEN, _) => {
                     let url = url.clone();
-                    let open = Button::new(UPD_OPEN)
-                        .label(t!("upd.release_page").into_owned())
-                        .on_click(move |_, _, cx| cx.open_url(&url));
-                    ctl.child(if offer == Offer::ByHand {
-                        open.primary()
+                    let open = if offer == Offer::ByHand {
+                        btn::primary(UPD_OPEN)
                     } else {
-                        open.ghost()
-                    })
+                        btn::ghost(UPD_OPEN)
+                    }
+                    .label(t!("upd.release_page").into_owned())
+                    .on_click(move |_, _, cx| cx.open_url(&url));
+                    ctl.child(open)
                 }
                 (UPD_DISMISS, _) => ctl.child(
-                    Button::new(UPD_DISMISS)
-                        .ghost()
+                    btn::ghost(UPD_DISMISS)
                         .label(t!("upd.dismiss").into_owned())
                         .on_click(move |_, _, cx| u.update(cx, |u, cx| u.dismiss(cx))),
                 ),
                 _ => ctl.child(
-                    Button::new(UPD_CHECK)
+                    btn::secondary(UPD_CHECK)
                         .label(t!("upd.check_now").into_owned())
                         .disabled(checking)
                         .on_click(move |_, _, cx| u.update(cx, |u, cx| u.check(true, cx))),

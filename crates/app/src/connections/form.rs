@@ -10,13 +10,10 @@ mod views;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg_fill_panel};
 use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use locus_core::connection::engine::{self, DatabaseField};
@@ -625,12 +622,12 @@ pub(super) fn conn_input(state: &Entity<InputState>, id: &'static str, cx: &App)
     let t = crate::shell::theme::tokens(cx);
     Input::new(state)
         .id(id)
-        .h(px(30.))
+        .h(px(H_CONTROL))
         .px(px(S4))
         .bg(t.hv)
         .border_1()
         .border_color(t.ln2)
-        .rounded(px(R_MD))
+        .rounded(px(R_SM))
 }
 
 pub(super) fn field(cx: &App, label: String, input: impl IntoElement) -> Div {

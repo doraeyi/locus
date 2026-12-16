@@ -6,7 +6,6 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::switch::Switch;
 use std::rc::Rc;
 

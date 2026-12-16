@@ -7,13 +7,10 @@ use crate::query::tab::QueryTab;
 use crate::results::ui::dialect_of;
 use crate::shell::PopDialog;
 use crate::shell::scale::*;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use locus_core::connection::db::Driver as _;
@@ -141,17 +138,15 @@ impl Render for ExportForm {
             .child(
                 h_flex()
                     .gap(px(S4))
+                    .items_center()
                     .justify_end()
                     .child(
-                        Button::new("exp-cancel")
-                            .h(px(H_ROW))
+                        crate::shell::btn::secondary("exp-cancel")
                             .label(t!("exp2.cancel_btn").to_string())
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
-                        Button::new("exp-go")
-                            .h(px(H_ROW))
-                            .primary()
+                        crate::shell::btn::primary("exp-go")
                             .label(t!("exp2.export_btn").to_string())
                             .disabled(!can_go)
                             .on_click(cx.listener(|this, _, window, cx| {
@@ -613,8 +608,8 @@ impl QueryTab {
                         }),
                 )
                 .child(
-                    Button::new("export-cancel")
-                        .small()
+                    crate::shell::btn::secondary("export-cancel")
+                        .compact()
                         .label(t!("export.cancel").to_string())
                         .on_click(cx.listener(|t, _, _, cx| {
                             if let Some(j) = &t.export {

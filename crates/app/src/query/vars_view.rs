@@ -111,10 +111,7 @@ impl Locus {
                                 .child(Input::new(&inputs[i]).h(px(H_CONTROL))),
                         )
                         .child(
-                            Button::new(("var-del", i))
-                                .h(px(H_CONTROL))
-                                .w(px(H_CONTROL))
-                                .icon(crate::shell::icons::icon("trash").size(px(14.)))
+                            btn::icon(("var-del", i), crate::shell::icons::icon("trash"))
                                 .tooltip(t!("vars.delete").to_string())
                                 .on_click(move |_, window, cx| {
                                     tab.update(cx, |t, _| {
@@ -157,10 +154,8 @@ impl Locus {
                         .child(Input::new(&new_value).h(px(H_CONTROL))),
                 )
                 .child(
-                    Button::new("var-add")
-                        .h(px(H_CONTROL))
-                        .w(px(H_CONTROL))
-                        .icon(crate::shell::icons::icon("plus").size(px(14.)))
+                    btn::icon("var-add", crate::shell::icons::icon("plus"))
+                        .secondary()
                         .tooltip(t!("vars.add").to_string())
                         .on_click(move |_, window, cx| {
                             let name = nn.read(cx).value().trim().to_string();
@@ -191,17 +186,15 @@ impl Locus {
                 .child(
                     h_flex()
                         .gap(px(S4))
+                        .items_center()
                         .child(div().flex_1())
                         .child(
-                            Button::new("vars-close")
-                                .h(px(H_ROW))
+                            btn::secondary("vars-close")
                                 .label(t!("common.cancel").to_string())
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
-                            Button::new("vars-save")
-                                .h(px(H_ROW))
-                                .primary()
+                            btn::primary("vars-save")
                                 .label(t!("common.save").to_string())
                                 .on_click(move |_, window, cx| save_btn(window, cx)),
                         ),

@@ -1,7 +1,6 @@
 //! Server info page: `INFO` sections as a summary (server, clients, memory,
 //! stats, keyspace), with a "show all fields" switch.
 use super::*;
-use gpui_kit::component::{Disableable as _, Selectable as _};
 
 /// Section -> the fields of the summary.
 const SUMMARY: &[(&str, &[&str])] = &[
@@ -211,13 +210,13 @@ impl Render for InfoPage {
                     .border_b_1()
                     .border_color(t.ln)
                     .child(
-                        Button::new("redis-info-refresh")
+                        btn::secondary("redis-info-refresh")
                             .label(t!("redis.refresh").to_string())
                             .disabled(self.loading || self.ctx.is_none())
                             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                     )
                     .child(
-                        Button::new("redis-info-all")
+                        btn::ghost("redis-info-all")
                             .label(t!("redis.show_all").to_string())
                             .selected(self.all)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -373,7 +372,7 @@ impl Render for SlowLog {
             .size_full()
             .child(
                 h_flex().flex_none().px(px(S5)).py(px(S3)).child(
-                    Button::new("redis-slow-refresh")
+                    btn::secondary("redis-slow-refresh")
                         .label(t!("redis.refresh").to_string())
                         .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                 ),

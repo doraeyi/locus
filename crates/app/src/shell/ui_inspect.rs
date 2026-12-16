@@ -237,7 +237,99 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
     issues
 }
 
-/// [`sweep`] with row height 40 and 1 px tolerance; panics listing every problem.
+/// Checks every visible button in the last frame against the unified button design system:
+/// - built through `shell::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
+/// - icon-only buttons are square (`24×24` or `28×28`) with their icon centred in X and Y
+/// - any non-kit `Role::Button` outside `shell::btn::Btn` is reported.
+pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
+    use crate::shell::btn;
+    use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM};
+    use gpui_kit::Role;
+
+    let painted = btn::inspect::snapshot();
+    let elems = window.elements();
+    let f = |p: Pixels| f32::from(p);
+    let mut issues = Vec::new();
+
+    for e in elems
+        .iter()
+        .filter(|e| e.visible() && e.role() == Some(Role::Button))
+    {
+        let p = path_str(e.path());
+        // Skip gpui-kit's own internal sub-controls (Input mask/clear, table sort, Dialog X).
+        if p.contains("gpui_component::input::")
+            || p.contains("gpui_component::table::")
+            || p.contains("gpui_base::dialog::DialogClose")
+        {
+            continue;
+        }
+        let b = e.bounds();
+        let w = f(b.size.width);
+        let h = f(b.size.height);
+        if !p.contains("shell::btn::Btn") {
+            issues.push(format!(
+                "button bypasses shell::btn::Btn: {p} ({w:.1}x{h:.1})"
+            ));
+            continue;
+        }
+        let valid_h = (h - H_COMPACT).abs() <= 0.5 || (h - H_CONTROL).abs() <= 0.5;
+        if !valid_h {
+            issues.push(format!(
+                "button height {h:.1} px not in {{24, 28}}: {p} ({w:.1}x{h:.1})"
+            ));
+        }
+        let Some(id) = e.path().last().map(|id| id.to_string()) else {
+            continue;
+        };
+        if let Some(meta) = painted.iter().find(|m| m.id == id) {
+            if (meta.radius - R_SM).abs() > 0.01 {
+                issues.push(format!(
+                    "button radius {} px != {R_SM} px: {id}",
+                    meta.radius
+                ));
+            }
+            if (meta.height - h).abs() > 0.5 {
+                issues.push(format!(
+                    "button {id} laid out at {h:.1} px vs configured {} px",
+                    meta.height
+                ));
+            }
+            if meta.icon_only {
+                if (w - h).abs() > 0.5 {
+                    issues.push(format!("icon button {id} is not square: {w:.1}x{h:.1}"));
+                }
+                // Check inner icon slot centering inside the square button.
+                if let Some(ic) = elems.iter().find(|child| {
+                    child.visible()
+                        && child
+                            .path()
+                            .last()
+                            .is_some_and(|i| i.to_string() == "btn-icon")
+                        && child.path().len() > e.path().len()
+                        && child.path().starts_with(e.path())
+                }) {
+                    let ib = ic.bounds();
+                    let dx = (f(ib.center().x) - f(b.center().x)).abs();
+                    let dy = (f(ib.center().y) - f(b.center().y)).abs();
+                    if dx > 0.5 || dy > 0.5 {
+                        issues.push(format!(
+                            "icon button {id} icon off-center by ({dx:.1}, {dy:.1}) px"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        issues.is_empty(),
+        "{what}: {} button system violation(s)\n  {}",
+        issues.len(),
+        issues.join("\n  ")
+    );
+}
+
+/// [`sweep`] with row height 40 and 1 px tolerance, plus button design-system checks.
 pub(crate) fn assert_clean(window: &Window, what: &str) {
     let issues = sweep(window, 40., 1.);
     assert!(
@@ -246,6 +338,7 @@ pub(crate) fn assert_clean(window: &Window, what: &str) {
         issues.len(),
         issues.join("\n  ")
     );
+    assert_buttons_clean(window, what);
 }
 #[cfg(test)]
 mod tests {
@@ -1710,6 +1803,204 @@ mod tests {
                     "{issues:#?}"
                 );
             });
+        });
+    }
+
+    /// Unified button design system checks across main toolbar, results strip, sidebar,
+    /// delete confirm dialog, settings, git panel, and theme radius.
+    #[gpui_kit::test]
+    fn buttons_match_design_system_across_screens(cx: &mut TestAppContext) {
+        use gpui_kit::component::ActiveTheme as _;
+        crate::shell::btn::inspect::clear();
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        // Push results so the results strip buttons render too.
+        in_window(cx, h, |window, cx| {
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.test_push_results(&[("users", 12), ("orders", 5)], window, cx)
+            });
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, cx| {
+            // Theme radius for inputs/selects matches button radius (R_SM = 6 px).
+            assert_eq!(
+                cx.theme().radius,
+                px(crate::shell::scale::R_SM),
+                "theme radius must be 6 px"
+            );
+            assert_clean(w, "main+results");
+
+            // Main toolbar buttons share one vertical center.
+            let toolbar_items: Vec<(&str, Bounds<Pixels>)> = [
+                "toggle-sidebar",
+                "conn-picker",
+                "run-split",
+                "explain",
+                "format",
+                "find",
+                "header-save",
+                "panel-toggle",
+            ]
+            .into_iter()
+            .filter_map(|id| w.try_find(id).map(|e| (id, e.bounds())))
+            .collect();
+            assert!(toolbar_items.len() >= 6, "toolbar items: {toolbar_items:?}");
+            assert_v_centers_aligned(&toolbar_items, 0.5);
+
+            // Results strip: result tabs and strip action buttons share one vertical center.
+            let mut strip_items: Vec<(&str, Bounds<Pixels>)> =
+                ["relations", "structure", "copy-as", "export", "tools-more"]
+                    .into_iter()
+                    .filter_map(|id| w.try_find(id).map(|e| (id, e.bounds())))
+                    .collect();
+            if let Some((_, tab_b)) = result_tabs(w).into_iter().next() {
+                strip_items.push(("rtab-0", tab_b));
+            }
+            if strip_items.len() >= 2 {
+                assert_v_centers_aligned(&strip_items, 0.5);
+            }
+
+            // Sidebar header buttons align with their section toggles and are compact 24x24.
+            assert_v_centers_aligned(
+                &[
+                    ("conns-toggle", bounds(w, "conns-toggle")),
+                    ("add-conn", bounds(w, "add-conn")),
+                ],
+                0.5,
+            );
+            assert_v_centers_aligned(
+                &[
+                    ("tabs-label", text_bounds(w, &rust_i18n::t!("sidebar.tabs"))),
+                    ("tab-filter", bounds(w, "tab-filter")),
+                ],
+                1.0,
+            );
+        });
+
+        // Open delete-connection confirm dialog: [Secondary Cancel] [Danger Delete], 8 px gap.
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.confirm_delete_connection("d1".into(), window, cx)
+            });
+        });
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            assert_clean(w, "delete-conn-confirm");
+            let cancel = bounds(w, "del-conn-cancel");
+            let ok = bounds(w, "del-conn-ok");
+            assert_v_centers_aligned(&[("del-conn-cancel", cancel), ("del-conn-ok", ok)], 0.5);
+            assert!(cancel.right() < ok.left(), "cancel left of delete");
+            let gap = f32::from(ok.left() - cancel.right());
+            assert!(
+                (gap - crate::shell::scale::S4).abs() <= 0.5,
+                "dialog footer gap {gap} px != 8 px"
+            );
+        });
+
+        // Open Git panel and verify its buttons.
+        in_window(cx, h, |window, cx| {
+            use gpui_kit::component::WindowExt as _;
+            window.close_dialog(cx);
+            view.update(cx, |l, cx| {
+                l.set_right_panel(Some(locus_core::workspace::spaces::RightPanel::Git), cx)
+            });
+        });
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            assert_clean(w, "git-panel");
+        });
+    }
+
+    /// Loading state replaces the icon in place (or overlays a centered spinner for label-only
+    /// buttons) without changing the button's width.
+    #[gpui_kit::test]
+    fn loading_button_keeps_constant_width(cx: &mut TestAppContext) {
+        use crate::shell::btn;
+        struct LoadHost {
+            loading: bool,
+        }
+        impl gpui_kit::Render for LoadHost {
+            fn render(
+                &mut self,
+                _: &mut Window,
+                _: &mut gpui_kit::Context<Self>,
+            ) -> impl IntoElement {
+                gpui_kit::component::h_flex()
+                    .p(px(16.))
+                    .gap(px(8.))
+                    .items_center()
+                    .child(
+                        btn::secondary("load-with-icon")
+                            .icon(crate::shell::icons::icon("refresh"))
+                            .label("Test connection")
+                            .loading(self.loading),
+                    )
+                    .child(
+                        btn::primary("load-label-only")
+                            .label("Compile")
+                            .loading(self.loading),
+                    )
+                    .child(
+                        btn::icon("load-icon-only", crate::shell::icons::icon("refresh"))
+                            .loading(self.loading),
+                    )
+            }
+        }
+        let (h, host) = crate::shell::ui_tests::open(cx, 500., 100., |_, cx| {
+            cx.new(|_| LoadHost { loading: false })
+        });
+        let (w_icon_idle, w_label_idle, w_sq_idle) = in_window(cx, h, |w, _| {
+            assert_buttons_clean(w, "loading-idle");
+            (
+                f32::from(bounds(w, "load-with-icon").size.width),
+                f32::from(bounds(w, "load-label-only").size.width),
+                f32::from(bounds(w, "load-icon-only").size.width),
+            )
+        });
+        cx.update(|cx| {
+            host.update(cx, |h, cx| {
+                h.loading = true;
+                cx.notify();
+            });
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            assert_buttons_clean(w, "loading-active");
+            let w_icon_busy = f32::from(bounds(w, "load-with-icon").size.width);
+            let w_label_busy = f32::from(bounds(w, "load-label-only").size.width);
+            let w_sq_busy = f32::from(bounds(w, "load-icon-only").size.width);
+            assert!(
+                (w_icon_idle - w_icon_busy).abs() <= 0.5,
+                "icon+label width shifted: idle={w_icon_idle} busy={w_icon_busy}"
+            );
+            assert!(
+                (w_label_idle - w_label_busy).abs() <= 0.5,
+                "label-only width shifted: idle={w_label_idle} busy={w_label_busy}"
+            );
+            assert!(
+                (w_sq_idle - w_sq_busy).abs() <= 0.5,
+                "icon-only width shifted: idle={w_sq_idle} busy={w_sq_busy}"
+            );
+            assert_v_centers_aligned(
+                &[
+                    ("load-with-icon", bounds(w, "load-with-icon")),
+                    ("load-label-only", bounds(w, "load-label-only")),
+                    ("load-icon-only", bounds(w, "load-icon-only")),
+                ],
+                0.5,
+            );
         });
     }
 }

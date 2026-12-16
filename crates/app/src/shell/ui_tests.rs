@@ -582,8 +582,8 @@ fn database_picker_drops_its_label_without_leaving_a_gap(cx: &mut TestAppContext
         assert_close(b.size.height, px(scale::H_CONTROL), "tight height");
         b.size.width
     });
-    // Exactly the label and its 4 px gap went away: no empty slot is kept.
-    assert_within(wide - tight, label + px(4.), 1.0, "removed width");
+    // Exactly the label and its 6 px default button gap went away: no empty slot is kept.
+    assert_within(wide - tight, label + px(scale::S3), 1.0, "removed width");
 }
 
 #[gpui_kit::test]
@@ -634,7 +634,7 @@ fn sidebar_plus_opens_the_new_connection_form(cx: &mut TestAppContext) {
     in_window(cx, h, |w, cx| {
         assert_close(
             w.find("add-conn").bounds().size.height,
-            px(scale::H_CONTROL),
+            px(scale::H_COMPACT),
             "+",
         );
         w.click("add-conn", cx);

@@ -61,6 +61,7 @@ impl Locus {
             .h(px(scale::H_TAB))
             .pl(px(scale::S6))
             .pr(px(scale::S5))
+            .gap(px(scale::S2))
             .items_center()
             .text_size(px(scale::TX_XS))
             .font_weight(FontWeight::MEDIUM)
@@ -123,16 +124,11 @@ impl Locus {
     /// The database-object tree with a search box.
     fn schema_panel(&self, cx: &mut Context<Self>) -> PanelContent {
         let t = crate::shell::theme::tokens(cx);
-        let refresh = ib(
-            "schema-refresh",
-            crate::shell::icons::icon("refresh"),
-            scale::H_COMPACT,
-            false,
-            cx,
-        )
-        .tooltip(tip(t!("objects.refresh").into_owned()))
-        .on_click(cx.listener(|this, _, _, cx| this.objects.update(cx, |o, cx| o.refresh(cx))))
-        .into_any_element();
+        let refresh = btn::icon("schema-refresh", crate::shell::icons::icon("refresh"))
+            .compact()
+            .tooltip(t!("objects.refresh").into_owned())
+            .on_click(cx.listener(|this, _, _, cx| this.objects.update(cx, |o, cx| o.refresh(cx))))
+            .into_any_element();
         let search = div()
             .flex_none()
             .px(px(scale::S5))

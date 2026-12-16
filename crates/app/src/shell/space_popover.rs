@@ -348,12 +348,11 @@ impl Locus {
             )
             .when(can_delete, |v| {
                 v.child(div().h(px(1.)).bg(theme.border)).child(
-                    Button::new("space-delete")
-                        .ghost()
+                    btn::ghost("space-delete")
                         .w_full()
-                        .icon(trash_icon().text_color(theme.danger))
+                        .icon(trash_icon().text_color(t.red_text))
                         .label(t!("space.delete_menu").to_string())
-                        .text_color(theme.danger)
+                        .text_color(t.red_text)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.close_space_popover(cx);
                             this.confirm_delete_space(si, window, cx);
@@ -581,7 +580,7 @@ impl Locus {
             .bottom(px(scale::S4))
             .w(px(w))
             .h(px(PILL_H))
-            .rounded_full()
+            .rounded(px(scale::R_SM))
             .overflow_hidden()
             .bg(bg)
             .border_1()

@@ -3,7 +3,6 @@
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg_fill};
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
 use locus_git::status::Entry;
 use std::rc::Rc;
@@ -12,9 +11,8 @@ use std::rc::Rc;
 const ROW_H: f32 = 24.0;
 /// A commit: subject on one line, hash · author · age on the next.
 const COMMIT_H: f32 = 40.0;
-/// Row icon size and the button box whose icon (0.75 x) is that size.
+/// Row icon size.
 const NODE_ICON: f32 = 14.0;
-const ACTION_BTN: f32 = NODE_ICON / 0.75;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Group {
@@ -92,39 +90,37 @@ impl GitPanel {
         if self.phase() != Phase::Ready {
             return Vec::new();
         }
-        let t = crate::shell::theme::tokens(cx);
         let idle = self.busy.is_none();
-        let btn = |id: &'static str,
+        let act = |id: &'static str,
                    icon: &'static str,
                    tip_key: &'static str,
                    on: Rc<dyn Fn(&mut Self, &mut Context<Self>)>| {
             let me = me.clone();
-            let mut b = ib(id, crate::shell::icons::icon(icon), H_COMPACT, false, cx)
-                .tooltip(tip(t!(tip_key).into_owned()));
-            if !idle && id != "git-refresh" {
-                b = b.opacity(0.4).cursor_default();
-            }
-            b.on_click(move |_, _, cx| {
-                let on = on.clone();
-                me.update(cx, |g, cx| {
-                    if g.busy.is_none() || id == "git-refresh" {
-                        on(g, cx)
-                    }
+            btn::icon(id, crate::shell::icons::icon(icon))
+                .compact()
+                .disabled(!idle && id != "git-refresh")
+                .tooltip(t!(tip_key).into_owned())
+                .on_click(move |_, _, cx| {
+                    let on = on.clone();
+                    me.update(cx, |g, cx| {
+                        if g.busy.is_none() || id == "git-refresh" {
+                            on(g, cx)
+                        }
+                    })
                 })
-            })
-            .into_any_element()
+                .into_any_element()
         };
-        let _ = t;
+        let _ = cx;
         vec![
-            btn(
+            act(
                 "git-fetch",
                 "cloud-download",
                 "git.fetch",
                 Rc::new(|g, cx| g.fetch(false, cx)),
             ),
-            btn("git-pull", "pull", "git.pull", Rc::new(|g, cx| g.pull(cx))),
-            btn("git-push", "push", "git.push", Rc::new(|g, cx| g.push(cx))),
-            btn(
+            act("git-pull", "pull", "git.pull", Rc::new(|g, cx| g.pull(cx))),
+            act("git-push", "push", "git.push", Rc::new(|g, cx| g.push(cx))),
+            act(
                 "git-refresh",
                 "refresh",
                 "git.refresh",
@@ -174,9 +170,7 @@ impl GitPanel {
             t!("git.no_folder_note").into_owned(),
         )
         .child(
-            Button::new("git-bind")
-                .primary()
-                .h(px(H_CONTROL))
+            btn::primary("git-bind")
                 .label(t!("git.bind_folder").to_string())
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(GitEvent::BindFolder))),
         )
@@ -195,15 +189,12 @@ impl GitPanel {
             h_flex()
                 .gap(px(S4))
                 .child(
-                    Button::new("git-install")
-                        .primary()
-                        .h(px(H_CONTROL))
+                    btn::primary("git-install")
                         .label(t!("git.install").to_string())
                         .on_click(|_, _, cx| cx.open_url(locus_git::exec::INSTALL_URL)),
                 )
                 .child(
-                    Button::new("git-retry")
-                        .h(px(H_CONTROL))
+                    btn::secondary("git-retry")
                         .label(t!("git.retry").to_string())
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.missing = None;
@@ -232,9 +223,7 @@ impl GitPanel {
                 })),
         )
         .child(
-            Button::new("git-init")
-                .primary()
-                .h(px(H_CONTROL))
+            btn::primary("git-init")
                 .label(t!("git.init").to_string())
                 .on_click(cx.listener(|this, _, _, cx| {
                     let gi = this.init_gitignore;
@@ -334,18 +323,9 @@ impl GitPanel {
                     .child(crate::shell::style::spinner(t.tx3))
                     .child(div().flex_1().min_w_0().truncate().child(b.label.clone()))
                     .child(
-                        div()
-                            .id("git-cancel")
-                            .flex_none()
-                            .px(px(S3))
-                            .h(px(H_BADGE))
-                            .flex()
-                            .items_center()
-                            .rounded(px(R_XS))
-                            .cursor_pointer()
-                            .text_color(t.tx1)
-                            .hover(|h| h.bg(t.on))
-                            .child(t!("common.cancel").into_owned())
+                        btn::ghost("git-cancel")
+                            .compact()
+                            .label(t!("common.cancel").into_owned())
                             .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
                     )
                     .into_any_element(),
@@ -379,14 +359,9 @@ impl GitPanel {
                         .child(n.text.clone()),
                 )
                 .child(
-                    ib(
-                        "git-notice-x",
-                        crate::shell::icons::icon("x"),
-                        H_BADGE,
-                        false,
-                        cx,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.dismiss_notice(cx))),
+                    btn::icon("git-notice-x", crate::shell::icons::icon("x"))
+                        .compact()
+                        .on_click(cx.listener(|this, _, _, cx| this.dismiss_notice(cx))),
                 )
                 .into_any_element(),
         )
@@ -434,9 +409,7 @@ impl GitPanel {
                     )
                     .child(div().flex_1())
                     .child(
-                        Button::new("git-commit")
-                            .primary()
-                            .h(px(H_CONTROL))
+                        btn::primary("git-commit")
                             .label(label)
                             .disabled(!can)
                             .tooltip(t!("git.commit_tip").to_string())
@@ -478,15 +451,11 @@ impl GitPanel {
             .child(div().flex_1().child(seg_fill(items, cx)))
             .when(view == View::History, |d| {
                 d.child(
-                    ib(
-                        "git-file-history",
-                        crate::shell::icons::icon("script"),
-                        H_COMPACT,
-                        self.file_history.is_some(),
-                        cx,
-                    )
-                    .tooltip(tip(t!("git.file_history_tip").into_owned()))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(GitEvent::FileHistory))),
+                    btn::icon("git-file-history", crate::shell::icons::icon("script"))
+                        .compact()
+                        .selected(self.file_history.is_some())
+                        .tooltip(t!("git.file_history_tip").into_owned())
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(GitEvent::FileHistory))),
                 )
             })
             .into_any_element()

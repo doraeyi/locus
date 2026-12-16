@@ -6,7 +6,6 @@ use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use crate::ui::menu::Tick;
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::input::Editor;
 use locus_core::workspace::saved::{self, SavedQuery, Snippet};
 use std::rc::Rc;
@@ -423,9 +422,9 @@ impl SavedPage {
                 let list2: Vec<(String, String)> = self.conns.clone();
                 let me = cx.entity().downgrade();
                 let cur = self.f_conn.clone();
-                let picker = Button::new("sq-conn")
+                let picker = crate::shell::btn::secondary("sq-conn")
                     .label(conn)
-                    .icon(crate::shell::icons::icon("caret-down").size(px(11.)))
+                    .dropdown_caret(true)
                     .dropdown_menu(move |mut menu, _, _| {
                         let m = me.clone();
                         menu = menu.item(
@@ -507,14 +506,15 @@ impl SavedPage {
                     .child(
                         h_flex()
                             .gap(px(S4))
+                            .items_center()
                             .child(
-                                Button::new("sq-save")
+                                crate::shell::btn::secondary("sq-save")
                                     .label(t!("sq.save_changes").to_string())
                                     .on_click(cx.listener(|this, _, _, cx| this.save_edit(cx))),
                             )
                             .child(div().flex_1())
                             .child(
-                                Button::new("sq-delete")
+                                crate::shell::btn::secondary("sq-delete")
                                     .label(t!("sq.delete").to_string())
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         let id = id.clone();
@@ -523,15 +523,14 @@ impl SavedPage {
                                     })),
                             )
                             .child(
-                                Button::new("sq-open")
+                                crate::shell::btn::secondary("sq-open")
                                     .label(t!("sq.open").to_string())
                                     .on_click(
                                         cx.listener(|this, _, _, cx| this.open_selected(false, cx)),
                                     ),
                             )
                             .child(
-                                Button::new("sq-run")
-                                    .primary()
+                                crate::shell::btn::primary("sq-run")
                                     .label(t!("sq.run").to_string())
                                     .on_click(
                                         cx.listener(|this, _, _, cx| this.open_selected(true, cx)),
@@ -659,8 +658,9 @@ impl SavedPage {
             .child(
                 h_flex()
                     .gap(px(S4))
+                    .items_center()
                     .child(
-                        Button::new("sn-new")
+                        crate::shell::btn::secondary("sn-new")
                             .label(t!("sq.new_snippet").to_string())
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.new_snippet(window, cx)),
@@ -668,7 +668,7 @@ impl SavedPage {
                     )
                     .child(div().flex_1())
                     .child(
-                        Button::new("sn-delete")
+                        crate::shell::btn::secondary("sn-delete")
                             .label(t!("sq.delete").to_string())
                             .disabled(
                                 self.sel_snip
@@ -678,8 +678,7 @@ impl SavedPage {
                             .on_click(cx.listener(|this, _, _, cx| this.delete_snippet(cx))),
                     )
                     .child(
-                        Button::new("sn-save")
-                            .primary()
+                        crate::shell::btn::primary("sn-save")
                             .label(t!("common.save").to_string())
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.save_snippet(window, cx)),
@@ -751,12 +750,12 @@ impl Render for SavedPage {
             .child(seg_el)
             .child(div().flex_1())
             .children((mode == Mode::Queries).then(|| {
-                Button::new("sq-import")
+                crate::shell::btn::secondary("sq-import")
                     .label(t!("sq.import").to_string())
                     .on_click(cx.listener(|this, _, window, cx| this.import(window, cx)))
             }))
             .children((mode == Mode::Queries).then(|| {
-                Button::new("sq-export")
+                crate::shell::btn::secondary("sq-export")
                     .label(t!("sq.export").to_string())
                     .on_click(cx.listener(|this, _, window, cx| this.export(window, cx)))
             }));
