@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::base::ElementExt as _;
 
 impl TableDelegate for ResultGrid {
     fn columns_count(&self, _: &App) -> usize {
@@ -88,6 +89,20 @@ impl TableDelegate for ResultGrid {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let menu = self.header_menu(col_ix, cx);
+        // Joined result: a lock on a column that cannot be edited, the reason in its tooltip.
+        let lock = self.column_reason(col_ix).map(|why| {
+            let tip = why.to_string();
+            div()
+                .id(("th-lock", col_ix))
+                .test_support()
+                .flex_none()
+                .child(
+                    crate::shell::icons::icon("lock")
+                        .size(px(11.))
+                        .text_color(cx.theme().muted_foreground.opacity(0.8)),
+                )
+                .tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
+        });
         let theme = cx.theme();
         let (name, ty) = match self.rs.columns().get(col_ix) {
             Some(c) => (c.name.clone(), c.type_name.to_uppercase()),
@@ -144,6 +159,7 @@ impl TableDelegate for ResultGrid {
                             .child(ty),
                     ),
             )
+            .children(lock)
             .children(menu)
     }
 
@@ -154,14 +170,27 @@ impl TableDelegate for ResultGrid {
     ) -> Stateful<Div> {
         // The table adds the column headers after this: the cell above the row numbers.
         let tk = crate::shell::theme::tokens(cx);
-        div().id("header").child(
-            div()
-                .flex_none()
-                .w(px(GUTTER_W))
-                .h_full()
-                .border_r_1()
-                .border_color(tk.ln),
-        )
+        let table = cx.entity();
+        div()
+            .id("header")
+            // The header is as wide as the table: remember it for `render_last_empty_col`.
+            .on_prepaint(move |bounds, _, cx| {
+                table.update(cx, |t, cx| {
+                    let w = f32::from(bounds.size.width);
+                    if (t.delegate().table_w - w).abs() > 0.5 {
+                        t.delegate_mut().table_w = w;
+                        cx.notify();
+                    }
+                })
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(GUTTER_W))
+                    .h_full()
+                    .border_r_1()
+                    .border_color(tk.ln),
+            )
     }
 
     fn render_tr(
@@ -194,7 +223,7 @@ impl TableDelegate for ResultGrid {
             .relative()
             .when_some(tint, |d, c| d.child(div().absolute().inset_0().bg(c)))
             .when(deleted, |d| d.line_through())
-            .child(self.render_gutter(r, cx))
+            .child(self.render_gutter(r, cx).test_support())
     }
 
     fn render_td(
@@ -207,7 +236,12 @@ impl TableDelegate for ResultGrid {
         if r >= self.rows_count_all() {
             return div().into_any_element();
         }
-        if let Some((er, ec, input, _)) = &self.editing
+        if let Some(CellEdit {
+            r: er,
+            c: ec,
+            input: EditInput::Line(input),
+            ..
+        }) = &self.editing
             && *er == r
             && *ec == c
         {
@@ -274,12 +308,13 @@ impl TableDelegate for ResultGrid {
                 },
             },
         };
+        let content = self.with_value_popup(content, r, c, cx);
         let edited = staged.is_some() && self.source_row(r).is_some();
         let in_range = self.in_range(r, c);
         let tk = crate::shell::theme::tokens(cx);
         let active = self.range.is_some_and(|(_, e)| e == (r, c));
         // Range selection: press starts it (Shift extends), drag moves its end.
-        let link = self.fk_link_cell(r, c);
+        let link = self.link_cell(r, c);
         div()
             .id(("cell", r * 4096 + c))
             .group("fk-cell")
@@ -337,11 +372,12 @@ impl TableDelegate for ResultGrid {
                 cx.listener(|t, _, _, _| t.delegate_mut().dragging = false),
             )
             .child(content)
-            .when_some(link, |d, sql| {
-                let tip = t!("fk.open_hint").to_string();
+            .when_some(link, |d, link| {
+                let (sql, tip) = (link.sql, link.tip);
                 d.child(
                     div()
                         .id(("fk-link", r * 4096 + c))
+                        .test_support()
                         .absolute()
                         .right(px(2.))
                         .top_0()
@@ -397,6 +433,31 @@ impl TableDelegate for ResultGrid {
             .child(t!("grid.no_rows").to_string())
     }
 
+    /// The vertical scrollbar floats over the right edge. This column is as wide as its track, so
+    /// scrolled fully right the last column ends where the track starts and is never under it.
+    ///
+    /// The horizontal scrollbar's track spans the whole table, the row-number gutter included,
+    /// but the columns scroll in the space right of the gutter. Dragging the thumb to its end
+    /// therefore stops `GUTTER_W` short of the true end and leaves the last column that far
+    /// under the right panel (or the window edge). When there is something to scroll, the
+    /// gutter's width is added here, so the drag reaches the last column too (the wheel then
+    /// leaves a wider empty band after it, which hides nothing).
+    fn render_last_empty_col(
+        &mut self,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let track = gpui_kit::component::scroll::Scrollbar::width();
+        let columns: f32 = self.widths.iter().sum();
+        let scrolls = columns + f32::from(track) > self.table_w - GUTTER_W;
+        div()
+            .id("grid-end-gap")
+            .test_support()
+            .flex_none()
+            .w(if scrolls { track + px(GUTTER_W) } else { track })
+            .h_full()
+    }
+
     fn cell_text(&self, r: usize, c: usize, _: &App) -> String {
         self.value(r, c).unwrap_or_default()
     }
@@ -438,7 +499,7 @@ impl ResultGrid {
                 cx.listener(move |t, ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     let ctrl = ev.modifiers.control || ev.modifiers.platform;
-                    t.delegate_mut().click_row(r, ev.modifiers.shift, ctrl);
+                    super::rowsel::pick_row(t, r, ev.modifiers.shift, ctrl, cx);
                     // The table takes the keys (Delete, Ctrl+C) after a row pick too.
                     t.focus_handle(cx).focus(window, cx);
                     cx.notify();

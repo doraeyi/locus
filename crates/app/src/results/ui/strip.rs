@@ -587,11 +587,16 @@ impl QueryTab {
     fn strip_filter(&self, mut strip: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = crate::shell::theme::tokens(cx);
         // Read-only: a lock icon, the reason in its tooltip.
-        if let Some(why) = self
-            .current_table()
-            .and_then(|t| t.read(cx).delegate().read_only_reason.clone())
-        {
-            let tip = t!("edit.read_only", why = why).to_string();
+        if let Some((why, partly)) = self.current_table().and_then(|t| {
+            let g = t.read(cx).delegate();
+            g.read_only_reason.clone().map(|why| (why, g.editable()))
+        }) {
+            // A joined result can be editable and still have read-only columns.
+            let tip = if partly {
+                t!("edit.partly_read_only", why = why).to_string()
+            } else {
+                t!("edit.read_only", why = why).to_string()
+            };
             strip = strip.child(
                 div()
                     .id("read-only")

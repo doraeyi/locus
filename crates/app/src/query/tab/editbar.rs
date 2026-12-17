@@ -129,6 +129,7 @@ impl QueryTab {
     pub(super) fn render_pending(
         &self,
         (edited, deleted, added): (usize, usize, usize),
+        rows: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -168,7 +169,7 @@ impl QueryTab {
                     .items_center()
                     .children(chips)
                     .child(div().flex_1())
-                    .child(self.add_row_button(cx))
+                    .when(rows, |h| h.child(self.add_row_button(cx)))
                     .child(
                         crate::shell::btn::ghost("preview")
                             .compact()

@@ -99,6 +99,7 @@ impl Locus {
                 )
                 .child(header)
                 .children(content.rows)
+                .test_support()
                 .into_any_element(),
         )
     }

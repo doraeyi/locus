@@ -94,6 +94,7 @@ pub const GRID_DEFAULTS: &[(&str, &str)] = &[
     ("f2", "GridEdit"),
     ("enter", "GridEdit"),
     ("delete", "GridDeleteRows"),
+    ("shift-enter", "GridShowValue"),
 ];
 
 /// Context of the schema tree in the right panel (key context of its root element).

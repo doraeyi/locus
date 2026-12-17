@@ -179,17 +179,25 @@ viewer:
   empty: "(空)"
   title: "%{column} の値"
   chars: "%{n} 文字"
+cellpop:
+  show: 値全体を表示 (Shift+Enter)
+  copy: コピー
+  edit: 編集
+  copied: 値をコピーしました。
 edit:
   read_only: "読み取り専用：%{why}"
   ro_expression: 列がテーブルの列ではなく式です。
-  ro_joined: 結果が複数のテーブルを組み合わせています。
   ro_no_pk: "テーブル %{table} に主キーがありません。"
   ro_connection: 接続が読み取り専用です。
   ro_pk_missing: "結果にキー列 %{column} が含まれていません。"
   ro_no_catalog: この接続ではテーブルのキーを取得できません。
   ro_oracle: Oracle の結果の編集はまだサポートされていません（読み取り専用）。
   ro_catalog_error: "テーブルのキーを読み取れませんでした (%{msg})。"
+  ro_join_pk_missing: "テーブル %{table}：結果に主キー列 %{column} が含まれていません。"
+  ro_join_repeated: "テーブル %{table} が結果に複数回現れる（自己結合）ため、行を区別できません。"
+  partly_read_only: "一部の列は読み取り専用：%{why}"
   editable_hint: "編集可能：ダブルクリックまたは F2 でセルを編集、右クリックでその他の操作。"
+  joined_hint: "結合結果：鍵アイコンのない列では、ダブルクリックまたは F2 でセルを編集できます。ここでは行の追加・削除はできません。"
   count_edited: "変更 %{n} 行"
   count_deleted: "削除 %{n} 行"
   count_added: "追加 %{n} 行"
@@ -889,6 +897,7 @@ fk:
   open_ref: "参照先の行を開く · %{table} (%{cols})"
   show_ref: "参照元の行を表示 · %{table} (%{cols})"
   open_hint: "参照先の行を開く (Ctrl+クリック)"
+  open_source: "%{table} のこの行を開く"
 
 runview:
   status_idle: 準備完了

@@ -179,17 +179,25 @@ viewer:
   empty: "（空）"
   title: "%{column} 的內容"
   chars: "%{n} 個字元"
+cellpop:
+  show: 顯示完整內容 (Shift+Enter)
+  copy: 複製
+  edit: 編輯
+  copied: 已複製內容。
 edit:
   read_only: "唯讀：%{why}"
   ro_expression: 有欄位是運算式，不是資料表的欄位。
-  ro_joined: 結果來自多個資料表。
   ro_no_pk: "資料表 %{table} 沒有主鍵。"
   ro_pk_missing: "結果沒有包含主鍵欄位 %{column}。"
   ro_no_catalog: 這個連線無法提供資料表的主鍵資訊。
   ro_connection: 這個連線是唯讀的。
   ro_oracle: 尚未支援編輯 Oracle 結果（唯讀）。
   ro_catalog_error: "無法讀取資料表的主鍵（%{msg}）。"
+  ro_join_pk_missing: "資料表 %{table}：結果不包含主鍵欄位 %{column}。"
+  ro_join_repeated: "資料表 %{table} 在結果中出現不只一次（自我聯結），無法區分其資料列。"
+  partly_read_only: "部分欄位為唯讀：%{why}"
   editable_hint: "可編輯：雙擊或按 F2 編輯儲存格，按右鍵有更多選項。"
+  joined_hint: "聯結結果：在沒有鎖頭的欄位上，雙擊或按 F2 即可編輯儲存格。此處無法新增或刪除資料列。"
   count_edited: "修改 %{n} 列"
   count_deleted: "刪除 %{n} 列"
   count_added: "新增 %{n} 列"
@@ -890,6 +898,7 @@ fk:
   open_ref: "開啟參照的資料列 · %{table}（%{cols}）"
   show_ref: "顯示參照此列的資料 · %{table}（%{cols}）"
   open_hint: "開啟參照的資料列（Ctrl+點擊）"
+  open_source: "開啟 %{table} 的這筆資料"
 
 runview:
   status_idle: 就緒

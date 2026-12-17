@@ -20,7 +20,7 @@ macro_rules! commands {
                 Escape,
                 Space1, Space2, Space3, Space4, Space5, Space6, Space7, Space8, Space9,
                 GridCopy, GridCopyColumns, GridExtendUp, GridExtendDown, GridExtendLeft,
-                GridExtendRight, GridEdit, GridDeleteRows,
+                GridExtendRight, GridEdit, GridDeleteRows, GridShowValue,
                 /// Tab in the SQL editor: accept the highlighted completion (popup open) or indent.
                 AcceptCompletion,
                 /// Shift+Tab while a snippet is being filled in: the previous tab stop.
@@ -66,7 +66,7 @@ macro_rules! commands {
             $(stringify!($name),)* "Escape",
             "Space1", "Space2", "Space3", "Space4", "Space5", "Space6", "Space7", "Space8", "Space9",
             "GridCopy", "GridCopyColumns", "GridExtendUp", "GridExtendDown", "GridExtendLeft",
-            "GridExtendRight", "GridEdit", "GridDeleteRows", "AcceptCompletion",
+            "GridExtendRight", "GridEdit", "GridDeleteRows", "GridShowValue", "AcceptCompletion",
             "PrevSnippetStop", "ExitSnippet",
         ];
     };

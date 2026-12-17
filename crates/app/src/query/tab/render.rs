@@ -88,8 +88,8 @@ impl QueryTab {
         });
         let staged = g.staged.count();
         let counts = g.staged.counts();
-        let ro = g.read_only_reason.clone();
         let editable = g.editable();
+        let rows_editable = g.rows_editable();
         let no_new_rows = g.staged.new_rows.is_empty();
         let picked = g.rows_selected();
         let picked_hidden = if picked > 0 {
@@ -108,10 +108,10 @@ impl QueryTab {
                 picked,
                 picked_hidden,
                 picked_deleted,
-                editable,
+                rows_editable,
                 cx,
             ));
-        } else if ro.is_none() && editable && staged == 0 && self.ap.error.is_none() {
+        } else if editable && staged == 0 && self.ap.error.is_none() {
             col = col.child(
                 h_flex()
                     .id("editable")
@@ -124,18 +124,16 @@ impl QueryTab {
                     .text_color(theme.muted_foreground)
                     .border_b_1()
                     .border_color(theme.border)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(t!("edit.editable_hint").to_string()),
-                    )
-                    .child(self.add_row_button(cx)),
+                    .child(div().flex_1().min_w_0().truncate().child(if rows_editable {
+                        t!("edit.editable_hint").to_string()
+                    } else {
+                        t!("edit.joined_hint").to_string()
+                    }))
+                    .when(rows_editable, |h| h.child(self.add_row_button(cx))),
             );
         }
         if editable && (staged > 0 || self.ap.error.is_some()) {
-            col = col.child(self.render_pending(counts, cx));
+            col = col.child(self.render_pending(counts, rows_editable, cx));
         }
         let body = if r.rows == 0 && no_new_rows && r.note == Some(Note::Cancelled) {
             empty(t!("results.cancelled_empty").into_owned(), cx)

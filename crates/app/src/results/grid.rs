@@ -17,30 +17,46 @@ use std::rc::Rc;
 
 mod copy;
 mod export;
+#[cfg(test)]
+mod joinui;
 mod menu;
 mod nav;
 mod render;
 mod rowsel;
 mod sortcmp;
 mod stats;
+#[cfg(test)]
+mod ui_inspect_tests;
+mod valuepop;
 mod view;
 
-pub use menu::{grid_menu, header_menu};
+pub use menu::{MenuEdit, grid_menu, header_menu};
 pub use nav::{FkCtx, GridUp, NavItem};
 pub use rowsel::GUTTER_W;
 use rowsel::{RowId, RowSel};
+use valuepop::{CellEdit, EditInput};
 
 /// Longest prefix of a cell drawn in the grid; the full value stays in the
 /// result set (the value viewer shows all of it).
 const MAX_CELL_CHARS: usize = 200;
 
-/// What makes a result editable: one table, all of its primary-key columns.
+/// What makes columns of a result editable: one table and all of its primary-key columns.
+/// A single-table result has one target owning every column; a joined result has one per
+/// table whose key is in the result.
 #[derive(Clone, Debug)]
 pub struct EditTarget {
+    /// The table as the server names it (unquoted), for the source link.
+    pub schema: String,
+    pub table: String,
+    /// Result columns that belong to this table.
+    pub cols: Vec<usize>,
     /// Result column indexes of the primary key, in key order.
     pub key: Vec<usize>,
-    /// Quoted `schema.table` and quoted column names (from the driver).
+    /// Table column names of the key, in the same order as `key`.
+    pub key_names: Vec<String>,
+    /// Quoted `schema.table` (from the driver).
     pub quoted_table: String,
+    /// Quoted table column name of each result column (empty for other tables' columns).
     pub quoted_columns: Vec<String>,
 }
 
@@ -86,16 +102,32 @@ pub struct ResultGrid {
     pub rs: ResultSet,
     widths: Vec<f32>,
     widths_from_data: bool,
+    /// Width of the table, the row-number gutter included, as last painted (0 before the first frame).
+    table_w: f32,
     /// Row order after a sort; `None` = arrival order.
     order: Option<Vec<u32>>,
     sort: Option<(usize, ColumnSort)>,
     /// Sorting is off while rows are still arriving.
     pub sortable: bool,
-    pub target: Option<EditTarget>,
+    /// Tables whose columns can be edited (empty = none).
+    pub targets: Vec<EditTarget>,
+    /// The connection takes writes: `targets` may be used for edits, not only for links.
+    pub writable: bool,
+    /// The result combines several tables: rows cannot be added or deleted, and each
+    /// column is edited through its own table's key.
+    pub joined: bool,
+    /// Joined result: why each column is read-only (`None` = the column is editable).
+    pub col_reasons: Vec<Option<String>>,
+    /// Joined result: identifier quoting and dialect for the source links.
+    pub src_ctx: Option<(
+        Rc<dyn Fn(&str) -> String>,
+        locus_core::util::copyfmt::Dialect,
+    )>,
     /// Shown in one line above a read-only grid (`None` while undecided).
     pub read_only_reason: Option<String>,
     pub staged: Staged,
-    editing: Option<(usize, usize, Entity<InputState>, Subscription)>,
+    /// The cell being edited, or the popup showing a multi-line value (`valuepop.rs`).
+    editing: Option<CellEdit>,
     /// Text of the source table for "copy as INSERT" when not editable.
     pub insert_table: String,
     /// Range selection (anchor, end) in display rows / columns.
@@ -113,8 +145,9 @@ pub struct ResultGrid {
     rowsel: RowSel,
     /// Column of the last right click (set from `TableEvent::RightClickedCell`): the delegate cannot read its own entity while the table builds the menu.
     pub right_col: usize,
-    /// Foreign-key navigation: the single source table of the result and its keys.
-    pub fk: Option<FkCtx>,
+    /// Foreign-key navigation: one entry per source table of the result (one for a plain
+    /// table, one per table of a join) and that schema's keys.
+    pub fk: Vec<FkCtx>,
     /// Messages up to the query tab (open a tab, selection numbers ready).
     pub on_up: Option<Rc<dyn Fn(GridUp, &mut App)>>,
     /// Table view: a header sort is an ORDER BY the server runs (column, descending; `None` = off),
@@ -147,10 +180,15 @@ impl ResultGrid {
             rs: ResultSet::new(Vec::new()),
             widths: Vec::new(),
             widths_from_data: false,
+            table_w: 0.,
             order: None,
             sort: None,
             sortable: false,
-            target: None,
+            targets: Vec::new(),
+            writable: false,
+            joined: false,
+            col_reasons: Vec::new(),
+            src_ctx: None,
             read_only_reason: None,
             staged: Staged::default(),
             editing: None,
@@ -164,7 +202,7 @@ impl ResultGrid {
             dragging: false,
             rowsel: RowSel::default(),
             right_col: 0,
-            fk: None,
+            fk: Vec::new(),
             on_up: None,
             on_sort: None,
             sel_job: None,
@@ -198,11 +236,15 @@ impl ResultGrid {
         self.scan_pos = 0;
         self.sort = None;
         self.sortable = false;
-        self.target = None;
+        self.targets.clear();
+        self.writable = false;
+        self.joined = false;
+        self.col_reasons.clear();
+        self.src_ctx = None;
         self.read_only_reason = None;
         self.staged = Staged::default();
         self.editing = None;
-        self.fk = None;
+        self.fk.clear();
         self.rowsel = RowSel::default();
         self.sel_job = None;
         self.sel_task = None;
@@ -276,8 +318,60 @@ impl ResultGrid {
             .is_some_and(|src| matches!(self.rs.cell(src, c), Cell::Bytes(_)))
     }
 
+    /// Some column can be edited.
     pub fn editable(&self) -> bool {
-        self.target.is_some()
+        self.writable && !self.targets.is_empty()
+    }
+
+    /// Rows can be added and deleted: one plain table (a joined result is ambiguous).
+    pub fn rows_editable(&self) -> bool {
+        self.editable() && !self.joined
+    }
+
+    /// The table that column `c` belongs to (among those that have a key in the result).
+    pub fn target_of(&self, c: usize) -> Option<&EditTarget> {
+        self.targets.iter().find(|t| t.cols.contains(&c))
+    }
+
+    /// Cell (`r`, `c`) can be edited. In a joined result the column must belong to a table
+    /// with its key in the result, and the row must carry that key (the missing side of an
+    /// outer join has none).
+    pub fn can_edit(&self, r: usize, c: usize) -> bool {
+        if !self.writable || c >= self.rs.columns().len() {
+            return false;
+        }
+        let Some(t) = self.target_of(c) else {
+            return false;
+        };
+        if !self.joined {
+            return true;
+        }
+        self.source_row(r)
+            .is_some_and(|src| t.key.iter().all(|&k| self.rs.cell(src, k) != Cell::Null))
+    }
+
+    /// Why column `c` of an editable joined result is read-only (`None` = editable).
+    pub fn column_reason(&self, c: usize) -> Option<&str> {
+        if !self.joined || !self.editable() {
+            return None;
+        }
+        self.col_reasons.get(c)?.as_deref()
+    }
+
+    /// Source rows that show the same row of column `c`'s table as `src` does (itself
+    /// included): a one-to-many join repeats a row. A plain table has only `src`.
+    fn linked_rows(&self, src: usize, c: usize) -> Vec<usize> {
+        let Some(t) = self.target_of(c).filter(|_| self.joined) else {
+            return vec![src];
+        };
+        (0..self.rs.rows())
+            .filter(|&i| {
+                i == src
+                    || t.key
+                        .iter()
+                        .all(|&k| self.rs.cell(i, k) == self.rs.cell(src, k))
+            })
+            .collect()
     }
 
     // ---- staging ---------------------------------------------------------
@@ -285,11 +379,17 @@ impl ResultGrid {
     pub fn stage(&mut self, r: usize, c: usize, v: Option<String>) {
         match self.source_row(r) {
             Some(src) => {
-                let stored = cell_string(self.rs.cell(src, c));
-                if stored == v {
-                    self.staged.cells.remove(&(src, c));
-                } else {
-                    self.staged.cells.insert((src, c), v);
+                if self.joined && !self.can_edit(r, c) {
+                    return;
+                }
+                // A row that a join repeats shows the same new value everywhere.
+                for src in self.linked_rows(src, c) {
+                    let stored = cell_string(self.rs.cell(src, c));
+                    if stored == v {
+                        self.staged.cells.remove(&(src, c));
+                    } else {
+                        self.staged.cells.insert((src, c), v.clone());
+                    }
                 }
             }
             None => {
@@ -309,6 +409,9 @@ impl ResultGrid {
     }
 
     pub fn toggle_delete(&mut self, r: usize) {
+        if self.joined {
+            return;
+        }
         match self.source_row(r) {
             Some(src) => {
                 if !self.staged.deleted.remove(&src) {
@@ -333,39 +436,70 @@ impl ResultGrid {
     }
 
     /// The statements Apply runs, in order: DELETE, UPDATE, INSERT. Values are
-    /// bound parameters, never spliced into the SQL text.
+    /// bound parameters, never spliced into the SQL text. A joined result only
+    /// sends UPDATE statements: each changed row of each table gets one keyed by that
+    /// table's primary key, however many result rows repeat it.
     pub fn statements(&self) -> Vec<Statement> {
-        let Some(t) = &self.target else {
+        if !self.editable() {
             return Vec::new();
-        };
-        let key_where = |src: usize, params: &mut Vec<Param>| -> String {
+        }
+        let key_values = |t: &EditTarget, src: usize| -> Vec<Option<String>> {
             t.key
                 .iter()
-                .map(|&k| {
-                    params.push(to_param(cell_string(self.rs.cell(src, k))));
+                .map(|&k| cell_string(self.rs.cell(src, k)))
+                .collect()
+        };
+        let key_where = |t: &EditTarget, values: &[Option<String>], params: &mut Vec<Param>| {
+            t.key
+                .iter()
+                .zip(values)
+                .map(|(&k, v)| {
+                    params.push(to_param(v.clone()));
                     format!("{} = ?", t.quoted_columns[k])
                 })
                 .collect::<Vec<_>>()
                 .join(" AND ")
         };
         let mut out = Vec::new();
-        for &src in &self.staged.deleted {
-            let mut params = Vec::new();
-            let w = key_where(src, &mut params);
-            out.push(Statement {
-                sql: format!("DELETE FROM {} WHERE {w}", t.quoted_table),
-                params,
-                expect_one: true,
-                check: None,
-            });
-        }
-        let mut by_row: BTreeMap<usize, Vec<(usize, Option<String>)>> = BTreeMap::new();
-        for (&(src, c), v) in &self.staged.cells {
-            if !self.staged.deleted.contains(&src) {
-                by_row.entry(src).or_default().push((c, v.clone()));
+        if !self.joined {
+            let t = &self.targets[0];
+            for &src in &self.staged.deleted {
+                let mut params = Vec::new();
+                let w = key_where(t, &key_values(t, src), &mut params);
+                out.push(Statement {
+                    sql: format!("DELETE FROM {} WHERE {w}", t.quoted_table),
+                    params,
+                    expect_one: true,
+                    check: None,
+                });
             }
         }
-        for (src, sets) in by_row {
+        // One group per (table, key): `(table, key values) -> (column, new value)` in order.
+        type Group = (usize, Vec<Option<String>>, Vec<(usize, Option<String>)>);
+        let mut groups: Vec<Group> = Vec::new();
+        for (&(src, c), v) in &self.staged.cells {
+            if !self.joined && self.staged.deleted.contains(&src) {
+                continue;
+            }
+            let Some(ti) = self.targets.iter().position(|t| t.cols.contains(&c)) else {
+                continue;
+            };
+            let key = key_values(&self.targets[ti], src);
+            let at = match groups.iter().position(|g| g.0 == ti && g.1 == key) {
+                Some(i) => i,
+                None => {
+                    groups.push((ti, key, Vec::new()));
+                    groups.len() - 1
+                }
+            };
+            let sets = &mut groups[at].2;
+            match sets.iter_mut().find(|s| s.0 == c) {
+                Some(s) => s.1 = v.clone(),
+                None => sets.push((c, v.clone())),
+            }
+        }
+        for (ti, key, sets) in groups {
+            let t = &self.targets[ti];
             let mut params = Vec::new();
             let set = sets
                 .into_iter()
@@ -376,7 +510,7 @@ impl ResultGrid {
                 .collect::<Vec<_>>()
                 .join(", ");
             let mut kp = Vec::new();
-            let w = key_where(src, &mut kp);
+            let w = key_where(t, &key, &mut kp);
             params.extend(kp.iter().cloned());
             let check = Some((
                 format!("SELECT COUNT(*) FROM {} WHERE {w}", t.quoted_table),
@@ -389,6 +523,10 @@ impl ResultGrid {
                 check,
             });
         }
+        if self.joined {
+            return out;
+        }
+        let t = &self.targets[0];
         for row in &self.staged.new_rows {
             let mut cols = Vec::new();
             let mut params = Vec::new();
@@ -431,7 +569,7 @@ impl ResultGrid {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        if !self.editable()
+        if !self.can_edit(r, c)
             || r >= self.rows_count_all()
             || c >= self.rs.columns().len()
             || self.is_binary(r, c)
@@ -445,7 +583,15 @@ impl ResultGrid {
             return;
         }
         let value = self.value(r, c).unwrap_or_default();
+        // The one-line editor drops line breaks, so a value with some is edited in the popup's
+        // multi-line editor, where it stays as it is.
+        if valuepop::has_break(&value) {
+            self.start_text_edit(r, c, value, window, cx);
+            return;
+        }
         let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        // What the editor holds now: the value as it can be shown. Leaving it unchanged stages nothing.
+        let initial = input.read(cx).value().to_string();
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -462,17 +608,33 @@ impl ResultGrid {
             s.focus(window, cx);
             s.select_all(window, cx);
         });
-        self.editing = Some((r, c, input, sub));
+        self.editing = Some(CellEdit {
+            r,
+            c,
+            input: EditInput::Line(input),
+            initial,
+            width: 0.,
+            icon: Rc::default(),
+            _sub: Some(sub),
+        });
         cx.notify();
     }
 
+    /// Ends the edit. Only text that differs from what the editor started with is staged:
+    /// leaving a cell as it was (Esc, a click elsewhere, Enter without typing) never marks it modified.
     pub fn commit_edit(&mut self, cx: &mut Context<TableState<Self>>) {
-        if let Some((r, c, input, _)) = self.editing.take() {
-            let v = input.read(cx).value().to_string();
-            // Typing into a NULL cell and leaving it empty keeps NULL.
-            let unchanged_null = v.is_empty() && self.value(r, c).is_none();
-            if !unchanged_null {
-                self.stage(r, c, Some(v));
+        if let Some(edit) = self.editing.take() {
+            if let Some(v) = edit.changed(cx) {
+                let (r, c) = (edit.r, edit.c);
+                // Typing into a NULL cell and leaving it empty keeps NULL.
+                let unchanged_null = v.is_empty() && self.value(r, c).is_none();
+                if !unchanged_null {
+                    let v = match self.value(r, c) {
+                        Some(old) => valuepop::keep_line_endings(&old, &v),
+                        None => v,
+                    };
+                    self.stage(r, c, Some(v));
+                }
             }
             cx.emit(TableEvent::ClearSelection);
             cx.notify();
@@ -671,5 +833,213 @@ impl ResultGrid {
     #[cfg(test)]
     pub fn sort_state(&self) -> (Option<(usize, ColumnSort)>, bool) {
         (self.sort, self.order.is_some())
+    }
+}
+
+#[cfg(test)]
+mod join_tests {
+    // Not `super::*`: that brings in gpui's own `test` attribute.
+    use super::{EditTarget, ResultGrid};
+    use locus_core::connection::db::{BatchBuilder, ColumnMeta, Param};
+
+    fn meta(name: &str) -> ColumnMeta {
+        ColumnMeta {
+            name: name.into(),
+            type_name: "INT".into(),
+            nullable: None,
+            origin: None,
+        }
+    }
+
+    fn target(table: &str, cols: &[usize], key: usize, names: &[&str]) -> EditTarget {
+        let mut quoted_columns = vec![String::new(); 4];
+        for (&c, n) in cols.iter().zip(names) {
+            quoted_columns[c] = format!("`{n}`");
+        }
+        EditTarget {
+            schema: "shop".into(),
+            table: table.into(),
+            cols: cols.to_vec(),
+            key: vec![key],
+            key_names: vec!["id".into()],
+            quoted_table: format!("`shop`.`{table}`"),
+            quoted_columns,
+        }
+    }
+
+    /// `SELECT o.id, o.total, c.id, c.name FROM orders o JOIN customers c ...`: orders 1 and 2
+    /// belong to customer 7, order 3 to customer 8 (the second has no row on the right).
+    fn joined() -> ResultGrid {
+        let mut g = ResultGrid::new();
+        g.reset(["id", "total", "cid", "name"].map(meta).to_vec());
+        let rows: [[Option<&str>; 4]; 4] = [
+            [Some("1"), Some("10"), Some("7"), Some("Ann")],
+            [Some("2"), Some("20"), Some("7"), Some("Ann")],
+            [Some("3"), Some("30"), Some("8"), Some("Bob")],
+            [Some("4"), Some("40"), None, None],
+        ];
+        let mut b = BatchBuilder::new(4);
+        for row in rows {
+            for v in row {
+                b.push(v.map(str::as_bytes));
+            }
+            b.end_row();
+        }
+        g.push(b.finish());
+        g.targets = vec![
+            target("orders", &[0, 1], 0, &["id", "total"]),
+            target("customers", &[2, 3], 2, &["id", "name"]),
+        ];
+        g.writable = true;
+        g.joined = true;
+        g
+    }
+
+    fn text(p: &Param) -> &str {
+        match p {
+            Param::Text(s) => s,
+            _ => "<not text>",
+        }
+    }
+
+    #[test]
+    fn an_edit_across_two_tables_updates_each_through_its_own_key() {
+        let mut g = joined();
+        g.stage(2, 1, Some("35".into()));
+        g.stage(2, 3, Some("Bobby".into()));
+        let s = g.statements();
+        assert_eq!(s.len(), 2);
+        assert_eq!(
+            s[0].sql,
+            "UPDATE `shop`.`orders` SET `total` = ? WHERE `id` = ?"
+        );
+        assert_eq!(
+            s[0].params.iter().map(text).collect::<Vec<_>>(),
+            ["35", "3"]
+        );
+        assert_eq!(
+            s[1].sql,
+            "UPDATE `shop`.`customers` SET `name` = ? WHERE `id` = ?"
+        );
+        assert_eq!(
+            s[1].params.iter().map(text).collect::<Vec<_>>(),
+            ["Bobby", "8"]
+        );
+        assert!(s.iter().all(|s| s.expect_one && s.check.is_some()));
+    }
+
+    #[test]
+    fn columns_of_one_row_in_one_table_share_one_statement() {
+        let mut g = joined();
+        g.stage(2, 0, Some("30".into()));
+        g.stage(2, 1, Some("31".into()));
+        g.stage(2, 3, Some("Bobby".into()));
+        let s = g.statements();
+        assert_eq!(s.len(), 2);
+        assert_eq!(
+            s[0].sql,
+            "UPDATE `shop`.`orders` SET `id` = ?, `total` = ? WHERE `id` = ?"
+        );
+        assert_eq!(
+            s[0].params.iter().map(text).collect::<Vec<_>>(),
+            ["30", "31", "3"]
+        );
+    }
+
+    #[test]
+    fn a_row_a_join_repeats_is_changed_once_and_shown_everywhere() {
+        let mut g = joined();
+        // Customer 7 is on rows 0 and 1: editing the name on row 1 shows on both.
+        g.stage(1, 3, Some("Anne".into()));
+        assert_eq!(g.value(0, 3).as_deref(), Some("Anne"));
+        assert_eq!(g.value(1, 3).as_deref(), Some("Anne"));
+        assert_eq!(g.value(2, 3).as_deref(), Some("Bob"));
+        let s = g.statements();
+        assert_eq!(s.len(), 1);
+        assert_eq!(
+            s[0].params.iter().map(text).collect::<Vec<_>>(),
+            ["Anne", "7"]
+        );
+        // Typing the stored value back drops the edit on every repeat.
+        g.stage(0, 3, Some("Ann".into()));
+        assert!(g.statements().is_empty());
+    }
+
+    #[test]
+    fn rows_cannot_be_added_or_deleted_in_a_join() {
+        let mut g = joined();
+        assert!(g.editable());
+        assert!(!g.rows_editable());
+        g.toggle_delete(0);
+        g.add_row();
+        g.stage(0, 1, Some("11".into()));
+        let s = g.statements();
+        // The delete and the insert are not sent; the cell edit is.
+        assert_eq!(s.len(), 1);
+        assert!(s[0].sql.starts_with("UPDATE"));
+    }
+
+    #[test]
+    fn a_column_without_a_key_in_the_result_or_a_missing_row_is_read_only() {
+        let mut g = joined();
+        // Only orders has its key in the result.
+        g.targets.truncate(1);
+        assert!(g.can_edit(0, 1));
+        assert!(!g.can_edit(0, 3));
+        g.stage(0, 3, Some("x".into()));
+        assert!(g.statements().is_empty());
+        // The missing side of an outer join (row 3 has no customer): no key, no edit.
+        let mut g = joined();
+        assert!(g.can_edit(3, 1));
+        assert!(!g.can_edit(3, 3));
+        g.stage(3, 3, Some("x".into()));
+        assert!(g.statements().is_empty());
+    }
+
+    #[test]
+    fn a_read_only_connection_keeps_the_keys_but_edits_nothing() {
+        let mut g = joined();
+        g.writable = false;
+        assert!(!g.editable());
+        assert!(!g.can_edit(0, 1));
+        assert!(g.statements().is_empty());
+        assert!(g.target_of(3).is_some());
+    }
+
+    #[test]
+    fn a_single_table_result_still_deletes_updates_and_inserts() {
+        let mut g = ResultGrid::new();
+        g.reset(["id", "name"].map(meta).to_vec());
+        let mut b = BatchBuilder::new(2);
+        for (i, n) in [("1", "a"), ("2", "b")] {
+            b.push(Some(i.as_bytes()));
+            b.push(Some(n.as_bytes()));
+            b.end_row();
+        }
+        g.push(b.finish());
+        g.targets = vec![EditTarget {
+            schema: "s".into(),
+            table: "t".into(),
+            cols: vec![0, 1],
+            key: vec![0],
+            key_names: vec!["id".into()],
+            quoted_table: "`s`.`t`".into(),
+            quoted_columns: vec!["`id`".into(), "`name`".into()],
+        }];
+        g.writable = true;
+        assert!(g.rows_editable());
+        g.toggle_delete(0);
+        g.stage(1, 1, Some("z".into()));
+        let r = g.add_row();
+        g.stage(r, 1, Some("n".into()));
+        let sql: Vec<_> = g.statements().into_iter().map(|s| s.sql).collect();
+        assert_eq!(
+            sql,
+            [
+                "DELETE FROM `s`.`t` WHERE `id` = ?",
+                "UPDATE `s`.`t` SET `name` = ? WHERE `id` = ?",
+                "INSERT INTO `s`.`t` (`name`) VALUES (?)",
+            ]
+        );
     }
 }

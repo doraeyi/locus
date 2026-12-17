@@ -541,3 +541,42 @@ async fn structure_of_a_table() {
         .unwrap();
     assert!(ddl.starts_with("CREATE TABLE parent"));
 }
+
+/// A JOIN result keeps one origin per column: the app edits each column through its own
+/// table's key.
+#[tokio::test]
+async fn join_columns_keep_their_own_table() {
+    let t = Tmp::new("join-origin");
+    let d = connect(&t).await;
+    run(
+        &d,
+        "CREATE TABLE cust(id INTEGER PRIMARY KEY, name TEXT); \
+         CREATE TABLE ord(id INTEGER PRIMARY KEY, cust INTEGER, total INTEGER); \
+         INSERT INTO cust VALUES (7,'Ann'); INSERT INTO ord VALUES (1,7,10)",
+        vec![],
+        opts(),
+    )
+    .await;
+    let mut h = d.query(
+        "SELECT o.id, o.total, c.id, c.name, o.total * 2 FROM ord o JOIN cust c ON c.id = o.cust"
+            .into(),
+        opts(),
+    );
+    let mut seen = false;
+    while let Some(ev) = h.next().await {
+        if let QueryEvent::Columns(c) = ev {
+            let o = |i: usize| {
+                c[i].origin
+                    .as_ref()
+                    .map(|o| (o.table.clone(), o.column.clone()))
+            };
+            assert_eq!(o(0), Some(("ord".into(), "id".into())));
+            assert_eq!(o(1), Some(("ord".into(), "total".into())));
+            assert_eq!(o(2), Some(("cust".into(), "id".into())));
+            assert_eq!(o(3), Some(("cust".into(), "name".into())));
+            assert_eq!(o(4), None);
+            seen = true;
+        }
+    }
+    assert!(seen);
+}

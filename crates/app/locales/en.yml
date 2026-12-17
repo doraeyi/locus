@@ -179,17 +179,25 @@ viewer:
   empty: "(empty)"
   title: "Value of %{column}"
   chars: "%{n} characters"
+cellpop:
+  show: Show the whole value (Shift+Enter)
+  copy: Copy
+  edit: Edit
+  copied: Value copied.
 edit:
   read_only: "Read-only: %{why}"
   ro_expression: a column is an expression, not a table column.
-  ro_joined: the result combines several tables.
   ro_no_pk: "table %{table} has no primary key."
   ro_pk_missing: "the result does not include the key column %{column}."
   ro_no_catalog: this connection cannot report table keys.
   ro_connection: The connection is read-only.
   ro_oracle: editing Oracle results is not supported yet (read-only).
   ro_catalog_error: "could not read the table's keys (%{msg})."
+  ro_join_pk_missing: "table %{table}: the result does not include the key column %{column}."
+  ro_join_repeated: "table %{table} appears more than once in the result (a self-join), so its rows cannot be told apart."
+  partly_read_only: "Some columns are read-only: %{why}"
   editable_hint: "Editable: double-click or F2 edits a cell, right-click for more."
+  joined_hint: "Joined result: double-click or F2 edits a cell of a column without a lock. Rows cannot be added or deleted here."
   count_edited: "%{n} edited"
   count_deleted: "%{n} deleted"
   count_added: "%{n} added"
@@ -889,6 +897,7 @@ fk:
   open_ref: "Open referenced row · %{table} (%{cols})"
   show_ref: "Show referencing rows · %{table} (%{cols})"
   open_hint: "Open the referenced row (Ctrl+click)"
+  open_source: "Open this row of %{table}"
 
 runview:
   status_idle: Ready

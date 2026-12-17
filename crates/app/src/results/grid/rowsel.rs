@@ -258,6 +258,19 @@ impl ResultGrid {
     }
 }
 
+/// A press on the gutter of display row `r`: picks the row and drops the table's own cell frame,
+/// so only the row selection shows.
+pub fn pick_row(
+    table: &mut TableState<ResultGrid>,
+    r: usize,
+    shift: bool,
+    ctrl: bool,
+    cx: &mut Context<TableState<ResultGrid>>,
+) {
+    table.delegate_mut().click_row(r, shift, ctrl);
+    table.clear_selection(cx);
+}
+
 #[cfg(test)]
 mod tests {
     // Not `super::*`: that brings in gpui's own `test` attribute.

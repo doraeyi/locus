@@ -1,5 +1,12 @@
 use super::*;
 
+/// What the grid menu may offer: edit this cell, and add / delete rows (not in a joined result).
+#[derive(Clone, Copy)]
+pub struct MenuEdit {
+    pub cell: bool,
+    pub rows: bool,
+}
+
 /// The grid's context menu for display row `r`, column `col`. `picked` is the
 /// number of rows picked in the gutter when `r` is one of them (0 otherwise): the
 /// row items then act on all of them.
@@ -7,7 +14,7 @@ pub fn grid_menu(
     me: WeakEntity<TableState<ResultGrid>>,
     r: usize,
     col: usize,
-    editable: bool,
+    edit: MenuEdit,
     picked: usize,
     nav: Vec<NavItem>,
     menu: PopupMenu,
@@ -101,6 +108,10 @@ pub fn grid_menu(
             }));
         }
     }
+    let MenuEdit {
+        cell: editable,
+        rows,
+    } = edit;
     if editable {
         menu = menu
             .separator()
@@ -116,36 +127,40 @@ pub fn grid_menu(
                     g.stage(r, c, None);
                     cx.notify();
                 },
-            ))
-            .item(item(
-                t!("grid.add_row").into_owned(),
-                None,
-                |g, _, _, _, cx| {
-                    let r = g.add_row();
-                    cx.notify();
-                    let _ = r;
-                },
-            ))
-            .separator()
-            .item({
-                let me = me.clone();
-                let label = if picked > 1 {
-                    t!("grid.delete_rows", n = picked.to_string()).into_owned()
-                } else {
-                    t!("grid.delete_row").into_owned()
-                };
-                crate::ui::menu::row(label, None, Some("Del"), true, move |_, cx| {
-                    let _ = me.update(cx, |t, cx| {
-                        let g = t.delegate_mut();
-                        if picked > 1 {
-                            g.delete_selected();
-                        } else {
-                            g.toggle_delete(r);
-                        }
+            ));
+        // A joined result edits cells only: a new or deleted row would be ambiguous.
+        if rows {
+            menu = menu
+                .item(item(
+                    t!("grid.add_row").into_owned(),
+                    None,
+                    |g, _, _, _, cx| {
+                        let r = g.add_row();
                         cx.notify();
-                    });
-                })
-            });
+                        let _ = r;
+                    },
+                ))
+                .separator()
+                .item({
+                    let me = me.clone();
+                    let label = if picked > 1 {
+                        t!("grid.delete_rows", n = picked.to_string()).into_owned()
+                    } else {
+                        t!("grid.delete_row").into_owned()
+                    };
+                    crate::ui::menu::row(label, None, Some("Del"), true, move |_, cx| {
+                        let _ = me.update(cx, |t, cx| {
+                            let g = t.delegate_mut();
+                            if picked > 1 {
+                                g.delete_selected();
+                            } else {
+                                g.toggle_delete(r);
+                            }
+                            cx.notify();
+                        });
+                    })
+                });
+        }
     }
     menu
 }

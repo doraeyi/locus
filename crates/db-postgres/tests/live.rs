@@ -517,3 +517,81 @@ async fn back_pressure_stops_the_server() {
     assert!(!active(&obs, pid).await);
     let _ = Param::Null;
 }
+
+/// A JOIN result keeps one origin per column (the table each comes from), so the app can
+/// key an edit of each column by its own table's primary key. Temp tables only.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn join_columns_keep_their_own_table_origin() {
+    let d = live!();
+    let s = d.session().await.expect("session");
+    ok(
+        &s,
+        "CREATE TEMP TABLE dbw_j_cust (id int PRIMARY KEY, name text)",
+    )
+    .await;
+    ok(
+        &s,
+        "CREATE TEMP TABLE dbw_j_ord (id int PRIMARY KEY, cust int, total int)",
+    )
+    .await;
+    ok(&s, "INSERT INTO dbw_j_cust VALUES (7, 'Ann'), (8, 'Bob')").await;
+    ok(
+        &s,
+        "INSERT INTO dbw_j_ord VALUES (1, 7, 10), (2, 7, 20), (3, 8, 30)",
+    )
+    .await;
+
+    let g = collect(
+        &mut s.execute(
+            "SELECT o.id, o.total, c.id, c.name, o.total * 2 AS dbl \
+         FROM dbw_j_ord o JOIN dbw_j_cust c ON c.id = o.cust ORDER BY o.id"
+                .into(),
+            vec![],
+            opts(),
+        ),
+    )
+    .await;
+    assert!(matches!(g.outcome, Outcome::Done { .. }), "{:?}", g.outcome);
+    let m = &g.columns[0];
+    let origin = |i: usize| {
+        m[i].origin
+            .as_ref()
+            .map(|o| (o.table.as_str(), o.column.as_str()))
+    };
+    assert_eq!(origin(0), Some(("dbw_j_ord", "id")));
+    assert_eq!(origin(1), Some(("dbw_j_ord", "total")));
+    assert_eq!(origin(2), Some(("dbw_j_cust", "id")));
+    assert_eq!(origin(3), Some(("dbw_j_cust", "name")));
+    // An expression has no origin: it stays read-only in the grid.
+    assert_eq!(origin(4), None);
+    assert_eq!(
+        m[0].origin.as_ref().unwrap().schema,
+        m[2].origin.as_ref().unwrap().schema
+    );
+
+    // The statements the grid builds for an edit of one cell per table: each table by its own key.
+    for (sql, params) in [
+        (
+            "UPDATE dbw_j_ord SET total = ? WHERE id = ?",
+            vec![Param::Text("35".into()), Param::Text("3".into())],
+        ),
+        (
+            "UPDATE dbw_j_cust SET name = ? WHERE id = ?",
+            vec![Param::Text("Bobby".into()), Param::Text("8".into())],
+        ),
+    ] {
+        let g = collect(&mut s.execute(sql.into(), params, opts())).await;
+        assert_eq!(g.affected, [1], "{sql}");
+    }
+    let g = collect(&mut s.execute(
+        "SELECT o.total, c.name FROM dbw_j_ord o JOIN dbw_j_cust c ON c.id = o.cust WHERE o.id = 3"
+            .into(),
+        vec![],
+        opts(),
+    ))
+    .await;
+    assert_eq!(
+        g.sets[0],
+        vec![vec![Some("35".into()), Some("Bobby".into())]]
+    );
+}

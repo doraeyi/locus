@@ -179,17 +179,25 @@ viewer:
   empty: "（空）"
   title: "%{column} 的内容"
   chars: "%{n} 个字符"
+cellpop:
+  show: 显示完整内容 (Shift+Enter)
+  copy: 复制
+  edit: 编辑
+  copied: 已复制内容。
 edit:
   read_only: "只读：%{why}"
   ro_expression: 有列是表达式，不是表的列。
-  ro_joined: 结果来自多个表。
   ro_no_pk: "表 %{table} 没有主键。"
   ro_pk_missing: "结果没有包含主键列 %{column}。"
   ro_no_catalog: 这个连接无法提供表的主键信息。
   ro_connection: 这个连接是只读的。
   ro_oracle: 暂不支持编辑 Oracle 结果（只读）。
   ro_catalog_error: "无法读取表的主键（%{msg}）。"
+  ro_join_pk_missing: "表 %{table}：结果不包含主键列 %{column}。"
+  ro_join_repeated: "表 %{table} 在结果中出现不止一次（自连接），无法区分其数据行。"
+  partly_read_only: "部分列为只读：%{why}"
   editable_hint: "可编辑：双击或按 F2 编辑单元格，右键有更多选项。"
+  joined_hint: "联结结果：在没有锁图标的列上，双击或按 F2 即可编辑单元格。此处无法新增或删除数据行。"
   count_edited: "修改 %{n} 行"
   count_deleted: "删除 %{n} 行"
   count_added: "新增 %{n} 行"
@@ -890,6 +898,7 @@ fk:
   open_ref: "打开被引用的数据行 · %{table}（%{cols}）"
   show_ref: "显示引用此行的数据 · %{table}（%{cols}）"
   open_hint: "打开被引用的数据行（Ctrl+点击）"
+  open_source: "打开 %{table} 的这条数据"
 
 runview:
   status_idle: 就绪

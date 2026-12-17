@@ -122,6 +122,7 @@ Generated from the action list
 | `locus::GridExtendRight` | `shift-right` | `Grid` |
 | `locus::GridEdit` | `f2`, `enter` | `Grid` |
 | `locus::GridDeleteRows` | `delete` | `Grid` |
+| `locus::GridShowValue` | `shift-enter` | `Grid` |
 | `locus::RenameObject` | `f2` | `ObjectTree` |
 | `locus::AcceptCompletion` | `tab` | `Editor > Input` |
 | `locus::PrevSnippetStop` | `shift-tab` | `SnippetMode > Input` |

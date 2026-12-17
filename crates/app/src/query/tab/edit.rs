@@ -1,3 +1,4 @@
+use super::joinedit::{OriginPlan, key_plan, plan_origins};
 use super::*;
 
 impl QueryTab {
@@ -69,29 +70,21 @@ impl QueryTab {
                 })
                 .collect();
         }
-        // An empty schema is a column of a derived table: not editable.
-        let pre = if origins
-            .iter()
-            .any(|o| o.as_ref().is_none_or(|o| o.schema.is_empty()))
-        {
-            reason("edit.ro_expression")
-        } else {
-            let first = origins[0].as_ref().unwrap();
-            if origins.iter().any(|o| {
-                let o = o.as_ref().unwrap();
-                o.schema != first.schema || o.table != first.table
-            }) {
-                reason("edit.ro_joined")
-            } else {
-                None
+        // An empty schema is a column of a derived table: not editable. Columns of
+        // several tables are edited table by table (`joinedit.rs`).
+        match plan_origins(&origins) {
+            OriginPlan::Expression => {
+                table.update(cx, |t, cx| {
+                    t.delegate_mut().read_only_reason = reason("edit.ro_expression");
+                    cx.notify();
+                });
+                return;
             }
-        };
-        if let Some(why) = pre {
-            table.update(cx, |t, cx| {
-                t.delegate_mut().read_only_reason = Some(why);
-                cx.notify();
-            });
-            return;
+            OriginPlan::Joined { groups, loose } => {
+                self.check_joined(table, driver, groups, loose, conn_read_only, cx);
+                return;
+            }
+            OriginPlan::Single => {}
         }
         let o = origins[0].clone().unwrap();
         let col_names: Vec<String> = origins
@@ -109,12 +102,12 @@ impl QueryTab {
                 driver: driver.clone(),
                 dialect: crate::results::ui::dialect_of(Some(driver)),
             };
-            table.update(cx, |t, _| t.delegate_mut().fk = Some(ctx));
+            table.update(cx, |t, _| t.delegate_mut().fk = vec![ctx]);
             let table = table.clone();
             cx.spawn(async move |_, cx| {
                 if let Ok(fks) = fk_fut.await {
                     table.update(cx, |t, cx| {
-                        t.delegate_mut().set_fks(fks);
+                        t.delegate_mut().set_fks(0, fks);
                         cx.notify();
                     });
                 }
@@ -418,7 +411,7 @@ impl QueryTab {
             return false;
         };
         let g = table.read(cx).delegate();
-        if !g.editable() || g.rows_selected() == 0 || self.ap.applying {
+        if !g.rows_editable() || g.rows_selected() == 0 || self.ap.applying {
             return false;
         }
         table.update(cx, |t, cx| {
@@ -438,11 +431,28 @@ impl QueryTab {
             return false;
         };
         table.update(cx, |t, cx| {
-            if t.delegate().editable() {
+            if t.delegate().can_edit(r, c) {
                 t.delegate_mut().start_edit(r, c, window, cx);
             } else {
                 open_viewer(t.delegate(), r, c, window, cx);
             }
+        });
+        true
+    }
+
+    /// Shift+Enter on a cell whose value has a line break: its popup with the whole value.
+    pub(super) fn grid_show_value(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(table) = self.grid_for_keys(window, cx) else {
+            return false;
+        };
+        let TableSelection::Cell(r, c) = table.read(cx).selection() else {
+            return false;
+        };
+        if !table.read(cx).delegate().cell_has_break(r, c) {
+            return false;
+        }
+        table.update(cx, |t, cx| {
+            t.delegate_mut().toggle_value_popup(r, c, window, cx)
         });
         true
     }
@@ -481,6 +491,10 @@ impl QueryTab {
                 let h = this.grid_extend(0, 1, w, cx);
                 done(h, cx)
             }))
+            .on_action(cx.listener(|this, _: &act::GridShowValue, w, cx| {
+                let h = this.grid_show_value(w, cx);
+                done(h, cx)
+            }))
             .on_action(cx.listener(|this, _: &act::GridEdit, w, cx| {
                 let h = this.grid_edit(w, cx);
                 done(h, cx)
@@ -500,54 +514,24 @@ fn set_edit_target(
     d: &Arc<locus_core::connection::driver::DriverHandle>,
     o: &locus_core::connection::db::ColumnOrigin,
 ) {
-    let mut pk: Vec<_> = info
-        .iter()
-        .filter(|c| c.primary_key)
-        .map(|c| c.name.clone())
-        .collect();
-    // SQLite: a table without a primary key is keyed by its
-    // rowid when the result carries it (`SELECT rowid, * ...`).
-    let sqlite = d.is_sqlite();
-    if pk.is_empty()
-        && sqlite
-        && !info.is_empty()
-        && let Some(r) = names.iter().find(|n| {
-            ["rowid", "_rowid_", "oid"]
-                .iter()
-                .any(|k| n.eq_ignore_ascii_case(k))
-        })
-    {
-        pk.push(r.clone());
-    }
-    if pk.is_empty() && sqlite {
-        g.read_only_reason =
-            Some(t!("sqlite.ro_no_pk_rowid", table = o.table.clone()).into_owned());
-    } else if pk.is_empty() {
-        g.read_only_reason = Some(t!("edit.ro_no_pk", table = o.table.clone()).into_owned());
-    } else if let Some(missing) = pk
-        .iter()
-        .find(|k| !names.iter().any(|n| n.eq_ignore_ascii_case(k)))
-    {
-        g.read_only_reason = Some(t!("edit.ro_pk_missing", column = missing.clone()).into_owned());
-    } else {
-        let key = pk
-            .iter()
-            .map(|k| {
-                names
-                    .iter()
-                    .position(|n| n.eq_ignore_ascii_case(k))
-                    .unwrap()
-            })
-            .collect();
-        g.target = Some(EditTarget {
-            quoted_table: format!(
-                "{}.{}",
-                d.quote_identifier(&o.schema),
-                d.quote_identifier(&o.table)
-            ),
-            quoted_columns: names.iter().map(|n| d.quote_identifier(n)).collect(),
-            key,
-        });
-        g.read_only_reason = None;
+    match key_plan(info, names, d.is_sqlite(), &o.table, false) {
+        Err(why) => g.read_only_reason = Some(why),
+        Ok(key) => {
+            g.targets = vec![EditTarget {
+                schema: o.schema.clone(),
+                table: o.table.clone(),
+                cols: (0..names.len()).collect(),
+                key_names: key.iter().map(|&k| names[k].clone()).collect(),
+                key,
+                quoted_table: format!(
+                    "{}.{}",
+                    d.quote_identifier(&o.schema),
+                    d.quote_identifier(&o.table)
+                ),
+                quoted_columns: names.iter().map(|n| d.quote_identifier(n)).collect(),
+            }];
+            g.writable = true;
+            g.read_only_reason = None;
+        }
     }
 }
