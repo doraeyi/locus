@@ -1,4 +1,17 @@
 # Changelog
+## 0.8.0-rc.0 (2026-12-17)
+
+### Features
+
+- Unify every button across Locus to one design system: four variants (Primary, Secondary, Ghost, Danger), two heights (28 px default and 24 px compact, square for icon-only buttons) and a single 6 px corner radius shared with inputs, selects and segmented controls. Destructive actions now reserve red fill for the confirming button inside dialogs, labels and icons are centred consistently across bars and rows, loading spinners keep button width stable, and the UI layout tests verify button geometry automatically.
+- Edit the results of a JOIN query: each column is saved to its own table by that table's primary key (columns without their table's key, and expressions, stay read-only and show a lock), and every column of a joined result gets a link button that opens its table at that row
+
+### Fixes
+
+- Result grid: picking a whole row now clears the active-cell frame, the last column is no longer covered by the vertical scrollbar when scrolled fully right, opening a multi-line value and leaving it no longer marks the cell modified (multi-line values are edited in a multi-line editor that keeps line breaks), and cells with a line break get a small icon (or Shift+Enter) that opens a popup with the whole value, with Copy and Edit.
+- Result grid: dragging the horizontal scrollbar to its end now reaches the end of the last column, which used to stay partly hidden under the right panel
+- The tab rename field in the sidebar is now 24 px high with the 6 px radius and the tab title font size, vertically centred in its tab and as wide as the title, instead of a tiny box.
+
 ## 0.7.0 (2026-12-11)
 
 ### Features
