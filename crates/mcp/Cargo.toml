@@ -17,9 +17,9 @@ locus-log.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
 parking_lot.workspace = true
-rmcp = { version = "=3.12.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
-hyper = { version = "=1.13.0", default-features = false, features = ["server", "http1"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
+rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
 http-body-util = "=0.1.5"
 bytes = "=1.12.2"
 tokio-util = "=0.7.20"
