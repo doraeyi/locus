@@ -464,8 +464,15 @@ impl Locus {
             .items_center()
             .border_t_1()
             .border_color(t.ln)
-            .child(div().flex_none().w(px(scale::H_CONTROL)))
-            .child(div().flex_1().flex().justify_center().child(dots))
+            // Mirrors the 24 px `+` on the right so the dots sit at the true centre.
+            .child(div().flex_none().w(px(scale::H_COMPACT)))
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_center()
+                    .child(dots.id("space-dots").test_support()),
+            )
             .child(plus)
             .into_any_element()
     }

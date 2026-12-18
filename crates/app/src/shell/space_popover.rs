@@ -310,6 +310,7 @@ impl Locus {
         let can_delete = self.spaces.len() > 1;
         let body = v_flex()
             .id("space-popover")
+            .test_support()
             .w(px(CARD_W))
             .p(px(CARD_P))
             .gap(px(scale::S6))
@@ -347,16 +348,28 @@ impl Locus {
                     .child(self.space_icons(si, cx)),
             )
             .when(can_delete, |v| {
-                v.child(div().h(px(1.)).bg(theme.border)).child(
-                    btn::ghost("space-delete")
-                        .w_full()
-                        .icon(trash_icon().text_color(t.red_text))
-                        .label(t!("space.delete_menu").to_string())
-                        .text_color(t.red_text)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.close_space_popover(cx);
-                            this.confirm_delete_space(si, window, cx);
-                        })),
+                // Divider and button form one group (S4 apart) so the body's S6 gap
+                // only applies once, above the divider.
+                v.child(
+                    v_flex()
+                        .gap(px(scale::S4))
+                        .child(
+                            div()
+                                .id("space-delete-rule")
+                                .h(px(1.))
+                                .bg(theme.border)
+                                .test_support(),
+                        )
+                        .child(
+                            btn::danger_ghost("space-delete")
+                                .w_full()
+                                .icon(trash_icon())
+                                .label(t!("space.delete_menu").to_string())
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.close_space_popover(cx);
+                                    this.confirm_delete_space(si, window, cx);
+                                })),
+                        ),
                 )
             });
         let body = if self.reduce_motion {

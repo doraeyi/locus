@@ -2003,4 +2003,66 @@ mod tests {
             );
         });
     }
+
+    /// The Space dots sit at the centre of the sidebar (window left edge to the divider).
+    #[gpui_kit::test]
+    fn space_dots_are_centred_in_the_sidebar(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        // The sidebar spans window x = 0 .. sidebar_width, where the divider sits.
+        let width = in_window(cx, h, |_, cx| view.read(cx).sidebar_width);
+        in_window(cx, h, |w, _| {
+            let dots = bounds(w, "space-dots");
+            let dots_mid = f32::from(dots.origin.x) + f32::from(dots.size.width) / 2.0;
+            assert!(
+                (width / 2.0 - dots_mid).abs() <= 0.5,
+                "dots centre {dots_mid} vs midpoint {}",
+                width / 2.0
+            );
+        });
+    }
+
+    /// Space popover: the delete button is 28 px, S4 under the divider, and the card
+    /// closes with CARD_P of padding (no doubled gap).
+    #[gpui_kit::test]
+    fn space_popover_delete_button_spacing(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| l.new_space(window, cx))
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "space-popover");
+            let pop = bounds(w, "space-popover");
+            let rule = bounds(w, "space-delete-rule");
+            let del = bounds(w, "space-delete");
+            let f = |v: gpui_kit::Pixels| f32::from(v);
+            assert!((f(del.size.height) - 28.0).abs() <= 0.5, "height");
+            let gap = f(del.origin.y) - (f(rule.origin.y) + f(rule.size.height));
+            assert!((gap - 8.0).abs() <= 0.5, "divider to button: {gap}");
+            let bottom =
+                f(pop.origin.y) + f(pop.size.height) - (f(del.origin.y) + f(del.size.height));
+            assert!(
+                (bottom - 17.0).abs() <= 0.5,
+                "button to card bottom (16 pad + 1 border): {bottom}"
+            );
+            let label = text_bounds(w, &rust_i18n::t!("space.delete_menu"));
+            let dy = (f(label.origin.y) + f(label.size.height) / 2.0)
+                - (f(del.origin.y) + f(del.size.height) / 2.0);
+            assert!(dy.abs() <= 1.0, "label off-centre by {dy}");
+        });
+    }
 }

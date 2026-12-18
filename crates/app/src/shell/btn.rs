@@ -5,6 +5,7 @@
 //! - `btn::secondary(id)`: 1 px `ln2` border, transparent background.
 //! - `btn::ghost(id)`: no border, `tx2` text. Toolbars, headers, in-row actions, icon buttons.
 //! - `btn::danger(id)`: red fill, white text. Only the confirming destructive action inside a dialog.
+//! - `btn::danger_ghost(id)`: red text, red wash on hover. Quiet destructive action in a form or popover.
 //! - `btn::icon(id, icon)`: square icon-only button (Ghost by default; `.secondary()` etc. if needed).
 //!
 //! Default size is 28 px (`H_CONTROL`: px 12, text 13, icon 14, gap 6; 28×28 icon-only).
@@ -36,6 +37,8 @@ pub(crate) enum Variant {
     Secondary,
     Ghost,
     Danger,
+    /// Quiet destructive action: red text, red wash only on hover.
+    DangerGhost,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,6 +137,12 @@ pub(crate) fn ghost(id: impl Into<ElementId>) -> Btn {
 /// Danger button (red fill, white text). Confirming destructive action inside a dialog only.
 pub(crate) fn danger(id: impl Into<ElementId>) -> Btn {
     Btn::new(id, Variant::Danger)
+}
+
+/// Quiet danger button (red text and icon, subtle red wash on hover). For a destructive action
+/// inside a form or popover that is not the confirming step (that one is `danger`).
+pub(crate) fn danger_ghost(id: impl Into<ElementId>) -> Btn {
+    Btn::new(id, Variant::DangerGhost)
 }
 
 /// Square icon-only button (Ghost by default; 28×28 or 24×24 with `.compact()`).
@@ -405,6 +414,17 @@ fn variant_colors(variant: Variant, t: &theme::Tokens) -> Colors {
             active_fg: t.tx,
             selected_bg: t.on,
             selected_fg: t.tx,
+        },
+        Variant::DangerGhost => Colors {
+            bg: none,
+            border: none,
+            fg: t.red_text,
+            hover_bg: t.red.opacity(0.14),
+            hover_fg: t.red_text,
+            active_bg: t.red.opacity(0.24),
+            active_fg: t.red_text,
+            selected_bg: t.red.opacity(0.24),
+            selected_fg: t.red_text,
         },
         Variant::Danger => Colors {
             bg: t.red,
