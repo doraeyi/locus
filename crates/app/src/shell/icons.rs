@@ -85,6 +85,7 @@ const GLYPHS: &[(&str, &str)] = glyphs![
     "stop",
     "sun",
     "square",
+    "star",
     "table",
     "trash",
     "unlock",

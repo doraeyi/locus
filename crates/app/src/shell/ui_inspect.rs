@@ -1592,6 +1592,155 @@ mod tests {
         });
     }
 
+    /// Settings › About with `updates` as the app's update state: the window, after layout.
+    fn about_window(
+        cx: &mut TestAppContext,
+        name: &str,
+        updates: crate::update::Updates,
+    ) -> gpui_kit::AnyWindowHandle {
+        cx.update(|cx| {
+            updates.set_global_for_test(cx);
+        });
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| l.open_settings_about(window, cx))
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, name);
+        });
+        h
+    }
+
+    /// A long Markdown body, so the notes card has to scroll.
+    fn long_notes() -> locus_core::update::update::Latest {
+        let mut body = String::from("## Features\n\n");
+        for i in 0..40 {
+            body.push_str(&format!(
+                "- **Item {i}**: something that changed, in one line\n"
+            ));
+        }
+        locus_core::update::update::Latest {
+            version: "99.0.0".into(),
+            url: "https://github.com/sao-coding/locus/releases/tag/v99.0.0".into(),
+            body: Some(body),
+            date: Some("2026-12-01".into()),
+        }
+    }
+
+    /// About: hero and support row start at the page content's left edge, the buttons are
+    /// 28 px high and share one centre line, the version pill and its badge too, and the
+    /// notes card grows to about 280 px and no further, in every state the page has.
+    #[gpui_kit::test]
+    fn about_hero_support_and_notes_layout(cx: &mut TestAppContext) {
+        use crate::update::{Dl, Status, Updates};
+        use locus_core::update::update::Install;
+        let states = [
+            (
+                "about-up-to-date",
+                Updates::for_test(Install::Installer, None, Dl::Idle)
+                    .with_notes(Some(long_notes()), Status::UpToDate),
+                true,
+            ),
+            (
+                "about-update-available",
+                Updates::for_test(Install::Installer, Some("99.0.0"), Dl::Idle)
+                    .with_notes(Some(long_notes()), Status::UpToDate),
+                true,
+            ),
+            (
+                "about-offline",
+                Updates::for_test(Install::Installer, None, Dl::Idle)
+                    .with_notes(None, Status::Failed("offline".into())),
+                false,
+            ),
+        ];
+        for (name, updates, has_notes) in states {
+            let h = about_window(cx, name, updates);
+            in_window(cx, h, |w, _| {
+                assert_clean(w, name);
+                let content = bounds(w, "settings-content");
+                let hero = bounds(w, "about-hero");
+                let support = bounds(w, "about-support");
+                let notes = bounds(w, "about-notes");
+                assert_left_aligned(
+                    &[
+                        ("content", content),
+                        ("hero", hero),
+                        ("support", support),
+                        ("notes", notes),
+                    ],
+                    0.5,
+                );
+                assert_left_aligned(&[("hero", hero), ("logo", bounds(w, "about-logo"))], 0.5);
+                assert_eq!(f32::from(bounds(w, "about-logo").size.height), 56.);
+                assert!(hero.bottom() <= support.top(), "hero above the support row");
+
+                // The three buttons: 28 px, one centre line, the copy on it too.
+                let ids = ["about-star", "about-github", "about-issues"];
+                let btns: Vec<_> = ids.iter().map(|id| (*id, bounds(w, id))).collect();
+                for (id, b) in &btns {
+                    assert_eq!(f32::from(b.size.height), 28., "{id} is 28 px high");
+                }
+                assert_v_centers_aligned(&btns, 0.5);
+                assert_v_centers_aligned(
+                    &[
+                        ("star", bounds(w, "about-star")),
+                        ("copy", bounds(w, "about-support-text")),
+                    ],
+                    1.0,
+                );
+                let strip = bounds(w, "about-support-buttons");
+                assert!(
+                    strip.right() <= support.right() + px(0.5),
+                    "buttons inside the row"
+                );
+                assert!(
+                    strip.top() - support.top() >= px(8.)
+                        && support.bottom() - strip.bottom() >= px(8.),
+                    "buttons keep 8 px above and below"
+                );
+
+                // The version pill and the badge share a centre line.
+                let pill = bounds(w, "about-version");
+                if name == "about-offline" {
+                    assert!(
+                        w.find_all("about-badge").is_empty(),
+                        "no badge while unknown"
+                    );
+                } else {
+                    let badge = bounds(w, "about-badge");
+                    assert_v_centers_aligned(&[("pill", pill), ("badge", badge)], 0.5);
+                    assert!(badge.left() > pill.right(), "badge after the pill");
+                }
+
+                // The notes card never outgrows 280 px (+ its 1 px borders).
+                let card = bounds(w, "about-notes-card");
+                assert_inset(content, card, 0., "notes card in the page");
+                let h = f32::from(card.size.height);
+                if has_notes {
+                    assert!(
+                        (278.0..=283.0).contains(&h),
+                        "scrolling card is {h} px high"
+                    );
+                } else {
+                    assert!(h < 120., "message card is {h} px high");
+                }
+                let link = bounds(w, "about-notes-open");
+                assert_eq!(f32::from(link.size.height), 24., "compact link button");
+                assert!(link.right() <= content.right() + px(0.5));
+            });
+        }
+    }
+
     /// Empty state: welcome card with "新增連線" button, paste-URL input, and 3 shortcut rows.
     #[gpui_kit::test]
     fn welcome_card_layout_and_primary_action(cx: &mut TestAppContext) {

@@ -747,6 +747,20 @@ sp:
   about_tagline: 高速なデスクトップ SQL クライアント。
   about_version: バージョン
   about_license: ライセンス
+  about_badge_latest: 最新バージョン
+  about_badge_update: "v%{v} に更新できます"
+  about_support: Locus を気に入っていただけましたか？ GitHub でスターをお願いします
+  about_star: GitHub でスターを付ける
+  about_github: GitHub
+  about_report: 問題を報告
+  about_notes_latest: "最新バージョン v%{v} の更新内容"
+  about_notes_current: 現在のバージョンの更新内容
+  about_notes_unknown: "最新バージョンの更新内容"
+  about_notes_date: "%{date} 公開"
+  about_notes_loading: 更新内容を読み込んでいます…
+  about_notes_offline: 更新内容を読み込めませんでした。ネットワークに接続して再試行するか、GitHub で確認してください。
+  about_notes_none: このリリースには更新内容がありません。
+  about_notes_open: GitHub で完全な更新履歴を見る
   d_language: インターフェース全体の言語。
   d_theme: ライト、ダーク、または Windows に合わせます。
   d_font: インターフェースとエディターの文字サイズ。

@@ -11,7 +11,7 @@
 //!   (`on_app_quit`) the update is put in place and the new version started.
 //! - A Scoop copy belongs to Scoop: it only gets the command.
 use gpui_kit::*;
-use locus_core::update::update::{self, Install, Release, State};
+use locus_core::update::update::{self, Checked, Install, Latest, Release, State};
 use locus_core::update::update_install::{self as inst, DlError, Progress};
 use rust_i18n::t;
 use std::path::PathBuf;
@@ -81,6 +81,28 @@ pub(crate) enum Offer {
     Restart,
     /// The release has no signature: the release page is the main action.
     ByHand,
+}
+
+/// What the release notes card in Settings › About shows ([`Updates::notes_view`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum NotesView {
+    /// The notes of this release.
+    Text(Latest),
+    /// A release is known (or the check found none) but has no notes.
+    Empty(Option<Latest>),
+    /// A check is under way, or about to start.
+    Loading,
+    /// Nothing kept and the check failed or cannot run.
+    Offline,
+}
+
+/// What the version line in Settings › About says about this build ([`Updates::badge`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Badge {
+    Unknown,
+    UpToDate,
+    /// A newer release (its version) is known.
+    Update(String),
 }
 
 pub(crate) struct Updates {
@@ -177,6 +199,53 @@ impl Updates {
         self.state.available(update::CURRENT, self.beta)
     }
 
+    /// The newest release and its notes from the last successful check (cached, so they show
+    /// at once and offline).
+    pub fn notes(&self) -> Option<&Latest> {
+        self.state.notes(self.beta)
+    }
+
+    /// What the notes card shows: the cached notes whatever the last check said, else why not.
+    pub fn notes_view(&self) -> NotesView {
+        match self.notes() {
+            Some(l) if l.notes().is_some() => NotesView::Text(l.clone()),
+            Some(l) => NotesView::Empty(Some(l.clone())),
+            None => match self.status {
+                Status::Checking => NotesView::Loading,
+                Status::Idle if self.online => NotesView::Loading,
+                Status::UpToDate => NotesView::Empty(None),
+                Status::Idle | Status::Failed(_) => NotesView::Offline,
+            },
+        }
+    }
+
+    /// Settings › About opened: asks once when there are no notes to show yet (never run
+    /// offline-only, and not while a check is already under way).
+    pub fn ensure_notes(&mut self, cx: &mut Context<Self>) {
+        if self.online && self.notes().is_none() && self.status != Status::Checking {
+            self.check(true, cx);
+        }
+    }
+
+    /// The badge next to the version in About: a newer release, or "up to date" once a check
+    /// (this run, or an earlier one whose answer was kept) found nothing newer. Nothing while
+    /// unknown, e.g. after a failed check.
+    pub fn badge(&self) -> Badge {
+        if let Some(r) = self.available() {
+            return Badge::Update(r.version.clone());
+        }
+        let known = match self.status {
+            Status::UpToDate => true,
+            Status::Idle => self.state.last_check > 0 && self.state.latest.is_some(),
+            Status::Checking | Status::Failed(_) => false,
+        };
+        if known {
+            Badge::UpToDate
+        } else {
+            Badge::Unknown
+        }
+    }
+
     /// The release the status bar points at (newer and not dismissed).
     pub fn hint(&self) -> Option<&Release> {
         self.available().filter(|r| self.state.should_hint(r))
@@ -246,17 +315,13 @@ impl Updates {
         .detach();
     }
 
-    fn finish(
-        &mut self,
-        result: Result<Option<Release>, String>,
-        manual: bool,
-        cx: &mut Context<Self>,
-    ) {
+    fn finish(&mut self, result: Result<Checked, String>, manual: bool, cx: &mut Context<Self>) {
         self.state.last_check = update::now();
         match result {
-            Ok(found) => {
+            Ok(Checked { found, latest }) => {
                 let new = found.is_some() && found != self.state.found;
                 self.state.found = found;
+                self.state.latest = latest.map(|l| l.keeping_notes_of(self.state.latest.as_ref()));
                 self.status = Status::UpToDate;
                 let auto_dl = crate::settings::get(cx).update_download() && self.can_install();
                 if let Some(r) = self.hint().filter(|_| new && !manual && !auto_dl) {
@@ -468,6 +533,14 @@ impl Updates {
         }
     }
 
+    /// `latest` as the newest release known (with its notes) and `status` as the last check.
+    pub(crate) fn with_notes(mut self, latest: Option<Latest>, status: Status) -> Self {
+        self.state.latest = latest;
+        self.state.last_check = 1;
+        self.status = status;
+        self
+    }
+
     /// Makes `self` the app's [`Updates`] (what [`init`] does, without the check or the
     /// download it starts).
     pub(crate) fn set_global_for_test(self, cx: &mut App) -> Entity<Updates> {
@@ -633,6 +706,76 @@ mod tests {
         assert!(u.read_with(cx, |u, _| matches!(u.dl, Dl::Idle)));
     }
 
+    fn latest(version: &str, body: Option<&str>) -> Latest {
+        Latest {
+            version: version.into(),
+            url: format!("https://github.com/sao-coding/locus/releases/tag/v{version}"),
+            body: body.map(str::to_string),
+            date: Some("2026-12-01".into()),
+        }
+    }
+
+    #[test]
+    fn badge_follows_what_is_known() {
+        let mut u = updates(Install::Installer, None, Dl::Idle);
+        // Never checked, or the last check failed: nothing is claimed.
+        assert_eq!(u.badge(), Badge::Unknown);
+        u.status = Status::Failed("offline".into());
+        assert_eq!(u.badge(), Badge::Unknown);
+        u.status = Status::Checking;
+        assert_eq!(u.badge(), Badge::Unknown);
+        u.status = Status::UpToDate;
+        assert_eq!(u.badge(), Badge::UpToDate);
+        // After a restart: the answer kept in update.json counts.
+        let u = updates(Install::Installer, None, Dl::Idle)
+            .with_notes(Some(latest(update::CURRENT, Some("x"))), Status::Idle);
+        assert_eq!(u.badge(), Badge::UpToDate);
+        let u = updates(Install::Installer, Some(NEWER), Dl::Idle);
+        assert_eq!(u.badge(), Badge::Update(NEWER.into()));
+    }
+
+    #[test]
+    fn notes_view_per_state() {
+        let notes = latest(NEWER, Some("## New\n- a"));
+        let bare = latest(NEWER, None);
+        let view = |l: Option<Latest>, s: Status, online: bool| {
+            let mut u = updates(Install::Installer, None, Dl::Idle).with_notes(l, s);
+            u.online = online;
+            u.notes_view()
+        };
+        // Kept notes show whatever the last check said, offline included.
+        let failed = Status::Failed("offline".into());
+        assert_eq!(
+            view(Some(notes.clone()), failed.clone(), true),
+            NotesView::Text(notes.clone())
+        );
+        assert_eq!(
+            view(Some(bare.clone()), Status::UpToDate, true),
+            NotesView::Empty(Some(bare))
+        );
+        assert_eq!(view(None, Status::Checking, false), NotesView::Loading);
+        assert_eq!(view(None, Status::Idle, true), NotesView::Loading);
+        assert_eq!(view(None, Status::Idle, false), NotesView::Offline);
+        assert_eq!(view(None, failed, true), NotesView::Offline);
+        assert_eq!(view(None, Status::UpToDate, true), NotesView::Empty(None));
+    }
+
+    #[gpui_kit::test]
+    fn opening_about_asks_only_without_notes(cx: &mut TestAppContext) {
+        // Offline copies (the demo / test data folder) never reach for the network.
+        let u = cx.new(|_| updates(Install::Installer, None, Dl::Idle));
+        u.update(cx, |u, cx| u.ensure_notes(cx));
+        assert!(u.read_with(cx, |u, _| u.status == Status::Idle));
+        // Online with notes kept: nothing to ask for.
+        let u = cx.new(|_| {
+            let mut u = updates(Install::Installer, None, Dl::Idle)
+                .with_notes(Some(latest(NEWER, Some("x"))), Status::Idle);
+            u.online = true;
+            u
+        });
+        u.update(cx, |u, cx| u.ensure_notes(cx));
+        assert!(u.read_with(cx, |u, _| u.status == Status::Idle));
+    }
     #[gpui_kit::test]
     fn nothing_to_download_without_a_newer_release(cx: &mut TestAppContext) {
         for k in KINDS {

@@ -69,7 +69,15 @@ impl Render for SettingsPage {
                             .px(px(S8))
                             .pt(px(S7))
                             .pb(px(S8))
-                            .child(v_flex().w_full().max_w(px(720.)).mx_auto().child(pane)),
+                            .child(
+                                v_flex()
+                                    .id("settings-content")
+                                    .w_full()
+                                    .max_w(px(720.))
+                                    .mx_auto()
+                                    .child(pane)
+                                    .test_support(),
+                            ),
                     )
                     .vertical_scrollbar(&self.scroll),
             )
@@ -113,72 +121,7 @@ impl SettingsPage {
         } else if cat == Cat::Mcp {
             rows = self.mcp_rows(q, cx);
         } else if cat == Cat::About {
-            let line = |id: usize, label: String, v: &'static str| {
-                let val = div().text_color(t.tx2).child(v);
-                self.row(id, label, String::new(), val.into_any_element(), cx)
-            };
-            let (name, tag) = (t!("sp.about_name").into_owned(), t!("sp.about_tagline"));
-            let (lv, ll) = (t!("sp.about_version").into_owned(), t!("sp.about_license"));
-            let hay = format!("{name} {tag} {lv} {ll} {}", Self::cat_name(cat));
-            if !searching || matches_query(&hay, q) {
-                let head = h_flex()
-                    .gap(px(S6))
-                    .py(px(S6))
-                    .items_center()
-                    .border_b_1()
-                    .border_color(t.ln)
-                    .child(crate::shell::icons::mark(56.))
-                    .child(
-                        v_flex()
-                            .gap(px(S1))
-                            .child(
-                                div()
-                                    .text_size(px(TX_LG))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(t.tx1)
-                                    .child(name),
-                            )
-                            .child(div().text_color(t.tx3).child(tag.into_owned())),
-                    );
-                rows.push(head.into_any_element());
-                rows.push(line(2000, lv, locus_core::update::update::CURRENT));
-                rows.push(line(2001, ll.into_owned(), "AGPL-3.0-only"));
-            }
-            let (lu, la) = (t!("upd.label").into_owned(), t!("upd.auto").into_owned());
-            let la_d = t!("upd.auto_note").into_owned();
-            let (ld, ld_d) = (
-                t!("upd.auto_download").into_owned(),
-                t!("upd.auto_download_note").into_owned(),
-            );
-            let (lb, lb_d) = (
-                t!("upd.beta").into_owned(),
-                t!("upd.beta_note").into_owned(),
-            );
-            let hay = format!(
-                "{lu} {la} {la_d} {ld} {ld_d} {lb} {lb_d} {}",
-                Self::cat_name(cat)
-            );
-            if let Some(u) =
-                crate::update::entity(cx).filter(|_| !searching || matches_query(&hay, q))
-            {
-                // Scoop updates its own copy: no automatic download, no test versions.
-                let self_updating = u.read(cx).can_install();
-                #[cfg(test)]
-                self.shown.borrow_mut().clear();
-                rows.push(self.update_row(&u, lu, cx));
-                let ctl = self.controls(Ctl::UpdateCheck, cx);
-                rows.push(self.row(2003, la, la_d, ctl, cx));
-                if self_updating {
-                    #[cfg(test)]
-                    self.shown
-                        .borrow_mut()
-                        .extend(["row-auto-download", "row-beta"]);
-                    let ctl = self.controls(Ctl::UpdateDownload, cx);
-                    rows.push(self.row(2004, ld, ld_d, ctl, cx));
-                    let ctl = self.controls(Ctl::UpdateBeta, cx);
-                    rows.push(self.row(2005, lb, lb_d, ctl, cx));
-                }
-            }
+            rows = self.about_rows(q, cx);
         } else {
             for (i, (c, lk, dk, ctl)) in DEFS.iter().enumerate() {
                 if *c != cat
@@ -201,7 +144,7 @@ impl SettingsPage {
     /// About › Updates: what the check knows and the next step. A newer release is downloaded
     /// and installed by Locus (installer, portable zip, single exe) or offers the command
     /// (Scoop owns its copy). The buttons are [`update_buttons`], in that order.
-    fn update_row(
+    pub(super) fn update_row(
         &self,
         u: &Entity<crate::update::Updates>,
         label: String,
@@ -318,10 +261,7 @@ impl SettingsPage {
                     )
                     .child(t!(*key).into_owned())
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.cat = cat;
-                        this.query.clear();
-                        this.search.update(cx, |s, cx| s.set_value("", window, cx));
-                        cx.notify();
+                        this.show_cat(cat, window, cx);
                     })),
             );
         }

@@ -56,6 +56,109 @@ impl Release {
     }
 }
 
+/// The newest release on GitHub (newer than this build or not) with its notes, so Settings ›
+/// About can show what is new without asking again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Latest {
+    /// Version without the `v`.
+    pub version: String,
+    /// The release page.
+    pub url: String,
+    /// Release notes (Markdown); `None` when the answer had none (the feed carries no body).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    /// Publication date, `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+}
+
+impl Latest {
+    /// The notes to show, trimmed; `None` when blank. Release bodies open with a "Download"
+    /// table (the files, checksums, how to verify them) before "What's changed": that part is
+    /// left out, and the "What's changed" heading too (the page has its own title). A body
+    /// without those headings is shown whole.
+    pub fn notes(&self) -> Option<&str> {
+        let body = self
+            .body
+            .as_deref()
+            .map(str::trim)
+            .filter(|b| !b.is_empty())?;
+        Some(changes(body).unwrap_or(body))
+    }
+
+    /// After a check that came back without notes (the feed has none): the notes of the same
+    /// release kept from `old`, so a fallback never wipes what an earlier check stored.
+    pub fn keeping_notes_of(mut self, old: Option<&Latest>) -> Self {
+        if let Some(o) = old.filter(|o| o.version == self.version && o.notes().is_some())
+            && self.notes().is_none()
+        {
+            self.body = o.body.clone();
+            self.date = self.date.take().or_else(|| o.date.clone());
+        }
+        self
+    }
+
+    /// This is the release the app is running.
+    pub fn is_current(&self, current: &str) -> bool {
+        matches!(
+            (Version::parse(&self.version), Version::parse(current)),
+            (Ok(a), Ok(b)) if a == b
+        )
+    }
+}
+
+/// The part of a release body after its "Download" section, trimmed: from the line after
+/// `## What's changed`, else from the first heading of the same or a higher level that
+/// follows a leading `Download` heading. `None` when there is no such part (the body is then
+/// shown whole). Headings inside code fences do not count.
+fn changes(body: &str) -> Option<&str> {
+    // (byte offset of the line, line) of every heading outside a code fence.
+    let mut headings: Vec<(usize, &str)> = Vec::new();
+    let (mut fenced, mut at) = (false, 0);
+    for line in body.split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced && t.starts_with('#') {
+            headings.push((at, t));
+        }
+        at += line.len();
+    }
+    let level = |h: &str| h.chars().take_while(|c| *c == '#').count();
+    let title = |h: &str| h.trim_start_matches('#').trim().replace('\u{2019}', "'");
+    let after = |i: usize| {
+        let (off, h) = headings[i];
+        let rest = body[off + h.len()..].trim();
+        (!rest.is_empty()).then_some(rest)
+    };
+    if let Some(i) = headings
+        .iter()
+        .position(|(_, h)| level(h) == 2 && title(h).eq_ignore_ascii_case("what's changed"))
+    {
+        return after(i);
+    }
+    // No "What's changed": drop a leading Download section up to the next heading of its level.
+    let (first_off, first) = *headings.first()?;
+    if first_off != 0 || !title(first).eq_ignore_ascii_case("download") {
+        return None;
+    }
+    let next = headings
+        .iter()
+        .skip(1)
+        .find(|(_, h)| level(h) <= level(first))?;
+    let rest = body[next.0..].trim();
+    (!rest.is_empty()).then_some(rest)
+}
+
+/// What one check learned.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Checked {
+    /// A release newer than this build, if any.
+    pub found: Option<Release>,
+    /// The newest release, whatever this build is (the notes of Settings › About).
+    pub latest: Option<Latest>,
+}
+
 /// Whether this build is itself a test version: then test versions are offered by default.
 pub fn current_is_prerelease() -> bool {
     Version::parse(CURRENT).is_ok_and(|v| !v.pre.is_empty())
@@ -158,6 +261,10 @@ pub struct State {
     /// Version whose prompt the user dismissed: no status bar hint for it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dismissed: Option<String>,
+    /// Newest release and its notes from the last successful check, kept so Settings › About
+    /// shows them at once and offline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest: Option<Latest>,
 }
 
 impl State {
@@ -191,6 +298,14 @@ impl State {
         })
     }
 
+    /// The notes to show: the newest release known, unless it is a test version and `beta` is
+    /// off (cached before the switch was turned off).
+    pub fn notes(&self, beta: bool) -> Option<&Latest> {
+        self.latest
+            .as_ref()
+            .filter(|l| beta || Version::parse(&l.version).is_ok_and(|v| v.pre.is_empty()))
+    }
+
     /// Whether the status bar should point at `r` (not dismissed).
     pub fn should_hint(&self, r: &Release) -> bool {
         self.dismissed.as_deref() != Some(r.version.as_str())
@@ -210,7 +325,14 @@ struct Listed {
     url: String,
     /// Marked pre-release on GitHub (the feed doesn't say; the version's `-rc.N` still does).
     prerelease: bool,
+    /// The release notes (Markdown); the feed has none.
+    body: Option<String>,
+    /// `published_at` of the API, cut to the day (`YYYY-MM-DD`).
+    date: Option<String>,
 }
+
+/// Longest notes kept in `update.json`; a longer text is cut (the page links to the rest).
+const MAX_NOTES: usize = 20_000;
 
 /// The newest of `listed` that is newer than `current`; test versions only with `beta`.
 fn pick(listed: &[Listed], current: &str, beta: bool) -> Option<Release> {
@@ -229,7 +351,34 @@ fn pick(listed: &[Listed], current: &str, beta: bool) -> Option<Release> {
         })
 }
 
-/// `GET /repos/{REPO}/releases`: drafts are left out.
+/// The newest of `listed`, newer than this build or not; test versions only with `beta`.
+fn pick_latest(listed: &[Listed], beta: bool) -> Option<Latest> {
+    listed
+        .iter()
+        .filter_map(|l| {
+            let v = Version::parse(l.tag.strip_prefix('v').unwrap_or(&l.tag)).ok()?;
+            let pre = l.prerelease || !v.pre.is_empty();
+            (beta || !pre).then_some((v, l))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(v, l)| Latest {
+            version: v.to_string(),
+            url: l.url.clone(),
+            body: l.body.clone(),
+            date: l.date.clone(),
+        })
+}
+
+/// `s` cut to at most `max` bytes, at a character boundary.
+fn cut(s: &str, max: usize) -> String {
+    let mut end = max.min(s.len());
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
+}
+
+/// `GET /repos/{REPO}/releases`: drafts are left out; the notes and the day are kept.
 fn parse_api(body: &str) -> Result<Vec<Listed>, String> {
     #[derive(Deserialize)]
     struct Item {
@@ -239,6 +388,10 @@ fn parse_api(body: &str) -> Result<Vec<Listed>, String> {
         prerelease: bool,
         #[serde(default)]
         draft: bool,
+        #[serde(default)]
+        body: Option<String>,
+        #[serde(default)]
+        published_at: Option<String>,
     }
     let items: Vec<Item> =
         serde_json::from_str(body).map_err(|e| format!("unexpected answer from GitHub: {e}"))?;
@@ -249,6 +402,11 @@ fn parse_api(body: &str) -> Result<Vec<Listed>, String> {
             tag: i.tag_name,
             url: i.html_url,
             prerelease: i.prerelease,
+            body: i
+                .body
+                .map(|b| cut(&b.replace("\r\n", "\n"), MAX_NOTES))
+                .filter(|b| !b.trim().is_empty()),
+            date: i.published_at.and_then(|d| d.get(..10).map(str::to_string)),
         })
         .collect())
 }
@@ -269,6 +427,8 @@ fn parse_feed(body: &str) -> Vec<Listed> {
                 tag: tag.to_string(),
                 url: format!("{prefix}{tag}"),
                 prerelease: false,
+                body: None,
+                date: None,
             });
         }
         rest = &after[end..];
@@ -316,9 +476,10 @@ pub(crate) fn get(agent: &ureq::Agent, url: &str, accept: &str) -> Result<(u16, 
     Ok((status, body))
 }
 
-/// Asks GitHub. `Ok(None)`: this build is the newest there is (test versions count only with
-/// `beta`). Blocking (network): call it off the UI thread.
-pub fn check(beta: bool) -> Result<Option<Release>, String> {
+/// Asks GitHub. `found` is `None` when this build is the newest there is (test versions count
+/// only with `beta`); `latest` carries the newest release's notes. Blocking (network): call it
+/// off the UI thread.
+pub fn check(beta: bool) -> Result<Checked, String> {
     let agent = agent();
     let api = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
     let listed = match get(&agent, &api, "application/vnd.github+json") {
@@ -343,7 +504,10 @@ pub fn check(beta: bool) -> Result<Option<Release>, String> {
             locus_log::info!(LOG => "update check up_to_date current={} beta={}", CURRENT, beta)
         }
     }
-    Ok(found)
+    Ok(Checked {
+        found,
+        latest: pick_latest(&listed, beta),
+    })
 }
 
 fn feed(agent: &ureq::Agent) -> Result<Vec<Listed>, String> {
@@ -363,6 +527,8 @@ mod tests {
             tag: tag.into(),
             url: format!("https://github.com/{REPO}/releases/tag/{tag}"),
             prerelease: pre,
+            body: None,
+            date: None,
         }
     }
 
@@ -416,6 +582,148 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(pick(&listed, "0.1.2", true).unwrap().version, "0.1.3");
         assert!(parse_api("{\"message\":\"API rate limit exceeded\"}").is_err());
+    }
+
+    #[test]
+    fn api_answer_keeps_notes_and_date() {
+        let body = r###"[
+            {"tag_name":"v0.8.0","html_url":"https://github.com/sao-coding/locus/releases/tag/v0.8.0","prerelease":false,"draft":false,"published_at":"2026-12-01T08:30:00Z","body":"## Added\n- star button\n- 測試"},
+            {"tag_name":"v0.7.0","html_url":"u7","prerelease":false,"draft":false,"published_at":null,"body":"   "},
+            {"tag_name":"v0.6.0","html_url":"u6","prerelease":false,"draft":false,"body":null}
+        ]"###;
+        let listed = parse_api(body).unwrap();
+        assert_eq!(
+            listed[0].body.as_deref(),
+            Some("## Added\n- star button\n- 測試")
+        );
+        assert_eq!(listed[0].date.as_deref(), Some("2026-12-01"));
+        // Blank or missing notes and a missing date stay empty.
+        assert_eq!(
+            (listed[1].body.as_deref(), listed[1].date.as_deref()),
+            (None, None)
+        );
+        assert_eq!(
+            (listed[2].body.as_deref(), listed[2].date.as_deref()),
+            (None, None)
+        );
+
+        let latest = pick_latest(&listed, false).unwrap();
+        assert_eq!(latest.version, "0.8.0");
+        assert_eq!(latest.notes(), Some("## Added\n- star button\n- 測試"));
+        assert_eq!(latest.date.as_deref(), Some("2026-12-01"));
+        assert!(latest.is_current("0.8.0") && !latest.is_current("0.7.0"));
+        // Notes belong to the newest release even when this build is already on it.
+        assert!(pick(&listed, "0.8.0", false).is_none());
+    }
+
+    /// The shape of a real release body (v0.7.0): a Download table, then What's changed.
+    const REAL_BODY: &str = "## Download\r\n| File | |\r\n|---|---|\r\n| `locus-0.7.0-windows-x64-setup.exe` | Installer. |\r\n| `*.sha256` | SHA-256 checksums |\r\n\r\nVerify: `(Get-FileHash .\\locus.exe).Hash`\r\n\r\n> The exes are not code-signed yet.\r\n\r\n## What's changed\r\n### Features\r\n\r\n- The UPDATE / DELETE confirm dialog shows how many rows match\r\n- Choose where new tabs open\r\n\r\n#### Open a table in its own window\r\n\r\nRight-click a table.\r\n\r\n### Fixes\r\n\r\n- Right-click a column header to copy its name\r\n";
+
+    #[test]
+    fn notes_skip_the_download_section() {
+        let body = parse_api(&format!(
+            r#"[{{"tag_name":"v0.7.0","html_url":"u","body":{}}}]"#,
+            serde_json::to_string(REAL_BODY).unwrap()
+        ))
+        .unwrap()
+        .remove(0)
+        .body;
+        let l = Latest {
+            version: "0.7.0".into(),
+            url: "u".into(),
+            body,
+            date: None,
+        };
+        let n = l.notes().unwrap();
+        assert!(n.starts_with("### Features"), "{n}");
+        assert!(n.ends_with("copy its name"), "{n}");
+        assert!(!n.contains("Download") && !n.contains("sha256") && !n.contains("What's changed"));
+        assert!(n.contains("#### Open a table in its own window") && n.contains("### Fixes"));
+    }
+
+    #[test]
+    fn notes_fall_back_to_the_whole_body() {
+        let notes = |b: &str| {
+            Latest {
+                version: "1.0.0".into(),
+                url: "u".into(),
+                body: Some(b.into()),
+                date: None,
+            }
+            .notes()
+            .map(str::to_string)
+        };
+        // No such headings: whole body.
+        assert_eq!(notes("## Added\n- a\n").as_deref(), Some("## Added\n- a"));
+        assert_eq!(notes("Plain text").as_deref(), Some("Plain text"));
+        assert_eq!(notes("  \n ").as_deref(), None);
+        // Nothing after What's changed, or Download alone: whole body.
+        assert_eq!(
+            notes("## Download\nx\n## What\u{2019}s changed\n").as_deref(),
+            Some("## Download\nx\n## What\u{2019}s changed")
+        );
+        assert_eq!(
+            notes("## Download\n| a | b |").as_deref(),
+            Some("## Download\n| a | b |")
+        );
+        // A curly apostrophe still counts, and the first heading after Download is used
+        // when there is no What's changed. A `#` line in a code fence is not a heading.
+        assert_eq!(
+            notes("## Download\n```\n# comment\n```\n## Changes\n- x").as_deref(),
+            Some("## Changes\n- x")
+        );
+        assert_eq!(
+            notes("## Download\nx\n## What\u{2019}s changed\n- y").as_deref(),
+            Some("- y")
+        );
+        // A body that does not open with Download keeps its own headings.
+        assert_eq!(
+            notes("### Fixes\n- z\n## Download\nx").as_deref(),
+            Some("### Fixes\n- z\n## Download\nx")
+        );
+    }
+
+    #[test]
+    fn latest_respects_beta_and_cuts_long_notes() {
+        let mut rc = l("v0.9.0-rc.1", true);
+        rc.body = Some("rc notes".into());
+        let listed = [l("v0.8.0", false), rc];
+        assert_eq!(pick_latest(&listed, false).unwrap().version, "0.8.0");
+        let latest = pick_latest(&listed, true).unwrap();
+        assert_eq!(latest.version, "0.9.0-rc.1");
+        assert_eq!(latest.notes(), Some("rc notes"));
+        assert_eq!(pick_latest(&[], true), None);
+
+        // A feed answer (no notes) keeps the notes stored for the same release only.
+        let stored = Latest {
+            body: Some("kept".into()),
+            ..latest.clone()
+        };
+        let bare = Latest {
+            body: None,
+            ..latest.clone()
+        };
+        assert_eq!(
+            bare.clone().keeping_notes_of(Some(&stored)).notes(),
+            Some("kept")
+        );
+        let other = Latest {
+            version: "0.1.0".into(),
+            ..stored
+        };
+        assert_eq!(bare.keeping_notes_of(Some(&other)).notes(), None);
+
+        // A cut never splits a character.
+        assert_eq!(cut("aé", 2), "a");
+        assert_eq!(cut("abc", 10), "abc");
+
+        // A cached test version is not shown once beta is off.
+        let s = State {
+            latest: Some(latest),
+            ..State::default()
+        };
+        assert!(s.notes(true).is_some());
+        assert!(s.notes(false).is_none());
     }
 
     #[test]

@@ -747,6 +747,20 @@ sp:
   about_tagline: 快速的桌面 SQL 客户端。
   about_version: 版本
   about_license: 许可证
+  about_badge_latest: 最新版本
+  about_badge_update: "可更新至 v%{v}"
+  about_support: 喜欢 Locus 吗？到 GitHub 给我们一颗星
+  about_star: 在 GitHub 点星
+  about_github: GitHub
+  about_report: 反馈问题
+  about_notes_latest: "最新版本 v%{v} 更新内容"
+  about_notes_current: 当前版本的更新内容
+  about_notes_unknown: "最新版本更新内容"
+  about_notes_date: "发布于 %{date}"
+  about_notes_loading: 正在加载更新内容…
+  about_notes_offline: 无法加载更新内容。请联网后重试，或直接到 GitHub 查看。
+  about_notes_none: 这个版本没有提供更新内容。
+  about_notes_open: 在 GitHub 查看完整日志
   d_language: 整个界面的语言。
   d_theme: 浅色、深色，或跟随 Windows。
   d_font: 界面与编辑器文字的大小。

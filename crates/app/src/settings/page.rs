@@ -9,6 +9,7 @@ use crate::shell::*;
 use gpui_kit::component::switch::Switch;
 use std::rc::Rc;
 
+mod about;
 mod controls;
 mod manage;
 mod render;
@@ -281,6 +282,8 @@ pub(crate) struct SettingsPage {
     /// Settings › Git: path of the git executable.
     git_path: Entity<InputState>,
     scroll: ScrollHandle,
+    /// The release notes card in About.
+    notes_scroll: ScrollHandle,
     /// Page focus target: the search box is not focused when the tab opens (audit S2).
     focus: FocusHandle,
     _git_sub: Subscription,
@@ -346,6 +349,7 @@ impl SettingsPage {
             cat: Cat::General,
             query: String::new(),
             scroll: ScrollHandle::new(),
+            notes_scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             _sub: sub,
             _upd: crate::update::entity(cx).map(|u| cx.observe(&u, |_, _, cx| cx.notify())),
@@ -364,7 +368,17 @@ impl SettingsPage {
         self.cat = cat;
         self.query.clear();
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.entered(cat, cx);
         cx.notify();
+    }
+
+    /// `cat` was opened: About asks GitHub for the release notes when none are kept yet.
+    fn entered(&self, cat: Cat, cx: &mut App) {
+        if cat == Cat::About
+            && let Some(u) = crate::update::entity(cx)
+        {
+            u.update(cx, |u, cx| u.ensure_notes(cx));
+        }
     }
 
     pub fn focus_handle(&self, _cx: &App) -> FocusHandle {
@@ -523,6 +537,25 @@ mod about_update_tests {
         }
     }
 
+    /// The hero, support row and notes answer to "about", "star", "github" and "version"; the
+    /// update rows to their own words only.
+    #[gpui_kit::test]
+    fn about_search_finds_hero_support_and_notes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            Updates::for_test(Install::Installer, None, Dl::Idle).set_global_for_test(cx);
+        });
+        let (page, vcx) = cx.add_window_view(SettingsPage::new);
+        let count = |q: &str, cx: &mut gpui_kit::VisualTestContext| {
+            cx.update(|_, cx| page.update(cx, |p, cx| p.about_rows(q, cx).len()))
+        };
+        // Hero, support row, notes (+ the four update rows when they match).
+        for q in ["about", "star", "github", "version", "issue", "STAR GitHub"] {
+            assert!(count(q, vcx) >= 3, "{q:?} finds the hero and support row");
+        }
+        assert_eq!(count("beta", vcx), 4, "only the update rows");
+        assert_eq!(count("zzz-nothing", vcx), 0);
+    }
     #[test]
     fn buttons_per_offer() {
         use render::update_buttons as b;

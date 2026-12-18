@@ -747,6 +747,20 @@ sp:
   about_tagline: A fast desktop SQL client.
   about_version: Version
   about_license: License
+  about_badge_latest: Up to date
+  about_badge_update: "Update to v%{v}"
+  about_support: Enjoying Locus? Give it a star on GitHub
+  about_star: Star on GitHub
+  about_github: GitHub
+  about_report: Report an issue
+  about_notes_latest: "What's new in v%{v}"
+  about_notes_current: What's new in this version
+  about_notes_unknown: "What's new in the latest version"
+  about_notes_date: "Released %{date}"
+  about_notes_loading: Loading the release notes…
+  about_notes_offline: "Couldn't load the release notes. Connect to the internet and try again, or read them on GitHub."
+  about_notes_none: This release has no notes.
+  about_notes_open: View on GitHub
   d_language: Language of the whole interface.
   d_theme: Light, dark, or follow Windows.
   d_font: Size of the interface and editor text.
