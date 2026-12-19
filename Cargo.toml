@@ -65,7 +65,7 @@ imagesize = "=0.15.0"
 encoding_rs_io = "=0.1.8"
 chardetng = "=1.0.0"
 calamine = { version = "=0.39.0", default-features = false }
-rust_xlsxwriter = { version = "=0.104.0", features = ["constant_memory"] }
+rust_xlsxwriter = { version = "=0.105.0", features = ["constant_memory"] }
 jiff = "=1.1.1"
 semver = "=1.0.28"
 # Checks the minisign signature of an update before it is installed.
