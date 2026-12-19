@@ -1,7 +1,7 @@
 //! `Catalog::structure` for SQLite: the `PRAGMA` table functions plus the
 //! CREATE text in `sqlite_master` (checks, trigger timing).
 
-use crate::catalog::{master, q, table_columns};
+use crate::catalog::{master, q, qs, table_columns};
 use db_core::ObjectEntry;
 use db_core::structure::{
     StructCheck, StructColumn, StructForeignKey, StructIndex, TableStructure, sqlite_checks,
@@ -9,7 +9,7 @@ use db_core::structure::{
 use rusqlite::Connection;
 
 fn columns(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<StructColumn>> {
-    let mut st = c.prepare(&format!("PRAGMA {}.table_info({})", q(schema), q(table)))?;
+    let mut st = c.prepare(&format!("PRAGMA {}.table_info({})", qs(schema), q(table)))?;
     // cid, name, type, notnull, dflt_value, pk
     let rows = st
         .query_map([], |r| {
@@ -42,7 +42,7 @@ fn columns(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<St
 }
 
 fn indexes(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<StructIndex>> {
-    let mut st = c.prepare(&format!("PRAGMA {}.index_list({})", q(schema), q(table)))?;
+    let mut st = c.prepare(&format!("PRAGMA {}.index_list({})", qs(schema), q(table)))?;
     // seq, name, unique, origin, partial
     let list = st
         .query_map([], |r| {
@@ -56,7 +56,7 @@ fn indexes(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<St
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut out = Vec::new();
     for (name, unique, origin, partial) in list {
-        let mut info = c.prepare(&format!("PRAGMA {}.index_info({})", q(schema), q(&name)))?;
+        let mut info = c.prepare(&format!("PRAGMA {}.index_info({})", qs(schema), q(&name)))?;
         let cols = info
             .query_map([], |r| r.get::<_, Option<String>>(2))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -90,7 +90,7 @@ fn foreign_keys(
 ) -> rusqlite::Result<Vec<StructForeignKey>> {
     let mut st = c.prepare(&format!(
         "PRAGMA {}.foreign_key_list({})",
-        q(schema),
+        qs(schema),
         q(table)
     ))?;
     // id, seq, table, from, to, on_update, on_delete, match

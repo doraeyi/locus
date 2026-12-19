@@ -30,6 +30,12 @@ where
     })
 }
 
+/// A schema name for `schema.object`: none (a Structure tab opened from a result grid) is
+/// SQLite's own `main`.
+pub(crate) fn qs(schema: &str) -> String {
+    q(if schema.is_empty() { "main" } else { schema })
+}
+
 pub(crate) fn q(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
@@ -43,7 +49,7 @@ pub(crate) fn master(
 ) -> rusqlite::Result<Vec<(String, String, Option<String>)>> {
     let mut sql = format!(
         "SELECT name, tbl_name, sql FROM {}.sqlite_master WHERE type = ?1 AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
-        q(schema)
+        qs(schema)
     );
     if table.is_some() {
         sql.push_str(" AND tbl_name = ?2");
@@ -73,7 +79,7 @@ pub(crate) fn table_columns(
     schema: &str,
     table: &str,
 ) -> rusqlite::Result<Vec<ColumnInfo>> {
-    let mut st = c.prepare(&format!("PRAGMA {}.table_info({})", q(schema), q(table)))?;
+    let mut st = c.prepare(&format!("PRAGMA {}.table_info({})", qs(schema), q(table)))?;
     // cid, name, type, notnull, dflt_value, pk
     let rows = st.query_map([], |r| {
         let pk: i64 = r.get(5)?;
@@ -94,7 +100,7 @@ fn index_detail(
     index: &str,
     unique: Option<bool>,
 ) -> rusqlite::Result<String> {
-    let mut st = c.prepare(&format!("PRAGMA {}.index_info({})", q(schema), q(index)))?;
+    let mut st = c.prepare(&format!("PRAGMA {}.index_info({})", qs(schema), q(index)))?;
     let cols = st
         .query_map([], |r| r.get::<_, Option<String>>(2))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -110,7 +116,7 @@ fn index_detail(
 }
 
 fn uniqueness(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<(String, bool)>> {
-    let mut st = c.prepare(&format!("PRAGMA {}.index_list({})", q(schema), q(table)))?;
+    let mut st = c.prepare(&format!("PRAGMA {}.index_list({})", qs(schema), q(table)))?;
     // seq, name, unique, origin, partial
     let rows = st.query_map([], |r| {
         Ok((r.get::<_, String>(1)?, r.get::<_, i64>(2)? != 0))
@@ -121,7 +127,7 @@ fn uniqueness(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec
 fn foreign_keys_of(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<ForeignKey>> {
     let mut st = c.prepare(&format!(
         "PRAGMA {}.foreign_key_list({})",
-        q(schema),
+        qs(schema),
         q(table)
     ))?;
     // id, seq, table, from, to, on_update, on_delete, match
@@ -342,7 +348,7 @@ impl Catalog for SqliteDriver {
             let sql: Option<String> = c.query_row(
                 &format!(
                     "SELECT sql FROM {}.sqlite_master WHERE type = ?1 AND name = ?2",
-                    q(&schema)
+                    qs(&schema)
                 ),
                 [ty, name.as_str()],
                 |r| r.get(0),

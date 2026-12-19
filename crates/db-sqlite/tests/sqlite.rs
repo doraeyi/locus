@@ -580,3 +580,32 @@ async fn join_columns_keep_their_own_table() {
     }
     assert!(seen);
 }
+
+/// A Structure tab opened from a result grid passes no schema: it means `main`
+/// (it used to fail with `unknown database ""`).
+#[tokio::test]
+async fn structure_without_a_schema_reads_main() {
+    let t = Tmp::new("structure-noschema");
+    let d = connect(&t).await;
+    assert_eq!(
+        run(
+            &d,
+            "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT);",
+            vec![],
+            opts()
+        )
+        .await
+        .outcome
+        .as_deref(),
+        Some("done")
+    );
+    let cat = d.catalog().unwrap();
+    let st = cat.structure("", "users", 100).await.unwrap();
+    let names: Vec<_> = st.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["id", "name"]);
+    let ddl = cat
+        .ddl("", db_core::DbObjectKind::Table, "users")
+        .await
+        .unwrap();
+    assert!(ddl.contains("CREATE TABLE users"), "{ddl}");
+}
