@@ -9,11 +9,14 @@ pub struct MenuEdit {
 
 /// The grid's context menu for display row `r`, column `col`. `picked` is the
 /// number of rows picked in the gutter when `r` is one of them (0 otherwise): the
-/// row items then act on all of them.
+/// row items then act on all of them. `col_name` names column `col` in the
+/// "set the picked rows" items.
+#[allow(clippy::too_many_arguments)]
 pub fn grid_menu(
     me: WeakEntity<TableState<ResultGrid>>,
     r: usize,
     col: usize,
+    col_name: String,
     edit: MenuEdit,
     picked: usize,
     nav: Vec<NavItem>,
@@ -112,6 +115,7 @@ pub fn grid_menu(
         cell: editable,
         rows,
     } = edit;
+
     if editable {
         menu = menu
             .separator()
@@ -128,6 +132,24 @@ pub fn grid_menu(
                     cx.notify();
                 },
             ));
+        // Several rows picked: give this column one value on all of them.
+        if picked > 1 {
+            let n = picked.to_string();
+            menu = menu
+                .item(item(
+                    t!("grid.set_rows", n = n.clone(), col = col_name.clone()).into_owned(),
+                    None,
+                    |g, r, c, window, cx| g.start_edit_rows(r, c, window, cx),
+                ))
+                .item(item(
+                    t!("grid.set_rows_null", n = n, col = col_name).into_owned(),
+                    None,
+                    |g, _, c, _, cx| {
+                        g.set_selected(c, None);
+                        cx.notify();
+                    },
+                ));
+        }
         // A joined result edits cells only: a new or deleted row would be ambiguous.
         if rows {
             menu = menu

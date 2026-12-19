@@ -128,6 +128,8 @@ pub struct ResultGrid {
     pub staged: Staged,
     /// The cell being edited, or the popup showing a multi-line value (`valuepop.rs`).
     editing: Option<CellEdit>,
+    /// The open editor sets its column on every picked row, not just its own cell.
+    edit_rows: bool,
     /// Text of the source table for "copy as INSERT" when not editable.
     pub insert_table: String,
     /// Range selection (anchor, end) in display rows / columns.
@@ -192,6 +194,7 @@ impl ResultGrid {
             read_only_reason: None,
             staged: Staged::default(),
             editing: None,
+            edit_rows: false,
             insert_table: String::new(),
             range: None,
             page: None,
@@ -337,17 +340,21 @@ impl ResultGrid {
     /// with its key in the result, and the row must carry that key (the missing side of an
     /// outer join has none).
     pub fn can_edit(&self, r: usize, c: usize) -> bool {
+        match self.source_row(r) {
+            Some(src) => self.can_edit_src(src, c),
+            None => self.writable && !self.joined && self.target_of(c).is_some(),
+        }
+    }
+
+    /// `can_edit` for fetched row `src`, on any page.
+    pub fn can_edit_src(&self, src: usize, c: usize) -> bool {
         if !self.writable || c >= self.rs.columns().len() {
             return false;
         }
         let Some(t) = self.target_of(c) else {
             return false;
         };
-        if !self.joined {
-            return true;
-        }
-        self.source_row(r)
-            .is_some_and(|src| t.key.iter().all(|&k| self.rs.cell(src, k) != Cell::Null))
+        !self.joined || t.key.iter().all(|&k| self.rs.cell(src, k) != Cell::Null)
     }
 
     /// Why column `c` of an editable joined result is read-only (`None` = editable).
@@ -378,25 +385,29 @@ impl ResultGrid {
 
     pub fn stage(&mut self, r: usize, c: usize, v: Option<String>) {
         match self.source_row(r) {
-            Some(src) => {
-                if self.joined && !self.can_edit(r, c) {
-                    return;
-                }
-                // A row that a join repeats shows the same new value everywhere.
-                for src in self.linked_rows(src, c) {
-                    let stored = cell_string(self.rs.cell(src, c));
-                    if stored == v {
-                        self.staged.cells.remove(&(src, c));
-                    } else {
-                        self.staged.cells.insert((src, c), v.clone());
-                    }
-                }
-            }
+            Some(src) => self.stage_src(src, c, v),
             None => {
                 let vr = self.view_rows();
                 if let Some(row) = self.staged.new_rows.get_mut(r - vr) {
                     row[c] = Some(v);
                 }
+            }
+        }
+    }
+
+    /// Stages `v` for column `c` of fetched row `src` (a value equal to the stored one
+    /// drops the change instead).
+    pub fn stage_src(&mut self, src: usize, c: usize, v: Option<String>) {
+        if self.joined && !self.can_edit_src(src, c) {
+            return;
+        }
+        // A row that a join repeats shows the same new value everywhere.
+        for src in self.linked_rows(src, c) {
+            let stored = cell_string(self.rs.cell(src, c));
+            if stored == v {
+                self.staged.cells.remove(&(src, c));
+            } else {
+                self.staged.cells.insert((src, c), v.clone());
             }
         }
     }
@@ -569,6 +580,8 @@ impl ResultGrid {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
+        // A plain edit is always one cell, whatever an earlier editor was.
+        self.edit_rows = false;
         if !self.can_edit(r, c)
             || r >= self.rows_count_all()
             || c >= self.rs.columns().len()
@@ -623,6 +636,28 @@ impl ResultGrid {
     /// Ends the edit. Only text that differs from what the editor started with is staged:
     /// leaving a cell as it was (Esc, a click elsewhere, Enter without typing) never marks it modified.
     pub fn commit_edit(&mut self, cx: &mut Context<TableState<Self>>) {
+        self.finish_edit(false, cx);
+    }
+
+    /// Ends the edit; `force` (Enter in a picked-rows editor) also applies text left as it
+    /// was, so the value of one row can be given to all the picked rows.
+    fn finish_edit(&mut self, force: bool, cx: &mut Context<TableState<Self>>) {
+        let all = std::mem::take(&mut self.edit_rows);
+        if all && let Some(edit) = self.editing.take() {
+            let v = edit.changed(cx).or_else(|| match &edit.input {
+                EditInput::Line(i) if force => Some(i.read(cx).value().to_string()),
+                _ => None,
+            });
+            if let Some(v) = v {
+                let keep_null = v.is_empty() && self.value(edit.r, edit.c).is_none();
+                if !keep_null {
+                    self.set_selected(edit.c, Some(v));
+                }
+            }
+            cx.emit(TableEvent::ClearSelection);
+            cx.notify();
+            return;
+        }
         if let Some(edit) = self.editing.take() {
             if let Some(v) = edit.changed(cx) {
                 let (r, c) = (edit.r, edit.c);
@@ -641,7 +676,38 @@ impl ResultGrid {
         }
     }
 
+    /// Opens the editor on (`r`, `c`) to set column `c` of every picked row at once:
+    /// Enter applies the text to all of them (even unchanged), Esc leaves them as they are.
+    pub fn start_edit_rows(
+        &mut self,
+        r: usize,
+        c: usize,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) {
+        self.start_edit(r, c, window, cx);
+        let Some(edit) = self.editing.as_mut() else {
+            return;
+        };
+        self.edit_rows = true;
+        if let EditInput::Line(input) = &edit.input {
+            edit._sub = Some(cx.subscribe_in(
+                input,
+                window,
+                |table, _, ev: &InputEvent, window, cx| match ev {
+                    InputEvent::PressEnter { .. } => {
+                        table.delegate_mut().finish_edit(true, cx);
+                        table.focus_handle(cx).focus(window, cx);
+                    }
+                    InputEvent::Blur => table.delegate_mut().commit_edit(cx),
+                    _ => {}
+                },
+            ));
+        }
+    }
+
     pub fn cancel_edit(&mut self, cx: &mut Context<TableState<Self>>) -> bool {
+        self.edit_rows = false;
         let was = self.editing.take().is_some();
         if was {
             cx.notify();

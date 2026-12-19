@@ -166,6 +166,8 @@ grid:
   view_value: 値を表示…
   edit_cell: セルを編集
   set_null: NULL にする
+  set_rows: "選択した %{n} 行の %{col} を設定…"
+  set_rows_null: "選択した %{n} 行の %{col} を NULL にする"
   add_row: 行を追加
   delete_row: 行を削除 / 復元
   delete_rows: "%{n} 行を削除"

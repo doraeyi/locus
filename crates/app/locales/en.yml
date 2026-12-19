@@ -166,6 +166,8 @@ grid:
   view_value: View value…
   edit_cell: Edit cell
   set_null: Set NULL
+  set_rows: "Set %{col} on the %{n} selected rows…"
+  set_rows_null: "Set %{col} to NULL on the %{n} selected rows"
   add_row: Add row
   delete_row: Delete / restore row
   delete_rows: "Delete %{n} rows"

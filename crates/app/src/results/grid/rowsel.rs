@@ -251,6 +251,39 @@ impl ResultGrid {
         }
     }
 
+    /// Name of column `c` (empty past the last column).
+    pub fn column_name(&self, c: usize) -> String {
+        self.rs
+            .columns()
+            .get(c)
+            .map(|x| x.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// Stages `v` for column `c` of every picked row (on other pages too). Rows marked for
+    /// deletion are left alone. Returns how many rows the value went to.
+    pub fn set_selected(&mut self, c: usize, v: Option<String>) -> usize {
+        let mut n = 0;
+        for id in self.selected_ids() {
+            match id {
+                RowId::Src(s) if self.staged.deleted.contains(&s) => {}
+                RowId::Src(s) => {
+                    if self.can_edit_src(s, c) {
+                        self.stage_src(s, c, v.clone());
+                        n += 1;
+                    }
+                }
+                RowId::New(i) => {
+                    if let Some(cell) = self.staged.new_rows.get_mut(i).and_then(|r| r.get_mut(c)) {
+                        *cell = Some(v.clone());
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
     /// TSV of every picked row (all columns), in display order.
     pub fn copy_selected_rows(&self) -> Option<String> {
         let ids = self.selected_ids();
@@ -450,5 +483,37 @@ mod tests {
         g.view = Some(vec![3]);
         assert_eq!(g.rows_selected_hidden(), 1);
         assert_eq!(g.copy_selected_rows().as_deref(), Some("3\r\n0"));
+    }
+
+    #[test]
+    fn set_value_on_picked_rows() {
+        let mut g = grid(5);
+        g.targets = vec![crate::results::grid::EditTarget {
+            schema: "s".into(),
+            table: "t".into(),
+            cols: vec![0],
+            key: vec![0],
+            key_names: vec!["id".into()],
+            quoted_table: "s.t".into(),
+            quoted_columns: vec!["id".into()],
+        }];
+        g.writable = true;
+        g.click_row(1, false, false);
+        g.click_row(3, true, false);
+        g.toggle_delete(2);
+        let n_new = g.add_row();
+        g.click_row(n_new, false, true);
+        // Row 2 is marked for deletion: it keeps its value.
+        assert_eq!(g.set_selected(0, Some("9".into())), 3);
+        assert_eq!(g.staged.cells.get(&(1, 0)), Some(&Some("9".into())));
+        assert_eq!(g.staged.cells.get(&(3, 0)), Some(&Some("9".into())));
+        assert!(!g.staged.cells.contains_key(&(2, 0)));
+        assert_eq!(g.staged.new_rows[0][0], Some(Some("9".into())));
+        // NULL works the same way; a value equal to the stored one drops the change.
+        g.set_selected(0, None);
+        assert_eq!(g.staged.cells.get(&(1, 0)), Some(&None));
+        g.set_selected(0, Some("1".into()));
+        assert!(!g.staged.cells.contains_key(&(1, 0)));
+        assert_eq!(g.staged.cells.get(&(3, 0)), Some(&Some("1".into())));
     }
 }

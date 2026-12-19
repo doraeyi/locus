@@ -166,6 +166,8 @@ grid:
   view_value: 查看完整内容…
   edit_cell: 编辑单元格
   set_null: 设为 NULL
+  set_rows: "把选中的 %{n} 行的 %{col} 设为…"
+  set_rows_null: "把选中的 %{n} 行的 %{col} 设为 NULL"
   add_row: 新增一行
   delete_row: 删除／还原这一行
   delete_rows: "删除 %{n} 行"

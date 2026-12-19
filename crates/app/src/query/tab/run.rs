@@ -496,8 +496,18 @@ impl QueryTab {
                     };
                     let picked = table.read(cx).delegate().menu_picked(r);
                     let nav = table.read(cx).delegate().nav_items(r, c);
+                    let col_name = table.read(cx).delegate().column_name(c);
                     let menu = PopupMenu::build(window, cx, move |m, _, _| {
-                        crate::results::grid::grid_menu(weak, r, c, edit, picked, nav, m)
+                        crate::results::grid::grid_menu(
+                            weak,
+                            r,
+                            c,
+                            col_name.clone(),
+                            edit,
+                            picked,
+                            nav,
+                            m,
+                        )
                     });
                     let pos = window.mouse_position();
                     menu.read(cx).focus_handle(cx).focus(window, cx);
