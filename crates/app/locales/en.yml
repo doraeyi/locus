@@ -987,7 +987,6 @@ structure:
   button_hint: Open the structure of this table (columns, indexes, keys, DDL)
   palette: "Structure: %{table} (%{conn})"
   refresh: Refresh
-  read_only: Read-only structure
   loading: Reading the structure...
   failed: "Could not read the structure: %{msg}"
   columns: Columns
@@ -1676,3 +1675,22 @@ tblv:
   sql_tip: Open this view's SQL in a new query tab
   refresh: Refresh
   refresh_tip: Reload this table with the current filter and sort
+
+add_column:
+  button: Add column
+  title: "Add column to %{table}"
+  name: Name
+  type: Type
+  default: Default
+  default_ph: "Optional SQL expression, e.g. 0 or CURRENT_TIMESTAMP"
+  nullable: Allow NULL
+  comment: Comment
+  position: Position
+  pos_end: At the end
+  pos_first: First
+  pos_after: After column
+  need_name: Type a column name.
+  need_type: Type a data type.
+  apply: Add column
+  done: Column added.
+  failed: "Could not add the column: %{msg}"

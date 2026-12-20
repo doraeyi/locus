@@ -988,7 +988,6 @@ structure:
   button_hint: 打开这张表的结构（列、索引、键、DDL）
   palette: "结构：%{table}（%{conn}）"
   refresh: 刷新
-  read_only: 只读结构
   loading: 正在读取结构…
   failed: "无法读取结构：%{msg}"
   columns: 列
@@ -1677,3 +1676,22 @@ tblv:
   sql_tip: 在新查询标签页中打开此视图的 SQL
   refresh: 刷新
   refresh_tip: 按当前的筛选和排序重新加载此数据表
+
+add_column:
+  button: 添加字段
+  title: "添加字段到 %{table}"
+  name: 名称
+  type: 类型
+  default: 默认值
+  default_ph: "选填，SQL 表达式，例如 0 或 CURRENT_TIMESTAMP"
+  nullable: 允许 NULL
+  comment: 注释
+  position: 位置
+  pos_end: 最后
+  pos_first: 最前面
+  pos_after: 在某字段之后
+  need_name: 请输入字段名称。
+  need_type: 请输入数据类型。
+  apply: 添加字段
+  done: 已添加字段。
+  failed: "无法添加字段：%{msg}"

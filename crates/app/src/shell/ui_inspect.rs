@@ -1584,6 +1584,17 @@ mod tests {
         });
     }
 
+    /// Structure tab with the Add column dialog open (#157): sweep, the header
+    /// button sits on Refresh's line, the dialog's fields and SQL preview share a left edge.
+    #[gpui_kit::test]
+    fn sweep_add_column_dialog(cx: &mut TestAppContext) {
+        sweep_after(cx, "sweep-add-column", |l, window, cx| {
+            l.open_structure("d1".into(), "main".into(), "users".into(), window, cx);
+            let tab = l.active_tab(cx).clone();
+            l.open_add_column(tab, window, cx);
+        });
+    }
+
     /// Automatic sweep: the settings page.
     #[gpui_kit::test]
     fn sweep_settings(cx: &mut TestAppContext) {

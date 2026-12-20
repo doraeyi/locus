@@ -5,9 +5,9 @@
 //! Refresh. The tab is a `QueryTab` whose `structure` is set; its editor is
 //! the read-only DDL view.
 //!
-//! Editing the structure (ALTER) is not built: the place for it is the
-//! header (`ui::render_structure_header`, next to Refresh) and a statement
-//! builder that would go through the Production gate like `routines`.
+//! Editing the structure: only Add column (`add_column`) is built so far; the
+//! rest of ALTER would sit next to it in the header and go through the
+//! Production gate the same way.
 use crate::shell::*;
 use locus_core::connection::db::TableStructure;
 use locus_core::connection::db::{DbObjectKind, Driver as _};
@@ -15,6 +15,7 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
+mod add_column;
 mod ui;
 
 /// Rows the catalog may return per section.

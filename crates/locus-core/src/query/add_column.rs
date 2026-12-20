@@ -1,0 +1,220 @@
+//! The statements that add one column to a table, per engine, as a pure
+//! function (the Structure tab's Add column dialog uses it). Names are quoted
+//! with the driver's own `quote_identifier`, passed in as a closure.
+//!
+//! | Engine | Statement | Comment | Position |
+//! |---|---|---|---|
+//! | MySQL / MariaDB | `ALTER TABLE s.t ADD COLUMN c type ...` | inline `COMMENT '..'` | `FIRST` / `AFTER x` |
+//! | PostgreSQL | `ALTER TABLE s.t ADD COLUMN c type ...` | `COMMENT ON COLUMN` (2nd statement) | not offered |
+//! | Oracle | `ALTER TABLE s.t ADD (c type ...)` | `COMMENT ON COLUMN` (2nd statement) | not offered |
+//! | SQLite | `ALTER TABLE s.t ADD COLUMN c type ...` | not offered | not offered |
+//! | SQL Server | `ALTER TABLE s.t ADD c type ...` | not offered | not offered |
+//!
+//! The type and the default are written as typed: they are SQL (`varchar(64)`,
+//! `CURRENT_TIMESTAMP`, `'n/a'`), not values.
+
+use crate::util::copyfmt::Dialect;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Position {
+    #[default]
+    End,
+    First,
+    After(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewColumn {
+    pub name: String,
+    pub type_sql: String,
+    pub nullable: bool,
+    /// Default expression as SQL; empty = none.
+    pub default_sql: String,
+    /// Empty = none.
+    pub comment: String,
+    pub position: Position,
+}
+
+/// What the dialog may offer for this engine.
+pub fn supports_comment(d: Dialect) -> bool {
+    matches!(d, Dialect::Mysql | Dialect::Postgres | Dialect::Oracle)
+}
+
+pub fn supports_position(d: Dialect) -> bool {
+    d == Dialect::Mysql
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Invalid {
+    NoName,
+    NoType,
+}
+
+fn literal(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// The statements to run in order (one, or two when a separate `COMMENT ON`
+/// is needed). `schema` may be empty. Options the engine cannot take are left out.
+pub fn statements(
+    d: Dialect,
+    schema: &str,
+    table: &str,
+    c: &NewColumn,
+    quote: &dyn Fn(&str) -> String,
+) -> Result<Vec<String>, Invalid> {
+    let name = c.name.trim();
+    let ty = c.type_sql.trim();
+    if name.is_empty() {
+        return Err(Invalid::NoName);
+    }
+    if ty.is_empty() {
+        return Err(Invalid::NoType);
+    }
+    let qual = if schema.is_empty() {
+        quote(table)
+    } else {
+        format!("{}.{}", quote(schema), quote(table))
+    };
+    let mut def = format!("{} {ty}", quote(name));
+    let default = c.default_sql.trim();
+    // Oracle wants DEFAULT before the NULL constraint; the others take either order.
+    if !default.is_empty() {
+        def.push_str(&format!(" DEFAULT {default}"));
+    }
+    if !c.nullable {
+        def.push_str(" NOT NULL");
+    } else if d == Dialect::Mysql {
+        def.push_str(" NULL");
+    }
+    let comment = c.comment.trim();
+    let mut out = Vec::new();
+    match d {
+        Dialect::Mysql => {
+            if !comment.is_empty() {
+                def.push_str(&format!(" COMMENT {}", literal(comment)));
+            }
+            match &c.position {
+                Position::End => {}
+                Position::First => def.push_str(" FIRST"),
+                Position::After(x) => def.push_str(&format!(" AFTER {}", quote(x))),
+            }
+            out.push(format!("ALTER TABLE {qual} ADD COLUMN {def}"));
+        }
+        Dialect::Postgres | Dialect::Sqlite => {
+            out.push(format!("ALTER TABLE {qual} ADD COLUMN {def}"))
+        }
+        Dialect::Oracle => out.push(format!("ALTER TABLE {qual} ADD ({def})")),
+        Dialect::SqlServer => out.push(format!("ALTER TABLE {qual} ADD {def}")),
+    }
+    if matches!(d, Dialect::Postgres | Dialect::Oracle) && !comment.is_empty() {
+        out.push(format!(
+            "COMMENT ON COLUMN {qual}.{} IS {}",
+            quote(name),
+            literal(comment)
+        ));
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn backtick(n: &str) -> String {
+        format!("`{}`", n.replace('`', "``"))
+    }
+    fn dquote(n: &str) -> String {
+        format!("\"{}\"", n.replace('"', "\"\""))
+    }
+    fn col(name: &str, ty: &str) -> NewColumn {
+        NewColumn {
+            name: name.into(),
+            type_sql: ty.into(),
+            nullable: true,
+            default_sql: String::new(),
+            comment: String::new(),
+            position: Position::End,
+        }
+    }
+
+    #[test]
+    fn mysql_full() {
+        let c = NewColumn {
+            nullable: false,
+            default_sql: "0".into(),
+            comment: "it's new".into(),
+            position: Position::After("id".into()),
+            ..col("qty", "int")
+        };
+        assert_eq!(
+            statements(Dialect::Mysql, "shop", "items", &c, &backtick).unwrap(),
+            vec![
+                "ALTER TABLE `shop`.`items` ADD COLUMN `qty` int DEFAULT 0 NOT NULL COMMENT 'it''s new' AFTER `id`"
+            ]
+        );
+        let c = NewColumn {
+            position: Position::First,
+            ..col("a", "text")
+        };
+        assert_eq!(
+            statements(Dialect::Mysql, "", "t", &c, &backtick).unwrap(),
+            vec!["ALTER TABLE `t` ADD COLUMN `a` text NULL FIRST"]
+        );
+    }
+
+    #[test]
+    fn postgres_comment_is_a_second_statement() {
+        let c = NewColumn {
+            comment: "note".into(),
+            position: Position::First,
+            ..col("a", "text")
+        };
+        assert_eq!(
+            statements(Dialect::Postgres, "public", "t", &c, &dquote).unwrap(),
+            vec![
+                r#"ALTER TABLE "public"."t" ADD COLUMN "a" text"#,
+                r#"COMMENT ON COLUMN "public"."t"."a" IS 'note'"#,
+            ]
+        );
+    }
+
+    #[test]
+    fn sqlite_drops_comment_and_position() {
+        let c = NewColumn {
+            nullable: false,
+            default_sql: "''".into(),
+            comment: "x".into(),
+            position: Position::First,
+            ..col("a", "TEXT")
+        };
+        assert_eq!(
+            statements(Dialect::Sqlite, "main", "t", &c, &dquote).unwrap(),
+            vec![r#"ALTER TABLE "main"."t" ADD COLUMN "a" TEXT DEFAULT '' NOT NULL"#]
+        );
+    }
+
+    #[test]
+    fn oracle_and_sql_server() {
+        assert_eq!(
+            statements(Dialect::Oracle, "HR", "T", &col("A", "NUMBER"), &dquote).unwrap(),
+            vec![r#"ALTER TABLE "HR"."T" ADD ("A" NUMBER)"#]
+        );
+        assert_eq!(
+            statements(Dialect::SqlServer, "dbo", "t", &col("a", "int"), &dquote).unwrap(),
+            vec![r#"ALTER TABLE "dbo"."t" ADD "a" int"#]
+        );
+    }
+
+    #[test]
+    fn needs_name_and_type() {
+        assert_eq!(
+            statements(Dialect::Mysql, "", "t", &col(" ", "int"), &backtick),
+            Err(Invalid::NoName)
+        );
+        assert_eq!(
+            statements(Dialect::Mysql, "", "t", &col("a", ""), &backtick),
+            Err(Invalid::NoType)
+        );
+    }
+}

@@ -987,7 +987,6 @@ structure:
   button_hint: このテーブルの構造（列、インデックス、キー、DDL）を開く
   palette: "構造：%{table} (%{conn})"
   refresh: 更新
-  read_only: 読み取り専用の構造
   loading: 構造を読み取り中...
   failed: "構造を読み取れませんでした：%{msg}"
   columns: 列
@@ -1677,3 +1676,22 @@ tblv:
   sql_tip: このビューの SQL を新しいクエリタブで開く
   refresh: 更新
   refresh_tip: 現在のフィルターと並べ替えでこのテーブルを再読み込み
+
+add_column:
+  button: 列を追加
+  title: "%{table} に列を追加"
+  name: 名前
+  type: 型
+  default: デフォルト
+  default_ph: "任意。SQL 式（例: 0、CURRENT_TIMESTAMP）"
+  nullable: NULL を許可
+  comment: コメント
+  position: 位置
+  pos_end: 末尾
+  pos_first: 先頭
+  pos_after: 指定列の後
+  need_name: 列名を入力してください。
+  need_type: データ型を入力してください。
+  apply: 列を追加
+  done: 列を追加しました。
+  failed: "列を追加できませんでした: %{msg}"

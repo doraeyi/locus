@@ -988,7 +988,6 @@ structure:
   button_hint: 開啟這張資料表的結構（欄位、索引、鍵、DDL）
   palette: "結構：%{table}（%{conn}）"
   refresh: 重新整理
-  read_only: 唯讀結構
   loading: 正在讀取結構…
   failed: "無法讀取結構：%{msg}"
   columns: 欄位
@@ -1677,3 +1676,22 @@ tblv:
   sql_tip: 在新查詢分頁中開啟此檢視的 SQL
   refresh: 更新
   refresh_tip: 以目前的篩選與排序重新載入此資料表
+
+add_column:
+  button: 新增欄位
+  title: "新增欄位到 %{table}"
+  name: 名稱
+  type: 型別
+  default: 預設值
+  default_ph: "選填，SQL 運算式，例如 0 或 CURRENT_TIMESTAMP"
+  nullable: 允許 NULL
+  comment: 註解
+  position: 位置
+  pos_end: 最後
+  pos_first: 最前面
+  pos_after: 在某欄之後
+  need_name: 請輸入欄位名稱。
+  need_type: 請輸入資料型別。
+  apply: 新增欄位
+  done: 已新增欄位。
+  failed: "無法新增欄位：%{msg}"
