@@ -4875,7 +4875,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "db-core",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "http-body-util",
  "hyper",
  "hyper-util",
