@@ -43,6 +43,11 @@ impl Locus {
             crate::shell::toast::show(t!("error.no_connection").to_string(), cx);
             return;
         };
+        // A tab saved by an older version can still point at a Redis connection.
+        if !locus_core::connection::engine::spec(conn.kind).is_sql {
+            crate::shell::toast::show(t!("redis.no_sql").to_string(), cx);
+            return;
+        }
         let (sql, stmts) = match sql {
             Some(s) => (s, Vec::new()),
             None => tab.read(cx).sql_for(mode, cx),
@@ -256,6 +261,10 @@ impl Locus {
         cx: &mut Context<Self>,
     ) {
         if tab.read(cx).conn_id == id {
+            return;
+        }
+        // Its content came from its own connection, and Redis runs no SQL.
+        if tab.read(cx).owns_connection() || id.as_deref().is_some_and(|id| !self.is_sql_conn(id)) {
             return;
         }
         // An open transaction is ended (Commit / Rollback) before the switch.

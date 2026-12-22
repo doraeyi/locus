@@ -875,6 +875,110 @@ fn unlock_copy_puts_the_exact_name_on_the_clipboard(cx: &mut TestAppContext) {
     assert!(!locked(cx, &l));
 }
 
+// ---- sidebar: switching connections ---------------------------------------------
+
+/// Two SQL connections and a Redis one, a query tab on "a" in front.
+fn three_conns(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Locus>) {
+    // Server connections: SQLite would open its file on a thread of its own.
+    let server = |id: &str, name: &str, kind| {
+        let mut c = sqlite(id, name, Env::Dev);
+        c.kind = kind;
+        c.host = "127.0.0.1".into();
+        c.port = 1;
+        c.database = None;
+        c
+    };
+    let conns = vec![
+        server("a", "first", DbKind::Mysql),
+        server("b", "second", DbKind::Mysql),
+        server("r", "cache", DbKind::Redis),
+    ];
+    locus(cx, 1300., conns, &["a", "b", "r"], Some("a"))
+}
+
+/// (id, connection, is a page) of the tab in front, and the number of tabs.
+fn front(l: &Entity<Locus>, cx: &mut TestAppContext) -> (String, Option<String>, bool, usize) {
+    cx.update(|cx| {
+        let l = l.read(cx);
+        let t = l.active_tab(cx);
+        let t = t.read(cx);
+        let page = t.pageslot.kind.is_some();
+        (t.id.clone(), t.conn_id.clone(), page, l.space().tabs.len())
+    })
+}
+
+fn click_conn(cx: &mut TestAppContext, h: AnyWindowHandle, i: usize) {
+    in_window(cx, h, |w, cx| w.click(("conn", i), cx));
+    frame(cx, h);
+}
+
+#[gpui_kit::test]
+fn clicking_a_connection_switches_a_query_tab(cx: &mut TestAppContext) {
+    let (h, l) = three_conns(cx);
+    let query = front(&l, cx).0;
+    click_conn(cx, h, 1);
+    assert_eq!(front(&l, cx), (query, Some("b".into()), false, 1));
+}
+
+#[gpui_kit::test]
+fn a_redis_tab_keeps_its_connection_when_another_is_clicked(cx: &mut TestAppContext) {
+    let (h, l) = three_conns(cx);
+    let query = front(&l, cx).0;
+    // Redis opens its browser; the query tab stays on "a".
+    click_conn(cx, h, 2);
+    let redis = front(&l, cx);
+    assert_eq!((redis.1.as_deref(), redis.2, redis.3), (Some("r"), true, 2));
+    assert_ne!(redis.0, query);
+    // Its own connection: nothing happens.
+    click_conn(cx, h, 2);
+    assert_eq!(front(&l, cx), redis);
+    // "a" has a query tab open: it comes to the front.
+    click_conn(cx, h, 0);
+    assert_eq!(front(&l, cx), (query, Some("a".into()), false, 2));
+    // Back to Redis, then "b", which has none: a new query tab.
+    click_conn(cx, h, 2);
+    assert_eq!(front(&l, cx), redis);
+    click_conn(cx, h, 1);
+    let new = front(&l, cx);
+    assert_eq!((new.1.as_deref(), new.2, new.3), (Some("b"), false, 3));
+    let kept = cx.update(|cx| {
+        let l = l.read(cx);
+        l.space()
+            .tab(&redis.0, cx)
+            .unwrap()
+            .read(cx)
+            .conn_id
+            .clone()
+    });
+    assert_eq!(kept.as_deref(), Some("r"));
+}
+
+#[gpui_kit::test]
+fn tabs_read_from_a_connection_cannot_be_pointed_at_another(cx: &mut TestAppContext) {
+    let (h, l) = three_conns(cx);
+    cx.update_window(h, |_, window, cx| {
+        l.update(cx, |l, cx| {
+            let query = l.active_tab(cx);
+            l.set_tab_connection(query.clone(), Some("r".into()), cx);
+            assert_eq!(query.read(cx).conn_id.as_deref(), Some("a"), "no Redis");
+
+            l.open_diagram("a".into(), "main".into(), window, cx);
+            let diagram = l.active_tab(cx);
+            l.open_structure("a".into(), "main".into(), "t".into(), window, cx);
+            let structure = l.active_tab(cx);
+            let table = l
+                .add_table_view("a".into(), "main".into(), "t".into(), window, cx)
+                .unwrap();
+            for tab in [diagram, structure, table] {
+                assert_ne!(tab.entity_id(), query.entity_id());
+                l.set_tab_connection(tab.clone(), Some("b".into()), cx);
+                assert_eq!(tab.read(cx).conn_id.as_deref(), Some("a"));
+            }
+        })
+    })
+    .unwrap();
+}
+
 // ---- relationship diagram header -----------------------------------------------
 
 fn diagram(cx: &mut TestAppContext, w: f32) -> AnyWindowHandle {

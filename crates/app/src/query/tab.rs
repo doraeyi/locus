@@ -354,6 +354,16 @@ impl QueryTab {
         }
     }
 
+    /// The tab shows something read from its connection (a page, diagram, structure, routine or
+    /// table view), so it cannot be pointed at another one.
+    pub(crate) fn owns_connection(&self) -> bool {
+        self.pageslot.kind.is_some()
+            || self.diagram.is_some()
+            || self.structure.is_some()
+            || self.routine.is_some()
+            || self.table_mode.is_some()
+    }
+
     /// Title as shown: the user's, else the first line of SQL.
     pub fn display_title(&self, cx: &App) -> String {
         if let Some(t) = &self.title {

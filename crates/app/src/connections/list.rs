@@ -29,8 +29,8 @@ impl Locus {
             None => format!("{}\n{}", c.subtitle(), state_label),
         };
         let me = cx.entity().downgrade();
-        let menu = self.conn_menu(c.id.clone(), me.clone());
-        let menu2 = self.conn_menu(c.id.clone(), me);
+        let menu = self.conn_menu(c.id.clone(), me.clone(), cx);
+        let menu2 = self.conn_menu(c.id.clone(), me, cx);
         h_flex()
             .id(("conn", i))
             .group(group.clone())
@@ -139,7 +139,10 @@ impl Locus {
                     .rounded_full()
                     .bg(crate::shell::theme::state_color(state, cx)),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.use_connection(id.clone(), cx)))
+            .test_support()
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.use_connection(id.clone(), window, cx)),
+            )
             .context_menu(move |m, w, cx| menu2(m, w, cx))
             .into_any_element()
     }
@@ -149,6 +152,7 @@ impl Locus {
         &self,
         cid: String,
         me: WeakEntity<Locus>,
+        cx: &App,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
         use crate::ui::menu::{danger, item};
         let redis_kind = self
@@ -157,6 +161,8 @@ impl Locus {
             .find(|c| c.id == cid)
             .map(|c| c.kind)
             .unwrap_or_default();
+        // "Use in the current tab" needs a query tab in front and an engine with SQL.
+        let can_use = !self.active_tab(cx).read(cx).owns_connection() && self.is_sql_conn(&cid);
         let spaces: Vec<(usize, String)> = self
             .spaces
             .iter()
@@ -181,14 +187,16 @@ impl Locus {
                     this.new_tab_on(Some(c.clone()), w, cx)
                 })),
             ));
-            let c = cid.clone();
-            menu = menu.item(item(
-                t!("shell.use_in_tab").into_owned(),
-                Some("link"),
-                act(Box::new(move |this, _, cx| {
-                    this.use_connection(c.clone(), cx)
-                })),
-            ));
+            if can_use {
+                let c = cid.clone();
+                menu = menu.item(item(
+                    t!("shell.use_in_tab").into_owned(),
+                    Some("link"),
+                    act(Box::new(move |this, w, cx| {
+                        this.use_connection(c.clone(), w, cx)
+                    })),
+                ));
+            }
             let c = cid.clone();
             menu = menu.item(item(
                 t!("erv3.conn_open").into_owned(),

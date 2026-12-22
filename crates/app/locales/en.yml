@@ -1120,6 +1120,7 @@ redis:
   conn_missing: This connection no longer exists.
   bad_tab: This Redis tab could not be restored.
   use_browser: "Redis has no tables. Open Browse keys from the connection menu."
+  no_sql: "Redis does not run SQL. Pick another connection for this tab, or open Browse keys from the connection menu."
   menu_browse: Browse keys
   menu_console: Redis console
   menu_info: Server info

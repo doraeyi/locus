@@ -42,7 +42,7 @@ impl Locus {
         let conn = self.active_conn(cx).cloned();
         let col = self.space().accent(cx);
         let tight = self.card_head_w.get() < HEAD_TIGHT_W;
-        let crumb = self.header_crumb(&tab, conn.as_ref(), (title, kind, col, modified), tight, cx);
+        let crumb = self.header_crumb(conn.as_ref(), (title, kind, col, modified), tight, cx);
 
         let chip = conn.as_ref().map(|c| self.render_mode_chip(c, cx));
         let tx_controls = conn.as_ref().map(|c| self.render_tx_controls(&tab, c, cx));
@@ -126,7 +126,6 @@ impl Locus {
     /// Breadcrumb: engine badge, connection picker, database, tab title and the unsaved marker.
     fn header_crumb(
         &self,
-        tab: &Entity<QueryTab>,
         conn: Option<&SavedConnection>,
         (title, kind, col, modified): (String, crate::shell::theme::TabKind, Hsla, bool),
         tight: bool,
@@ -151,7 +150,6 @@ impl Locus {
             .map(|c| (c.id.clone(), c.name.clone()))
             .collect();
         let current = conn.as_ref().map(|c| c.id.clone());
-        let tab2 = tab.clone();
         // Connection picker: a full-height (28 px) target holding the engine
         // badge, the name and a caret, so the whole pill opens the menu.
         let picker = btn::ghost("conn-picker")
@@ -181,13 +179,11 @@ impl Locus {
                 }
                 for (id, name) in items.iter().cloned() {
                     let me = me.clone();
-                    let tab = tab2.clone();
                     let checked = current.as_deref() == Some(id.as_str());
                     menu = menu.item(crate::ui::menu::new(name).tick(checked).on_click(
-                        move |_, _, cx| {
-                            let _ = me.update(cx, |this, cx| {
-                                this.set_tab_connection(tab.clone(), Some(id.clone()), cx)
-                            });
+                        move |_, window, cx| {
+                            let _ = me
+                                .update(cx, |this, cx| this.use_connection(id.clone(), window, cx));
                         },
                     ));
                 }

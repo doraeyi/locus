@@ -514,9 +514,9 @@ impl Locus {
                     .hover(|st| st.bg(t.hv))
                     .tooltip(tip(c.name.clone()))
                     .child(self.conn_badge(c, cx))
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.use_connection(id.clone(), cx)),
-                    ),
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.use_connection(id.clone(), window, cx)
+                    })),
             );
         }
         col = col.child(

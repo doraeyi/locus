@@ -53,10 +53,50 @@ impl Locus {
         cx.notify();
     }
 
-    /// Clicking a connection in the sidebar: the tab in front uses it.
-    pub(crate) fn use_connection(&mut self, id: String, cx: &mut Context<Self>) {
+    /// Whether the connection runs SQL (Redis does not: it has its own tabs).
+    pub(crate) fn is_sql_conn(&self, id: &str) -> bool {
+        self.conns
+            .iter()
+            .find(|c| c.id == id)
+            .is_none_or(|c| locus_core::connection::engine::spec(c.kind).is_sql)
+    }
+
+    /// Clicking a connection in the sidebar, or picking one in the header. A query tab in front
+    /// switches to it. A tab that belongs to its connection (Redis, structure, diagram, ...)
+    /// stays as it is: a query tab of the picked connection comes to the front instead, a new
+    /// one when none is open. Redis always opens its key browser.
+    pub(crate) fn use_connection(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tab = self.active_tab(cx);
-        self.set_tab_connection(tab, Some(id), cx);
+        let (own, same) = {
+            let t = tab.read(cx);
+            (
+                t.owns_connection(),
+                t.conn_id.as_deref() == Some(id.as_str()),
+            )
+        };
+        if own && same {
+            return;
+        }
+        if !self.is_sql_conn(&id) {
+            return self.new_tab_on(Some(id), window, cx);
+        }
+        if !own {
+            return self.set_tab_connection(tab, Some(id), cx);
+        }
+        let open = self.space().tabs.iter().rev().find_map(|t| {
+            let t = t.read(cx);
+            (!t.owns_connection() && t.conn_id.as_deref() == Some(id.as_str()))
+                .then(|| t.id.clone())
+        });
+        match open {
+            Some(tab_id) => self.show_tab(&tab_id, window, cx),
+            None => self.new_tab_on(Some(id), window, cx),
+        }
     }
 
     pub(crate) fn open_form(

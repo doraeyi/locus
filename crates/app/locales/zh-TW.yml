@@ -1121,6 +1121,7 @@ redis:
   conn_missing: 這個連線已不存在。
   bad_tab: 無法還原這個 Redis 分頁。
   use_browser: "Redis 沒有資料表，請從連線選單開啟「瀏覽 key」。"
+  no_sql: "Redis 不能執行 SQL。請為此分頁選擇其他連線，或從連線選單開啟「瀏覽 key」。"
   menu_browse: 瀏覽 key
   menu_console: Redis 主控台
   menu_info: 伺服器資訊

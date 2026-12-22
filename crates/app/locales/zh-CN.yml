@@ -1121,6 +1121,7 @@ redis:
   conn_missing: 这个连接已不存在。
   bad_tab: 无法还原这个 Redis 标签页。
   use_browser: "Redis 没有表，请从连接菜单打开“浏览键”。"
+  no_sql: "Redis 不能执行 SQL。请为此标签页选择其他连接，或从连接菜单打开“浏览键”。"
   menu_browse: 浏览键
   menu_console: Redis 控制台
   menu_info: 服务器信息

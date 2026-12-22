@@ -1120,6 +1120,7 @@ redis:
   conn_missing: この接続はもう存在しません。
   bad_tab: この Redis タブを復元できませんでした。
   use_browser: "Redis にはテーブルがありません。接続メニューから「キーを参照」を開いてください。"
+  no_sql: "Redis では SQL を実行できません。このタブに別の接続を選ぶか、接続メニューから「キーを参照」を開いてください。"
   menu_browse: キーを参照
   menu_console: Redis コンソール
   menu_info: サーバー情報
