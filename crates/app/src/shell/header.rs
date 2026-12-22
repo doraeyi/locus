@@ -99,13 +99,17 @@ impl Locus {
             .border_b_1()
             .border_color(if prod { t.red } else { t.ln })
             .child(
-                // Width probe: re-render only when `HEAD_TIGHT_W` is crossed.
+                // Width probe: re-render only when `HEAD_TIGHT_W` or a step of the status
+                // bar (as wide as this header) is crossed.
                 canvas(
-                    move |bounds, _, cx| {
+                    move |bounds, window, cx| {
                         let w = f32::from(bounds.size.width);
                         let old = probe.replace(w);
-                        if (old < HEAD_TIGHT_W) != (w < HEAD_TIGHT_W) {
-                            cx.notify(me_id);
+                        if (old < HEAD_TIGHT_W) != (w < HEAD_TIGHT_W)
+                            || statusbar::steps(old) != statusbar::steps(w)
+                        {
+                            // A notify while drawing is lost: the bar would keep the old width.
+                            window.defer(cx, move |_, cx| cx.notify(me_id));
                         }
                     },
                     |_, _, _, _| {},

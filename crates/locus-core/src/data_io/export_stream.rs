@@ -133,6 +133,7 @@ pub fn export_query(
             QueryEvent::Affected { .. } => {
                 failure = Some("the statement returned no rows".into());
             }
+            QueryEvent::Notice { .. } => {}
             QueryEvent::Finished(o) => break o,
         }
     };

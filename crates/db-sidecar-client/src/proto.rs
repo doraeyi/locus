@@ -21,6 +21,7 @@ pub const DONE: u8 = 13;
 pub const ERROR: u8 = 14;
 pub const CANCELLED: u8 = 15;
 pub const AFFECTED: u8 = 16;
+pub const NOTICE: u8 = 17;
 pub const READY: u8 = 20;
 pub const HELLO: u8 = 21;
 

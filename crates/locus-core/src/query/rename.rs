@@ -9,11 +9,12 @@
 //! | PostgreSQL | `ALTER TABLE s.a RENAME TO b` | `ALTER VIEW s.a RENAME TO b` |
 //! | Oracle | `ALTER TABLE s.a RENAME TO b` | not offered |
 //! | SQLite | `ALTER TABLE s.a RENAME TO b` | not offered |
-//! | SQL Server | `EXEC sp_rename 's.a', 'b'` | the same |
+//! | SQL Server | `EXEC sp_rename N's.a', N'b'` | the same |
 //!
 //! The schema is always part of the old name (and, for MySQL, of the new one,
 //! which would otherwise land in the connection's current database).
 
+use super::add_column::mssql_literal;
 use crate::util::copyfmt::Dialect;
 use db_core::ObjectKind;
 
@@ -32,11 +33,6 @@ pub fn can_rename(d: Dialect, kind: ObjectKind) -> bool {
 pub fn new_name(old: &str, typed: &str) -> Option<String> {
     let n = typed.trim();
     (!n.is_empty() && n != old).then(|| n.to_string())
-}
-
-/// `'text'` as a T-SQL string literal.
-fn literal(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
 }
 
 /// The rename statement, or `None` when the engine cannot do it for this kind.
@@ -74,7 +70,11 @@ pub fn statement(
         }
         // The old name is parsed by the server, so it keeps its quoting; the new
         // one is the bare name (a bracketed @newname would be part of the name).
-        Dialect::SqlServer => format!("EXEC sp_rename {}, {}", literal(&qual(old)), literal(new)),
+        Dialect::SqlServer => format!(
+            "EXEC sp_rename {}, {}",
+            mssql_literal(&qual(old)),
+            mssql_literal(new)
+        ),
     })
 }
 
@@ -150,11 +150,11 @@ mod tests {
     fn sql_server() {
         assert_eq!(
             sql(Dialect::SqlServer, Table, "dbo", "a", "b").unwrap(),
-            "EXEC sp_rename '[dbo].[a]', 'b'"
+            "EXEC sp_rename N'[dbo].[a]', N'b'"
         );
         assert_eq!(
             sql(Dialect::SqlServer, View, "dbo", "v", "w").unwrap(),
-            "EXEC sp_rename '[dbo].[v]', 'w'"
+            "EXEC sp_rename N'[dbo].[v]', N'w'"
         );
     }
 
@@ -207,11 +207,11 @@ mod tests {
         // `]` doubles inside the bracketed old name; `'` doubles in both literals.
         assert_eq!(
             sql(Dialect::SqlServer, Table, "my s", "a]b", "it's").unwrap(),
-            "EXEC sp_rename '[my s].[a]]b]', 'it''s'"
+            "EXEC sp_rename N'[my s].[a]]b]', N'it''s'"
         );
         assert_eq!(
             sql(Dialect::SqlServer, Table, "dbo", "o'brien", "學生").unwrap(),
-            "EXEC sp_rename '[dbo].[o''brien]', '學生'"
+            "EXEC sp_rename N'[dbo].[o''brien]', N'學生'"
         );
     }
 

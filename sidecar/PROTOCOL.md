@@ -161,6 +161,7 @@ about 4.9 s longer.
 | 14 | `error` | `u8 kind`, `u32 code` (server error number, 0 = none), message (rest of the payload) |
 | 15 | `cancelled` | `u32 micros` from the cancel frame until the server-side query was stopped |
 | 16 | `affected` | `u64 rows`: a statement without a result set (INSERT, UPDATE, DDL) finished. Sent instead of `columns` + `batch`. |
+| 17 | `notice` | `u8 before`, text (rest of the payload): what the server printed (SQL Server `PRINT`, `RAISERROR` up to severity 10). `before` = 1: it belongs to the next `columns` / `affected`; 0: to the last one. |
 
 `nullable`: 0 = NOT NULL, 1 = nullable, 2 = the driver cannot tell.
 
@@ -174,7 +175,7 @@ with kind 5 after the KILL.
 Order for one query:
 
 ```
-started -> (columns -> batch* | affected)* -> done | error | cancelled
+started -> (columns -> batch* | affected | notice)* -> done | error | cancelled
 ```
 
 A `query` may hold a script of several statements separated by `;` (the MySQL

@@ -149,6 +149,7 @@ msg:
   truncated: "Truncated at %{n} rows (row limit)"
   cancelled: "Cancelled after %{n}"
   rows_kept: "%{n} kept"
+  notices_dropped: "%{n} more printed lines are not shown"
 grid:
   "null": "NULL"
   empty: Run a query to see its results here.
@@ -462,6 +463,8 @@ shell:
   new_query_here: New query on this connection
   conn_options: Connection options
   use_in_tab: Use in the current tab
+  switch_title: "Unapplied data changes"
+  switch_body: "Switching the connection clears the result of this tab, which has changes that were not applied yet. Discard them and switch?"
   conn_idle: Not connected — click to connect
   conn_retry: Connection failed — click to retry
   filter_tabs: Filter tabs
@@ -917,6 +920,8 @@ routines:
   original_tab: "%{name} (original)"
   conflict_title: "Changed on the server"
   conflict_body: "Someone changed this object on the server since you opened it. Reload loses your edits; Overwrite replaces their version with yours."
+  reload_title: "Discard your changes?"
+  reload_body: "%{name} has changes that were not saved to the database. Reloading replaces them with the version on the server."
   drop_create_title: "Save with DROP + CREATE?"
   drop_create_body: "MySQL cannot replace this object in place: the old one is dropped, then yours is created. If the server rejects yours, Locus creates the original again. For a moment the object does not exist, and EXECUTE privileges granted on this routine alone are lost."
 
@@ -1078,7 +1083,6 @@ structure:
   warn_change_type: "Changing “%{col}” from %{from} to %{to} may truncate or lose data."
   unsup_needs_rebuild: "SQLite cannot alter column %{what} without rebuilding the table."
   unsup_no_comments: This engine does not support column comments.
-  unsup_sqlserver_default: SQL Server default changes require named constraint DDL.
   unsup_generated: Generated columns cannot be modified here.
   err_no_name: Enter a column name.
   err_no_type: Enter a data type.

@@ -150,6 +150,7 @@ pub async fn collect(h: &mut QueryHandle) -> Got {
                 }
             }
             Some(QueryEvent::Affected { rows }) => g.affected.push(rows),
+            Some(QueryEvent::Notice { .. }) => {}
             Some(QueryEvent::Finished(o)) => {
                 g.outcome = o;
                 return g;

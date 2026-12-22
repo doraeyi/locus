@@ -8,7 +8,7 @@
 //! | PostgreSQL | `ALTER TABLE s.t ADD COLUMN c type ...` | `COMMENT ON COLUMN` (2nd statement) | not offered |
 //! | Oracle | `ALTER TABLE s.t ADD (c type ...)` | `COMMENT ON COLUMN` (2nd statement) | not offered |
 //! | SQLite | `ALTER TABLE s.t ADD COLUMN c type ...` | not offered | not offered |
-//! | SQL Server | `ALTER TABLE s.t ADD c type ...` | not offered | not offered |
+//! | SQL Server | `ALTER TABLE s.t ADD c type ...` | `sp_addextendedproperty` (2nd statement) | not offered |
 //!
 //! The type and the default are written as typed: they are SQL (`varchar(64)`,
 //! `CURRENT_TIMESTAMP`, `'n/a'`), not values.
@@ -37,7 +37,7 @@ pub struct NewColumn {
 
 /// What the dialog may offer for this engine.
 pub fn supports_comment(d: Dialect) -> bool {
-    matches!(d, Dialect::Mysql | Dialect::Postgres | Dialect::Oracle)
+    d != Dialect::Sqlite
 }
 
 pub fn supports_position(d: Dialect) -> bool {
@@ -52,6 +52,33 @@ pub enum Invalid {
 
 pub(crate) fn literal(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
+}
+
+/// SQL Server: a literal that keeps every character, whatever the database's collation.
+pub(crate) fn mssql_literal(s: &str) -> String {
+    format!("N{}", literal(s))
+}
+
+/// SQL Server: the call of `proc` (`sp_addextendedproperty`, `sp_updateextendedproperty`,
+/// `sp_dropextendedproperty`) for the description of a column, where SSMS keeps it too.
+pub(crate) fn mssql_comment(
+    proc: &str,
+    schema: &str,
+    table: &str,
+    column: &str,
+    text: Option<&str>,
+) -> String {
+    let schema = if schema.is_empty() { "dbo" } else { schema };
+    let value = text
+        .map(|t| format!(" @value = {},", mssql_literal(t)))
+        .unwrap_or_default();
+    format!(
+        "EXEC sys.{proc} @name = N'MS_Description',{value} @level0type = N'SCHEMA', @level0name = {}, \
+         @level1type = N'TABLE', @level1name = {}, @level2type = N'COLUMN', @level2name = {}",
+        mssql_literal(schema),
+        mssql_literal(table),
+        mssql_literal(column)
+    )
 }
 
 pub(crate) fn qualify(schema: &str, table: &str, quote: &dyn Fn(&str) -> String) -> String {
@@ -136,6 +163,15 @@ pub fn statements(
             "COMMENT ON COLUMN {qual}.{} IS {}",
             quote(name),
             literal(comment)
+        ));
+    }
+    if d == Dialect::SqlServer && !comment.is_empty() {
+        out.push(mssql_comment(
+            "sp_addextendedproperty",
+            schema,
+            table,
+            name,
+            Some(comment),
         ));
     }
     Ok(out)
@@ -227,6 +263,16 @@ mod tests {
         assert_eq!(
             statements(Dialect::SqlServer, "dbo", "t", &col("a", "int"), &dquote).unwrap(),
             vec![r#"ALTER TABLE "dbo"."t" ADD "a" int"#]
+        );
+        let c = NewColumn {
+            comment: "it's".into(),
+            ..col("a", "int")
+        };
+        assert_eq!(
+            statements(Dialect::SqlServer, "", "t", &c, &dquote).unwrap()[1],
+            "EXEC sys.sp_addextendedproperty @name = N'MS_Description', @value = N'it''s', \
+             @level0type = N'SCHEMA', @level0name = N'dbo', @level1type = N'TABLE', @level1name = N't', \
+             @level2type = N'COLUMN', @level2name = N'a'"
         );
     }
 

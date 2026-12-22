@@ -324,7 +324,8 @@ impl Locus {
 }
 
 impl Locus {
-    /// "View DDL": reads the CREATE text and opens it in a read-only tab.
+    /// "View DDL": reads the CREATE text and opens it in a read-only tab. A tab of this
+    /// Space that shows the object already gets the text and comes to the front.
     pub(crate) fn show_ddl(
         &mut self,
         conn_id: String,
@@ -350,12 +351,22 @@ impl Locus {
                     cx,
                 ),
                 Ok(ddl) => {
+                    let of = Some((conn_id.clone(), schema, kind, name.clone()));
+                    let open = this.space().tabs.iter().find(|t| t.read(cx).ddl_of == of);
+                    if let Some(tab) = open.cloned() {
+                        let id = tab.update(cx, |t, cx| {
+                            t.set_readonly_text(ddl, window, cx);
+                            t.id.clone()
+                        });
+                        return this.show_tab(&id, window, cx);
+                    }
                     let mut data = this.blank_tab(Some(conn_id.clone()), cx);
                     data.sql = ddl;
                     data.title = Some(t!("objects.ddl_title", name = name.clone()).into_owned());
                     let tab = this.make_tab(&data, window, cx);
                     let state = tab.read(cx).editor.read(cx).state.clone();
                     state.update(cx, |s, cx| s.set_readonly(true, cx));
+                    tab.update(cx, |t, _| t.ddl_of = of);
                     let s = this.space_mut();
                     s.add_tab(tab, cx);
                     s.show_alone(&data.id, cx);

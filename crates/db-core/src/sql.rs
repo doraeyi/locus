@@ -24,11 +24,23 @@ use std::ops::Range;
 /// statement itself.
 ///
 /// SQL Server: a line holding only `GO` ends a statement and is not returned, as
-/// the batch separator of SSMS and sqlcmd.
+/// the batch separator of SSMS and sqlcmd. `GO 5` runs the batch before it five
+/// times: the ranges of its statements are returned that many times, in order.
 pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
+    split(sql, true)
+}
+
+/// Largest count `GO n` accepts; the sidecar's `maxGoCount` is the same. A line with
+/// a larger one is no separator, so the server refuses it as a syntax error.
+const MAX_GO_COUNT: usize = 10_000;
+
+/// `repeat`: return the statements of a `GO n` batch n times, not once.
+fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
     let b = sql.as_bytes();
     let n = b.len();
     let mut out = Vec::new();
+    // First statement of the current `GO` batch in `out`.
+    let mut batch = 0;
     let mut delim: &str = ";";
     let mut delim_first = b';';
     let mut i = 0;
@@ -56,15 +68,29 @@ pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
             continue;
         }
         // A line holding only `/` (SQL*Plus) or `GO` (T-SQL) ends a statement.
-        let go = c.eq_ignore_ascii_case(&b'g') && delim == ";" && go_line(b, i);
-        if go || (c == b'/' && slash_line(b, i)) {
+        let go = if c.eq_ignore_ascii_case(&b'g') && delim == ";" {
+            go_line(sql, i)
+        } else {
+            None
+        };
+        if go.is_some() || (c == b'/' && slash_line(b, i)) {
             if has_code {
                 emit(sql, start.unwrap_or(i), i, &mut out);
             }
             start = None;
             has_code = false;
             (armed, body, dollar) = (false, false, false);
-            i += if go { 2 } else { 1 };
+            match go {
+                Some((count, len)) => {
+                    let end = out.len();
+                    for _ in 1..if repeat { count } else { 1 } {
+                        out.extend_from_within(batch..end);
+                    }
+                    batch = out.len();
+                    i += len;
+                }
+                None => i += 1,
+            }
             continue;
         }
         // The terminator wins over everything else in normal state.
@@ -234,16 +260,31 @@ fn slash_line(b: &[u8], i: usize) -> bool {
     before && after
 }
 
-/// `GO` at `i` is alone on its line (blanks around it and a `;` after it allowed).
-fn go_line(b: &[u8], i: usize) -> bool {
+/// `GO` or `GO n` at `i`, alone on its line (blanks around it and a `;` after it
+/// allowed): how often the batch runs, and the length of the text up to the line end.
+fn go_line(sql: &str, i: usize) -> Option<(usize, usize)> {
+    let b = sql.as_bytes();
     let blank = |c: &u8| matches!(c, b' ' | b'\t' | b'\r');
-    b.len() >= i + 2
-        && b[i..i + 2].eq_ignore_ascii_case(b"go")
-        && b[..i].iter().rev().take_while(|&&c| c != b'\n').all(blank)
-        && b[i + 2..]
-            .iter()
-            .take_while(|&&c| c != b'\n')
-            .all(|c| blank(c) || *c == b';')
+    if !b[i..].get(..2)?.eq_ignore_ascii_case(b"go")
+        || !b[..i].iter().rev().take_while(|&&c| c != b'\n').all(blank)
+    {
+        return None;
+    }
+    let len = sql[i..].find('\n').unwrap_or(sql.len() - i);
+    let rest = &sql[i + 2..i + len];
+    let count = rest.trim_end_matches([' ', '\t', '\r', ';']);
+    if count.is_empty() {
+        return Some((1, len));
+    }
+    if !count.starts_with([' ', '\t']) {
+        return None;
+    }
+    let count = count.trim_start_matches([' ', '\t']);
+    if !count.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let count = count.parse().ok()?;
+    (1..=MAX_GO_COUNT).contains(&count).then_some((count, len))
 }
 
 /// Length of a dollar-quote opener at `i` (`$$` = 2, `$tag$`), if it is one.
@@ -341,7 +382,7 @@ fn bracketed_end(b: &[u8], i: usize) -> Option<usize> {
 /// statement starts immediately after the terminator (`a;b`), a cursor between
 /// them belongs to the earlier statement.
 pub fn statement_at(sql: &str, cursor: usize) -> Option<Range<usize>> {
-    let ranges = split_statements(sql);
+    let ranges = split(sql, false);
     if ranges.is_empty() {
         return None;
     }
@@ -865,6 +906,29 @@ mod tests {
         ] {
             assert_eq!(parts(s), [s]);
         }
+        // `GO n` runs its batch n times, and only that one.
+        assert_eq!(
+            parts("SELECT 0\nGO\nSELECT 1; SELECT 2\n go 2 ;\nSELECT 3\nGO 1"),
+            [
+                "SELECT 0", "SELECT 1", "SELECT 2", "SELECT 1", "SELECT 2", "SELECT 3"
+            ]
+        );
+        for s in [
+            "SELECT 1\nGO 0",
+            "SELECT 1\nGO 10001",
+            "SELECT 1\nGO 99999999999999999999999",
+            "SELECT 1\nGO5",
+            "SELECT 1\nGO 5 x",
+            "SELECT 1\nGO -1",
+        ] {
+            assert_eq!(parts(s), [s]);
+        }
+        // The statement at the cursor is found in a script with a repeated batch.
+        let sql = "SELECT 1; SELECT 2\nGO 3\nSELECT 3";
+        let at = |c| statement_at(sql, c).map(|r| &sql[r]);
+        assert_eq!(at(2), Some("SELECT 1"));
+        assert_eq!(at(12), Some("SELECT 2"));
+        assert_eq!(at(sql.len()), Some("SELECT 3"));
         // Oracle and MySQL: an ALTER without a body still ends at its `;`.
         assert_eq!(
             parts("ALTER PROCEDURE p COMPILE; SELECT 1"),

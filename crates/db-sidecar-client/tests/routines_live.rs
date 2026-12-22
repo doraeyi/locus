@@ -140,6 +140,16 @@ async fn oracle_package_compile_errors_and_cleanup() {
             assert!(errors.iter().any(|e| e.line == 4 && !e.warning), "{errors:?}");
             let status = rows(&d, &st_sql(&owner).0, st_sql(&owner).1).await;
             assert!(status.iter().any(|r| r[0].as_deref() == Some("PACKAGE BODY") && r[1].as_deref() == Some("INVALID")), "{status:?}");
+
+            // Compiling the stored source again reports the same errors, at the stored line.
+            for sql in ["ALTER PACKAGE WB_TEST_PKG COMPILE", "alter package wb_test_pkg compile body"] {
+                let err = ddl(&d, sql).await.expect_err("still invalid");
+                assert!(routine::is_compiled_with_errors(&err), "{err}");
+                assert!(err.contains("PACKAGE BODY WB_TEST_PKG: INVALID\n4:"), "{err}");
+            }
+            ddl(&d, "ALTER PACKAGE WB_TEST_PKG COMPILE SPECIFICATION").await.expect("the specification is fine");
+            ddl(&d, body_ok.trim_end_matches("\n/")).await.expect("repaired");
+            ddl(&d, "ALTER PACKAGE WB_TEST_PKG COMPILE").await.expect("both parts compile");
         }
     })
     .await;

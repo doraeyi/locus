@@ -149,6 +149,7 @@ msg:
   truncated: "達到列數上限，截斷於 %{n} 列"
   cancelled: "在 %{n} 後取消"
   rows_kept: "保留 %{n}"
+  notices_dropped: "另有 %{n} 則輸出未顯示"
 grid:
   "null": "NULL"
   empty: 執行查詢後，結果會顯示在這裡。
@@ -462,6 +463,8 @@ shell:
   new_query_here: 在此連線新增查詢
   conn_options: 連線選項
   use_in_tab: 用於目前分頁
+  switch_title: "有未套用的資料修改"
+  switch_body: "切換連線會清除這個分頁目前的查詢結果，其中還有未套用的修改。要捨棄這些修改並切換嗎？"
   conn_idle: 閒置 — 點擊連線
   conn_retry: 連線失敗 — 點擊重試
   filter_tabs: 篩選分頁
@@ -918,6 +921,8 @@ routines:
   original_tab: "%{name}（原本的定義）"
   conflict_title: "伺服器上已被修改"
   conflict_body: "自從你開啟後，有人在伺服器上修改了這個物件。重新載入會失去你的修改；覆寫會用你的版本取代對方的版本。"
+  reload_title: "重新載入會捨棄你的修改"
+  reload_body: "「%{name}」有還沒存回資料庫的修改。重新載入會以伺服器上的版本取代，要捨棄這些修改嗎？"
   drop_create_title: "以 DROP + CREATE 儲存？"
   drop_create_body: "MySQL 無法直接取代這個物件：會先刪除舊的，再建立你的版本。若伺服器拒絕你的版本，Locus 會重新建立原本的定義。期間物件會短暫不存在，且只授予這個常式的 EXECUTE 權限會遺失。"
 
@@ -1079,7 +1084,6 @@ structure:
   warn_change_type: "將欄位「%{col}」的型別從 %{from} 改為 %{to} 可能會截斷或遺失資料。"
   unsup_needs_rebuild: "SQLite 無法在不重建資料表的情況下變更欄位屬性（%{what}）。"
   unsup_no_comments: 此資料庫引擎不支援欄位註解。
-  unsup_sqlserver_default: SQL Server 變更預設值需要具名條件約束 DDL。
   unsup_generated: 產生欄位無法在此修改。
   err_no_name: 請輸入欄位名稱。
   err_no_type: 請輸入資料型別。

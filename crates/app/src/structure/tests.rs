@@ -689,3 +689,17 @@ fn apply_dialog_disables_execute_when_plan_has_unsupported_changes(cx: &mut Test
         assert_eq!(w.find("st-apply-exec").disabled(), Some(true));
     });
 }
+
+#[test]
+fn a_column_change_is_confirmed_as_alter_whatever_its_sql() {
+    use locus_core::query::types::StatementKind;
+    for sql in [
+        "ALTER TABLE t DROP COLUMN a",
+        "DECLARE @df0 sysname = (SELECT 1)\nEXEC(@sql0)",
+        "EXEC sp_rename 't.a', 'b', 'COLUMN'",
+    ] {
+        let c = super::classify_change(sql);
+        assert_eq!(c.keyword, "ALTER", "{sql}");
+        assert!(c.writes && c.kind == StatementKind::Ddl, "{sql}");
+    }
+}

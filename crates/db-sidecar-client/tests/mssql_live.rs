@@ -83,6 +83,18 @@ async fn mssql_scripts_params_catalog() {
     .await;
     assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
     assert_eq!(&c[..3], ["1", "x", "NULL"]);
+
+    // What PRINT says arrives before the statement's own (empty) result.
+    let mut h = d.query("PRINT N'學生'".into(), opts());
+    let mut seen = Vec::new();
+    while let Some(ev) = h.next().await {
+        match ev {
+            QueryEvent::Notice { text, before } => seen.push(format!("{text} {before}")),
+            QueryEvent::Affected { rows } => seen.push(rows.to_string()),
+            _ => {}
+        }
+    }
+    assert_eq!(seen, ["學生 true", "0"]);
     assert_eq!(c[3], "2024-05-06T07:08:09.5");
 
     let (c, _, _) = collect(d.execute(

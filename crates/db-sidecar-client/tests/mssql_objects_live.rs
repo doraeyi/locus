@@ -105,6 +105,7 @@ async fn mssql_objects_source_structure_and_ddl() {
         structure(c).await;
         ddl_round_trip(&d).await;
         source(&d).await;
+        go_counts(&d).await;
     })
     .await;
     run(
@@ -282,6 +283,18 @@ async fn ddl_round_trip(d: &SidecarDriver) {
     );
     let e = c.ddl("dbo", Procedure, "secret").await.unwrap_err();
     assert!(e.message.contains("encrypted"), "{}", e.message);
+}
+
+/// `GO n` runs its batch n times.
+async fn go_counts(d: &SidecarDriver) {
+    let script = "CREATE TABLE dbo.gone (n int IDENTITY, k int)\nGO\n\
+                  INSERT dbo.gone (k) VALUES (1);\nGO 5\nINSERT dbo.gone (k) VALUES (2)";
+    run(d, script).await.unwrap();
+    let check = "IF (SELECT COUNT(*) FROM dbo.gone WHERE k = 1) <> 5 \
+                 OR (SELECT COUNT(*) FROM dbo.gone WHERE k = 2) <> 1 THROW 50001, 'wrong count', 1";
+    run(d, check).await.unwrap();
+    let e = run(d, "SELECT 1\nGO 10001").await.unwrap_err();
+    assert!(e.contains("syntax"), "{e}");
 }
 
 /// Read, change and save the way the Source tab does.

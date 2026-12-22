@@ -180,6 +180,14 @@ pub struct QueryTab {
     pub(crate) routine: Option<crate::routines::Source>,
     /// Structure tab of a table (`crate::structure`); its editor is the read-only DDL.
     pub(crate) structure: Option<crate::structure::Structure>,
+    /// "View DDL" tab: connection, schema, kind and name of the object it shows. Not saved
+    /// with the Space.
+    pub(crate) ddl_of: Option<(
+        String,
+        String,
+        locus_core::connection::db::DbObjectKind,
+        String,
+    )>,
     /// Table view (`tab/table_mode.rs`): grid with a WHERE field and sort, no editor.
     /// Not saved with the Space: a restored tab is a query tab of the same SQL.
     pub(crate) table_mode: Option<table_mode::TableMode>,
@@ -293,6 +301,7 @@ impl QueryTab {
             space_conns: Vec::new(),
             routine: None,
             structure: None,
+            ddl_of: None,
             table_mode: None,
             _subs: subs,
             ap: Default::default(),
@@ -424,6 +433,31 @@ impl QueryTab {
         });
     }
 
+    /// Puts `text` into an editor the user cannot type in.
+    pub(crate) fn set_readonly_text(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.doc.baseline = text.clone();
+        self.doc.modified = false;
+        let state = self.editor.read(cx).state.clone();
+        state.update(cx, |s, cx| {
+            s.set_readonly(false, cx);
+            s.set_value(text, window, cx);
+            s.set_readonly(true, cx);
+        });
+    }
+
+    /// Edits in a result grid that were not applied yet.
+    pub(crate) fn has_staged_edits(&self, cx: &App) -> bool {
+        self.out
+            .results
+            .iter()
+            .any(|r| r.table.read(cx).delegate().staged.count() > 0)
+    }
+
     pub fn busy(&self, cx: &App) -> bool {
         self.status.read(cx).phase.busy()
     }
@@ -471,12 +505,13 @@ fn has_delimiter(sql: &str) -> bool {
     })
 }
 
-/// An Oracle script of several statements with a PL/SQL unit among them.
+/// An Oracle script of several statements that compiles a PL/SQL unit. Sent one by one,
+/// each unit's compile errors are read.
 fn has_oracle_units(stmts: &[String]) -> bool {
     stmts.len() > 1
         && stmts
             .iter()
-            .any(|s| locus_core::query::types::routine::oracle_unit(s).is_some())
+            .any(|s| !locus_core::query::types::routine::oracle_units(s).is_empty())
 }
 
 /// `locus_core::query::types::statement_at`.

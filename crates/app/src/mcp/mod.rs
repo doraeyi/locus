@@ -448,6 +448,7 @@ impl crate::shell::Locus {
         Some(
             h_flex()
                 .id("status-mcp")
+                .flex_none()
                 .gap(px(scale::S3))
                 .items_center()
                 .cursor_pointer()

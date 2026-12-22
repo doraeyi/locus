@@ -238,6 +238,7 @@ impl QueryTab {
             list = list.child(
                 v_flex()
                     .id(("msg", m.index))
+                    .test_support()
                     .gap(px(sc::S1))
                     .px(px(sc::S4))
                     .py(px(sc::S2))
@@ -301,7 +302,30 @@ impl QueryTab {
                                         .child(msg),
                                 ),
                         )
+                    })
+                    .when_some(self.out.notice_text(m.index), |v, text| {
+                        v.child(
+                            div()
+                                .id(("notice", m.index))
+                                .test_support()
+                                .w_full()
+                                .min_w_0()
+                                .whitespace_normal()
+                                .font_family(theme.mono_font_family.clone())
+                                .text_size(px(sc::TX_SM))
+                                .text_color(tk.tx1)
+                                .child(text),
+                        )
                     }),
+            );
+        }
+        if self.out.notices_dropped > 0 {
+            list = list.child(
+                div()
+                    .px(px(sc::S4))
+                    .text_size(px(sc::TX_SM))
+                    .text_color(tk.tx3)
+                    .child(t!("msg.notices_dropped", n = self.out.notices_dropped).into_owned()),
             );
         }
         list.into_any_element()

@@ -86,6 +86,12 @@ impl Catalog for Stub {
             }]
         })
     }
+    fn ddl(&self, schema: &str, _: DbObjectKind, name: &str) -> CatalogFuture<String> {
+        let text = format!("CREATE TABLE {schema}.{name}");
+        self.answer(format!("ddl {name}"), move |s| {
+            format!("{text} -- read {}", s.calls.len())
+        })
+    }
     fn current_schema(&self) -> CatalogFuture<Option<String>> {
         Box::pin(async { Ok(None) })
     }
@@ -803,6 +809,47 @@ fn ddl_in_a_query_tab_refreshes_the_tree_once(cx: &mut TestAppContext) {
     view.update(cx, |_, cx| cx.notify());
     frame(cx, h);
     assert_eq!(schema_reads(cx), 1);
+}
+
+#[gpui_kit::test]
+fn view_ddl_again_shows_the_open_tab_with_the_new_text(cx: &mut TestAppContext) {
+    let s = server();
+    let (h, view) = shell(cx, &s);
+    let show = |cx: &mut TestAppContext, name: &str| {
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                let (conn, schema) = ("d1".to_string(), "app".to_string());
+                l.show_ddl(conn, schema, DbObjectKind::Table, name.into(), window, cx)
+            })
+        });
+        frame(cx, h);
+        view.update(cx, |l, cx| {
+            let tab = l.active_tab(cx);
+            let t = tab.read(cx);
+            let text = t.editor.read(cx).state.read(cx).value().to_string();
+            assert!(
+                text.starts_with(&format!("CREATE TABLE app.{name} ")),
+                "{text}"
+            );
+            assert!(!t.doc.modified);
+            (t.id.clone(), text, l.space().tabs.len())
+        })
+    };
+    let first = show(cx, "orders");
+    let other = show(cx, "customers");
+    assert_ne!(first.0, other.0);
+    assert_eq!(other.2, first.2 + 1);
+    let again = show(cx, "orders");
+    assert_eq!((&again.0, again.2), (&first.0, other.2));
+    assert_ne!(again.1, first.1, "read again");
+    // Its connection was changed: it no longer shows that object.
+    in_window(cx, h, |window, cx| {
+        view.update(cx, |l, cx| {
+            let tab = l.active_tab(cx);
+            tab.update(cx, |t, cx| t.clear_run(window, cx));
+        })
+    });
+    assert_ne!(show(cx, "orders").0, first.0);
 }
 
 #[gpui_kit::test]

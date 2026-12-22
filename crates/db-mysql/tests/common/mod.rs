@@ -198,6 +198,7 @@ pub fn collect(h: &mut QueryHandle) -> Collected {
                     batch_sizes: vec![],
                 });
             }
+            QueryEvent::Notice { .. } => {}
             QueryEvent::Affected { rows } => {
                 assert!(session_id.is_some(), "Affected must follow Started");
                 order.push(Shape::Affected(rows));

@@ -697,7 +697,7 @@ pub fn error_position(text: &str, line: u32, col: u32) -> (u32, u32) {
     (line.max(1) + error_line_offset(text), col.max(1) + shift)
 }
 
-/// The stored program unit a `CREATE` statement makes.
+/// The stored program unit a `CREATE` or `ALTER .. COMPILE` statement compiles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OracleUnit {
     /// `None`: the session's current schema.
@@ -706,11 +706,88 @@ pub struct OracleUnit {
     pub name: String,
     pub kind: DbObjectKind,
     pub part: Part,
+    /// Compiled again from the stored source: errors point into that, not into the statement.
+    pub stored: bool,
+}
+
+/// The units `sql` compiles, whose errors Oracle keeps in `ALL_ERRORS`: the one a
+/// `CREATE` makes, or the one or two (specification, then body) of an
+/// `ALTER .. COMPILE`. Empty for any other text.
+pub fn oracle_units(sql: &str) -> Vec<OracleUnit> {
+    match oracle_unit(sql) {
+        Some(u) => vec![u],
+        None => recompiled_units(sql).unwrap_or_default(),
+    }
+}
+
+/// The word at `i` (after blanks and comments), upper case, and its end.
+fn word_at(s: &str, i: usize) -> (String, usize) {
+    let j = skip_blank(s, i);
+    let end = word_end(s, j);
+    (s[j..end].to_uppercase(), end)
+}
+
+/// `ALTER PACKAGE | PROCEDURE | FUNCTION | TRIGGER | TYPE [IF EXISTS] [schema.]name
+/// COMPILE [DEBUG] [PACKAGE | SPECIFICATION | BODY] ...`.
+fn recompiled_units(sql: &str) -> Option<Vec<OracleUnit>> {
+    let (alter, i) = word_at(sql, 0);
+    if alter != "ALTER" {
+        return None;
+    }
+    let (kw, mut at) = word_at(sql, i);
+    let kind = match kw.as_str() {
+        "PACKAGE" => DbObjectKind::Package,
+        "TYPE" => DbObjectKind::Type,
+        "PROCEDURE" => DbObjectKind::Procedure,
+        "FUNCTION" => DbObjectKind::Function,
+        "TRIGGER" => DbObjectKind::Trigger,
+        _ => return None,
+    };
+    let (w1, e1) = word_at(sql, at);
+    let (w2, e2) = word_at(sql, e1);
+    if (w1.as_str(), w2.as_str()) == ("IF", "EXISTS") {
+        at = e2;
+    }
+    let (schema, name, end) = read_qualified(sql, at)?;
+    let (compile, end) = word_at(sql, end);
+    if compile != "COMPILE" {
+        return None;
+    }
+    let (mut which, end) = word_at(sql, end);
+    if which == "DEBUG" {
+        which = word_at(sql, end).0;
+    }
+    let two = matches!(kind, DbObjectKind::Package | DbObjectKind::Type);
+    let parts: &[Part] = match which.as_str() {
+        "BODY" if two => &[Part::Body],
+        "SPECIFICATION" if two => &[Part::Spec],
+        _ if two => &[Part::Spec, Part::Body],
+        _ => &[Part::Spec],
+    };
+    let unit = |&part: &Part| OracleUnit {
+        schema: schema.clone(),
+        name: name.clone(),
+        kind,
+        part,
+        stored: true,
+    };
+    Some(parts.iter().map(unit).collect())
+}
+
+/// `[schema.]name` at `i` and its end.
+fn read_qualified(sql: &str, i: usize) -> Option<(Option<String>, String, usize)> {
+    let (first, end) = read_name(sql, skip_blank(sql, i))?;
+    let dot = skip_blank(sql, end);
+    if !sql[dot..].starts_with('.') {
+        return Some((None, first, end));
+    }
+    let (name, end) = read_name(sql, skip_blank(sql, dot + 1))?;
+    Some((Some(first), name, end))
 }
 
 /// The unit made by `CREATE [OR REPLACE] PACKAGE [BODY] | PROCEDURE | FUNCTION |
 /// TRIGGER | TYPE [BODY] [IF NOT EXISTS] [schema.]name ...`; `None` for any other text.
-pub fn oracle_unit(sql: &str) -> Option<OracleUnit> {
+fn oracle_unit(sql: &str) -> Option<OracleUnit> {
     let (created, i) = skip_create(sql);
     if !created {
         return None;
@@ -743,19 +820,13 @@ pub fn oracle_unit(sql: &str) -> Option<OracleUnit> {
     }) {
         at = probe;
     }
-    let (first, end) = read_name(sql, skip_blank(sql, at))?;
-    let dot = skip_blank(sql, end);
-    let (schema, name) = if sql[dot..].starts_with('.') {
-        let (name, _) = read_name(sql, skip_blank(sql, dot + 1))?;
-        (Some(first), name)
-    } else {
-        (None, first)
-    };
+    let (schema, name, _) = read_qualified(sql, at)?;
     Some(OracleUnit {
         schema,
         name,
         kind,
         part,
+        stored: false,
     })
 }
 
@@ -797,7 +868,7 @@ impl OracleUnit {
         Some(s)
     }
 
-    /// `errors` of this unit, just created by `sql`, as the error the server
+    /// `errors` of this unit, just compiled by `sql`, as the error the server
     /// itself has for it (ORA-24344). `None` when there are only warnings.
     pub fn compile_error(&self, sql: &str, errors: &[CompileError]) -> Option<DbError> {
         const SHOWN: usize = 50;
@@ -816,7 +887,11 @@ impl OracleUnit {
             self.name
         );
         for e in bad.iter().take(SHOWN) {
-            let (line, col) = error_position(sql, e.line, e.col);
+            let (line, col) = if self.stored {
+                (e.line, e.col)
+            } else {
+                error_position(sql, e.line, e.col)
+            };
             m.push_str(&format!("\n{line}:{col} {}", e.text));
         }
         if bad.len() > SHOWN {
@@ -1017,6 +1092,74 @@ mod tests {
         ] {
             assert_eq!(u(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn recompiled_units_are_recognised() {
+        let u = |sql: &str| {
+            oracle_units(sql)
+                .into_iter()
+                .map(|u| {
+                    (
+                        u.schema.unwrap_or_default(),
+                        u.name,
+                        u.kind,
+                        u.part,
+                        u.stored,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let is = |s: &str, n: &str, k, p| (s.to_string(), n.to_string(), k, p, true);
+        assert_eq!(
+            u("alter procedure hr.p compile"),
+            [is("HR", "P", Procedure, Part::Spec)]
+        );
+        assert_eq!(
+            u("-- c\nALTER PACKAGE \"a\".\"P k\" COMPILE DEBUG BODY REUSE SETTINGS"),
+            [is("a", "P k", Package, Part::Body)]
+        );
+        assert_eq!(
+            u("ALTER PACKAGE p COMPILE SPECIFICATION"),
+            [is("", "P", Package, Part::Spec)]
+        );
+        for both in ["ALTER PACKAGE p COMPILE", "ALTER PACKAGE p COMPILE PACKAGE"] {
+            assert_eq!(
+                u(both),
+                [
+                    is("", "P", Package, Part::Spec),
+                    is("", "P", Package, Part::Body)
+                ]
+            );
+        }
+        assert_eq!(
+            u("ALTER TRIGGER IF EXISTS t COMPILE"),
+            [is("", "T", Trigger, Part::Spec)]
+        );
+        for other in [
+            "ALTER TRIGGER t DISABLE",
+            "ALTER TYPE t ADD ATTRIBUTE (compile NUMBER)",
+            "ALTER TABLE p ADD (compile NUMBER)",
+            "ALTER PROCEDURE",
+            "ALTER",
+            "",
+        ] {
+            assert!(u(other).is_empty(), "{other}");
+        }
+        // The position is one in the stored source: the statement does not move it.
+        let sql = "-- c\nALTER PROCEDURE p COMPILE";
+        let e = CompileError {
+            line: 1,
+            col: 4,
+            text: "PLS-1".into(),
+            warning: false,
+        };
+        let err = oracle_units(sql)[0].compile_error(sql, &[e]).unwrap();
+        assert!(
+            err.message.ends_with("PROCEDURE P: INVALID\n1:4 PLS-1"),
+            "{}",
+            err.message
+        );
     }
 
     #[test]

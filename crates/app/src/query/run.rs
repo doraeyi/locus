@@ -254,10 +254,12 @@ impl Locus {
         cx.notify();
     }
 
+    /// Points a query tab at another connection. The result of the old one is cleared.
     pub(crate) fn set_tab_connection(
         &mut self,
         tab: Entity<QueryTab>,
         id: Option<String>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if tab.read(cx).conn_id == id {
@@ -270,16 +272,41 @@ impl Locus {
         // An open transaction is ended (Commit / Rollback) before the switch.
         if tab.read(cx).tx.needs_prompt() {
             let (t2, id2) = (tab.clone(), id.clone());
-            let then: crate::prod::Cont = std::rc::Rc::new(move |wb, _, cx| {
-                wb.set_tab_connection(t2.clone(), id2.clone(), cx)
+            let then: crate::prod::Cont = std::rc::Rc::new(move |wb, window, cx| {
+                wb.set_tab_connection(t2.clone(), id2.clone(), window, cx)
             });
             self.confirm_end_tx_later(vec![tab], then, cx);
             return;
         }
+        // Edits of the old result that were not applied: they would be lost with it.
+        if tab.read(cx).has_staged_edits(cx) {
+            let then: crate::prod::Cont = std::rc::Rc::new(move |wb, window, cx| {
+                wb.point_tab(tab.clone(), id.clone(), window, cx)
+            });
+            self.confirm_discard(
+                t!("shell.switch_title").into_owned(),
+                t!("shell.switch_body").into_owned(),
+                then,
+                window,
+                cx,
+            );
+            return;
+        }
+        self.point_tab(tab, id, window, cx);
+    }
+
+    fn point_tab(
+        &mut self,
+        tab: Entity<QueryTab>,
+        id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mode = self.default_tx_mode(id.as_deref(), tab.read(cx).tx.mode, cx);
         // A running query on the old connection is dropped (its handle cancels it).
         tab.update(cx, |t, cx| {
             t.abandon(cx);
+            t.clear_run(window, cx);
             t.reset_tx(mode);
             t.conn_id = id;
             cx.notify();

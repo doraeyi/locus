@@ -35,7 +35,9 @@ const (
 	TypeCancelled byte = 15
 	// TypeAffected: a statement without a result set finished. u64 rows.
 	TypeAffected byte = 16
-	TypeReady    byte = 20
+	// TypeNotice: text the server printed (SQL Server PRINT). u8 before, text.
+	TypeNotice byte = 17
+	TypeReady  byte = 20
 	// TypeHello is the first frame, sent before anything else (also before
 	// the database connect): u16 protocol version, str16 build.
 	TypeHello byte = 21
@@ -382,6 +384,16 @@ func EncodeError(kind byte, code uint32, msg string) []byte {
 	p = append(p, kind)
 	p = le.AppendUint32(p, code)
 	return append(p, msg...)
+}
+
+// EncodeNotice builds a TypeNotice payload: u8 before (1 = the text belongs to
+// the next result, 0 = to the current one), text (UTF-8, rest of the payload).
+func EncodeNotice(before bool, text string) []byte {
+	p := make([]byte, 1, 1+len(text))
+	if before {
+		p[0] = 1
+	}
+	return append(p, text...)
 }
 
 func DecodeError(p []byte) (kind byte, code uint32, msg string, err error) {

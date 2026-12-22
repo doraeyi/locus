@@ -9,6 +9,7 @@ package mssql
 import (
 	"context"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -95,8 +96,9 @@ func TestLiveScriptsAndCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// INSERT 3, SELECT rows, UPDATE 2, then the second batch's rows.
+	// CREATE TABLE (no count from the server), INSERT 3, SELECT rows, UPDATE 2, then the second batch's rows.
 	want := []item{
+		{affected: 0},
 		{affected: 3},
 		{isRows: true, rows: []string{"1", "2", "3"}},
 		{affected: 2},
@@ -115,6 +117,43 @@ func TestLiveScriptsAndCounts(t *testing.T) {
 				t.Fatalf("item %d: got %+v, want %+v", i, got[i], want[i])
 			}
 		}
+	}
+}
+
+// PRINT and low RAISERROR arrive in order, next to the result they belong to.
+func TestLiveNotices(t *testing.T) {
+	_, s := liveSession(t)
+	rows, err := s.Query(context.Background(),
+		"PRINT N'學生'\nGO 2\nUSE tempdb\nGO\nPRINT 'a' SELECT 1 PRINT 'b'\nGO\nRAISERROR('low', 10, 1)\nGO\nPRINT 'c' RAISERROR('high', 16, 1)", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	rows.(backend.Noticer).OnNotice(func(before bool, text string) {
+		got = append(got, strconv.FormatBool(before)+" "+text)
+	})
+	for rows.NextResult() {
+		if len(rows.Columns()) == 0 {
+			got = append(got, "affected "+strconv.FormatUint(rows.Affected(), 10))
+			continue
+		}
+		got = append(got, "rows")
+		for rows.Next() {
+		}
+	}
+	want := []string{
+		"true 學生", "affected 0", "true 學生", "affected 0",
+		"affected 0",
+		"true a", "rows", "false b",
+		"true low", "affected 0",
+		"true c",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+	if err := rows.Err(); err == nil || Classify(err).Kind != proto.KindQuery {
+		t.Fatalf("want the RAISERROR of severity 16, got %v", err)
 	}
 }
 

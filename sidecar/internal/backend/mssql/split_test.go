@@ -7,12 +7,18 @@ import (
 
 func TestSplitBatches(t *testing.T) {
 	cases := map[string][]string{
-		"select 1\nGO\nselect 2\n go ; \nselect 3": {"select 1\n", "select 2\n", "select 3"},
-		"select 'a\ngo\nb'":                        {"select 'a\ngo\nb'"},
-		"/* x\ngo\n*/ select 1":                    {"/* x\ngo\n*/ select 1"},
-		"select 1 -- c\ngo\n":                      {"select 1 -- c\n"},
-		"go\n\ngo":                                 nil,
-		"select gone\n":                            {"select gone\n"},
+		"select 1\nGO\nselect 2\n go ; \nselect 3":  {"select 1\n", "select 2\n", "select 3"},
+		"select 'a\ngo\nb'":                         {"select 'a\ngo\nb'"},
+		"/* x\ngo\n*/ select 1":                     {"/* x\ngo\n*/ select 1"},
+		"select 1 -- c\ngo\n":                       {"select 1 -- c\n"},
+		"go\n\ngo":                                  nil,
+		"select gone\n":                             {"select gone\n"},
+		"select 0\ngo\nselect 1\n go 2 ;\nselect 3": {"select 0\n", "select 1\n", "select 1\n", "select 3"},
+		"select 1\ngo 0":                            {"select 1\ngo 0"},
+		"select 1\ngo 10001":                        {"select 1\ngo 10001"},
+		"select 1\ngo 5 x":                          {"select 1\ngo 5 x"},
+		"select 1\ngo5":                             {"select 1\ngo5"},
+		"select 1\ngo -1":                           {"select 1\ngo -1"},
 	}
 	for in, want := range cases {
 		if got := SplitBatches(in); !reflect.DeepEqual(got, want) {

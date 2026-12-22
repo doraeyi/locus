@@ -10,6 +10,11 @@ fn main() {
     embed_resource::compile("assets/app.rc", embed_resource::NONE)
         .manifest_required()
         .unwrap();
+    // Windows gives the main thread 1 MB of stack. Drawing the nested views of a dev build
+    // needs more (editing a cell overflowed it), so reserve 8 MB: address space, not memory.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/STACK:{}", 8 * 1024 * 1024);
+    }
 }
 
 const SIDECAR_DIR: &str = "../../sidecar";

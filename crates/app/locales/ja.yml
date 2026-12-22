@@ -149,6 +149,7 @@ msg:
   truncated: "%{n} 行で切り捨て（行数の上限）"
   cancelled: "%{n} の後でキャンセル"
   rows_kept: "%{n} 行を保持"
+  notices_dropped: "ほかに %{n} 件の出力は表示していません"
 grid:
   "null": "NULL"
   empty: クエリを実行すると、ここに結果が表示されます。
@@ -462,6 +463,8 @@ shell:
   new_query_here: この接続で新しいクエリ
   conn_options: 接続のオプション
   use_in_tab: 現在のタブで使う
+  switch_title: "未適用のデータ変更"
+  switch_body: "接続を切り替えるとこのタブの結果は消えます。まだ適用していない変更があります。破棄して切り替えますか？"
   conn_idle: 未接続 — クリックして接続
   conn_retry: 接続に失敗 — クリックして再試行
   filter_tabs: タブを絞り込み
@@ -917,6 +920,8 @@ routines:
   original_tab: "%{name}（元の定義）"
   conflict_title: "サーバー上で変更されています"
   conflict_body: "開いた後に、誰かがサーバー上でこのオブジェクトを変更しました。再読み込みするとあなたの編集は失われ、上書きすると相手のバージョンがあなたのものに置き換わります。"
+  reload_title: "変更を破棄しますか？"
+  reload_body: "「%{name}」にはデータベースに保存していない変更があります。再読み込みするとサーバー上の内容に置き換わります。"
   drop_create_title: "DROP + CREATE で保存しますか？"
   drop_create_body: "MySQL ではこのオブジェクトをその場で置き換えられません。古いものを削除してから、あなたのものを作成します。サーバーに拒否された場合、Locus が元の定義を作成し直します。その間オブジェクトは一時的に存在せず、このルーチンだけに付与された EXECUTE 権限は失われます。"
 
@@ -1078,7 +1083,6 @@ structure:
   warn_change_type: "列「%{col}」の型を %{from} から %{to} に変更すると、データが切り捨てられるか失われる可能性があります。"
   unsup_needs_rebuild: "SQLite はテーブルを再構築せずに列の %{what} を変更できません。"
   unsup_no_comments: このエンジンは列コメントに対応していません。
-  unsup_sqlserver_default: SQL Server のデフォルト変更には名前付き制約の DDL が必要です。
   unsup_generated: 生成列はここで変更できません。
   err_no_name: 列名を入力してください。
   err_no_type: データ型を入力してください。

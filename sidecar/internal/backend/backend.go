@@ -92,3 +92,11 @@ type Rows interface {
 	Err() error
 	Close() error
 }
+
+// Noticer is implemented by Rows that can report text the server printed.
+type Noticer interface {
+	// OnNotice sets the receiver, before the first NextResult. It is called
+	// from NextResult; before = the text belongs to the result NextResult is
+	// about to select, not to the one it leaves.
+	OnNotice(f func(before bool, text string))
+}

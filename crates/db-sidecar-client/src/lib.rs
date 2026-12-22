@@ -435,13 +435,13 @@ impl Driver for SidecarDriver {
                 "the statement is too large",
             )));
         }
-        let unit = compile::created_unit(&self.inner, &sql);
+        let units = compile::compiled_units(&self.inner, &sql);
         let h = self.inner.clone().start_request(
             move |qid| Ok(proto::query_frame(qid, timeout_ms, batch_rows, &sql)),
             true,
             None,
         );
-        compile::checked(&self.inner, 0, None, unit, h)
+        compile::checked(&self.inner, 0, None, units, h)
     }
 
     fn execute(&self, sql: String, params: Vec<Param>, opts: QueryOptions) -> QueryHandle {
@@ -525,13 +525,13 @@ impl Driver for SidecarSession {
     }
 
     fn query(&self, sql: String, opts: QueryOptions) -> QueryHandle {
-        let unit = compile::created_unit(&self.inner, &sql);
+        let units = compile::compiled_units(&self.inner, &sql);
         let pin = Some(self.proc.clone());
         let h = self
             .inner
             .clone()
             .run_statement(self.id, pin.clone(), sql, Vec::new(), opts);
-        compile::checked(&self.inner, self.id, pin, unit, h)
+        compile::checked(&self.inner, self.id, pin, units, h)
     }
 
     fn execute(&self, sql: String, params: Vec<Param>, opts: QueryOptions) -> QueryHandle {

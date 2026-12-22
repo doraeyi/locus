@@ -95,6 +95,11 @@ impl ResultsUi {
             _sub: sub,
         }
     }
+
+    pub(crate) fn clear_plan(&mut self) {
+        self.plan = PlanState::Idle;
+        self.plan_task = None;
+    }
 }
 
 fn cell_text(c: Cell<'_>) -> Option<String> {

@@ -435,6 +435,15 @@ impl Proc {
                 Ok(rows) => QueryEvent::Affected { rows },
                 Err(err) => return self.fail(qid, &e, err).await,
             },
+            proto::NOTICE => {
+                let Some((before, text)) = p.split_first() else {
+                    return;
+                };
+                QueryEvent::Notice {
+                    text: String::from_utf8_lossy(text).into_owned(),
+                    before: *before == 1,
+                }
+            }
             proto::DONE => {
                 self.take(qid);
                 QueryEvent::Finished(match proto::decode_u64(p) {

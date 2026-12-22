@@ -46,6 +46,7 @@ async fn collect(h: &mut QueryHandle) -> Got {
                 order.push(Shape::Set(sets.len()));
                 sets.push((c.clone(), ResultSet::new(c)));
             }
+            Some(QueryEvent::Notice { .. }) => {}
             Some(QueryEvent::Affected { rows }) => {
                 assert!(started);
                 order.push(Shape::Affected(rows));

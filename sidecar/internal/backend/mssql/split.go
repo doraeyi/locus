@@ -5,18 +5,25 @@ import (
 	"strings"
 )
 
+// maxGoCount is the largest n of "GO n"; db_core::sql has the same limit. A line
+// with a larger one is no separator, so the server refuses it.
+const maxGoCount = 10000
+
 // SplitBatches splits a script into batches on lines that hold only GO (any
 // case, optional trailing ';' and spaces), the way SSMS and sqlcmd do. GO is a
 // client-side separator; the server never sees it. Lines inside string
 // literals or block comments are not separators. Empty batches are dropped.
+// "GO 5" runs the batch before it five times.
 func SplitBatches(sql string) []string {
 	var out []string
 	var cur strings.Builder
 	st := stCode
 	depth := 0
-	push := func() {
-		if strings.TrimSpace(cur.String()) != "" {
-			out = append(out, cur.String())
+	push := func(times int) {
+		if s := cur.String(); strings.TrimSpace(s) != "" {
+			for range times {
+				out = append(out, s)
+			}
 		}
 		cur.Reset()
 	}
@@ -24,20 +31,38 @@ func SplitBatches(sql string) []string {
 		if line == "" {
 			continue
 		}
-		if st == stCode && isGo(line) {
-			push()
-			continue
+		if st == stCode {
+			if n := goCount(line); n > 0 {
+				push(n)
+				continue
+			}
 		}
 		st, depth = scanLine(line, st, depth)
 		cur.WriteString(line)
 	}
-	push()
+	push(1)
 	return out
 }
 
-func isGo(line string) bool {
+// goCount is how often the batch before a GO line runs; 0 when line is no GO line.
+func goCount(line string) int {
 	t := strings.TrimRight(strings.TrimSpace(line), "; \t")
-	return strings.EqualFold(t, "go")
+	if len(t) < 2 || !strings.EqualFold(t[:2], "go") {
+		return 0
+	}
+	rest := t[2:]
+	if rest == "" {
+		return 1
+	}
+	count := strings.TrimLeft(rest, " \t")
+	if count == rest || strings.Trim(count, "0123456789") != "" {
+		return 0
+	}
+	n, err := strconv.Atoi(count)
+	if err != nil || n > maxGoCount {
+		return 0
+	}
+	return n
 }
 
 const (

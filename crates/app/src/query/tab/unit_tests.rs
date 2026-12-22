@@ -5,6 +5,7 @@ use crate::shell::ui_tests::{frame, in_window, locus, runtime, sqlite};
 // `super::*` brings a `test` macro of its own.
 use core::prelude::v1::test;
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
 use locus_core::connection::db::{Driver, QueryHandle, channel, finished};
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::Env;
@@ -28,6 +29,7 @@ impl Driver for Fake {
     }
     fn query(&self, sql: String, _: QueryOptions) -> QueryHandle {
         let bad = sql.contains("nope");
+        let prints = sql.contains("PRINT");
         self.0.lock().push(sql);
         let (sink, h) = channel(4, Arc::new(NoCancel));
         if bad {
@@ -37,6 +39,12 @@ impl Driver for Fake {
             );
             let _ = sink.blocking_send(QueryEvent::Finished(Outcome::Failed(e.with_code(24344))));
         } else {
+            if prints {
+                let _ = sink.blocking_send(QueryEvent::Notice {
+                    text: "學生\nline 2".into(),
+                    before: true,
+                });
+            }
             let _ = sink.blocking_send(QueryEvent::Affected { rows: 0 });
             let _ = sink.blocking_send(QueryEvent::Finished(Outcome::Done { rows: 0 }));
         }
@@ -137,4 +145,71 @@ fn plain_scripts_and_single_units_are_sent_whole(cx: &mut TestAppContext) {
     let (sent, phase, errors) = run(cx, one);
     assert_eq!((sent, phase), (vec![one.to_string()], Phase::Failed));
     assert_eq!(errors, [true]);
+}
+
+#[gpui_kit::test]
+fn printed_text_shows_under_its_statement(cx: &mut TestAppContext) {
+    let (h, view) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo", Env::Dev)],
+        &["d1"],
+        Some("d1"),
+    );
+    let tab = cx.update(|cx| view.read(cx).active_tab(cx));
+    in_window(cx, h, |window, cx| {
+        tab.update(cx, |t, cx| {
+            let driver = DriverHandle::from_driver(DbKind::Oracle, Fake(Sent::default()));
+            t.run_sql(
+                "PRINT 'x'".into(),
+                vec!["PRINT 'x'".into()],
+                sqlite("d1", "demo", Env::Dev),
+                Ok(String::new()),
+                Arc::new(tokio::sync::Mutex::new(Some(Arc::new(driver)))),
+                Default::default(),
+                runtime(),
+                window,
+                cx,
+            )
+        })
+    });
+    cx.run_until_parked();
+    frame(cx, h);
+    tab.read_with(cx, |t, _| {
+        assert_eq!(t.out.notice_text(0).as_deref(), Some("學生\nline 2"));
+    });
+    // Drawn below the line of its statement, inside the same box.
+    in_window(cx, h, |w, _| {
+        let row = w.find(("msg", 0usize)).bounds();
+        let text = w.find(("notice", 0usize)).bounds();
+        assert!(text.top() > row.top() && text.bottom() <= row.bottom());
+        assert!(text.left() >= row.left() && text.right() <= row.right());
+    });
+}
+
+#[test]
+fn printed_text_is_kept_per_statement_and_capped() {
+    use crate::query::run_output::RunOutput;
+    let msg = |index| Message {
+        index,
+        sql: None,
+        kind: MsgKind::Rows(1),
+        elapsed: Default::default(),
+    };
+    let mut o = RunOutput::default();
+    o.push_notice("a".into(), true, false);
+    // The result set of the first statement is open: "b" is its own, "c" is the next one's.
+    o.push_notice("b".into(), false, true);
+    o.push_notice("c".into(), true, true);
+    o.messages.push(msg(0));
+    o.messages.push(msg(1));
+    o.push_notice("d".into(), false, false);
+    // The run ended before this one's statement got a message.
+    o.push_notice("e".into(), true, false);
+    assert_eq!(o.notice_text(0).as_deref(), Some("a\nb"));
+    assert_eq!(o.notice_text(1).as_deref(), Some("c\nd\ne"));
+    for _ in 0..2000 {
+        o.push_notice("x".into(), true, false);
+    }
+    assert_eq!((o.notices.len(), o.notices_dropped), (1000, 1005));
 }

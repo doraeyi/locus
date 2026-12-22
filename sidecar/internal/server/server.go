@@ -355,6 +355,11 @@ func (s *Server) run(ctx context.Context, qid uint32, q *query, sqlText string, 
 		return
 	}
 	defer rows.Close()
+	if n, ok := rows.(backend.Noticer); ok {
+		n.OnNotice(func(before bool, text string) {
+			s.send(proto.TypeNotice, qid, proto.EncodeNotice(before, text))
+		})
+	}
 
 	var credits uint32
 	var total uint64

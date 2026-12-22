@@ -701,7 +701,7 @@ impl Locus {
                 TabEvent::Changed => this.schedule_save(cx),
                 TabEvent::ApplyRequest => this.request_apply(tab.clone(), window, cx),
                 TabEvent::CompileSource => this.compile_source(tab.clone(), window, cx),
-                TabEvent::ReloadSource => this.reload_source(tab.clone(), window, cx),
+                TabEvent::ReloadSource => this.request_reload_source(tab.clone(), window, cx),
                 TabEvent::ApplyDone => {
                     if let Some(id) = tab.read(cx).conn_id.clone() {
                         this.after_run(&id, cx);

@@ -5,7 +5,7 @@
 //! |---|---|---|---|
 //! | MySQL / MariaDB | single `ALTER TABLE` with comma clauses | supported | `false` |
 //! | PostgreSQL | separate `RENAME` / `ALTER COLUMN` / `DROP` / `ADD` / `COMMENT ON` | ignored | `true` |
-//! | SQL Server | `EXEC sp_rename` / `ALTER COLUMN` / `DROP` / `ADD` (defaults unsupported) | ignored | `true` |
+//! | SQL Server | `EXEC sp_rename` / `ALTER COLUMN` / `DROP` / `ADD` / `DECLARE` .. `EXEC` for a default / `sp_addextendedproperty` for a comment | ignored | `true` |
 //! | Oracle | `RENAME` / `MODIFY` / `DROP` / `ADD` / `COMMENT ON` | ignored | `false` |
 //! | SQLite | `ADD` / `RENAME` / `DROP` (type/null/default/comment unsupported) | ignored | `true` |
 
@@ -172,7 +172,6 @@ pub enum Destructive {
 pub enum UnsupportedReason {
     NeedsRebuild { what: String },
     NoComments,
-    SqlServerDefault,
     GeneratedColumn,
 }
 
@@ -1568,8 +1567,40 @@ fn plan_oracle(
     stmts
 }
 
-fn mssql_literal(s: &str) -> String {
-    format!("N{}", ac::literal(s))
+/// Drops the default of `column`, a constraint of its own that often has a generated
+/// name; `DROP COLUMN` and a change of type are refused while it is there. `then` runs
+/// after it, and `default` puts one back under the same name.
+/// One batch without `;`, so that an editor does not cut it off from its variables,
+/// which are numbered with `i` to let several batches run as one script.
+fn mssql_replace_default(
+    i: usize,
+    qual: &str,
+    column: &str,
+    then: Option<&str>,
+    default: Option<(&str, &str)>,
+) -> String {
+    let lit = ac::mssql_literal;
+    let mut sql = format!(
+        "DECLARE @df{i} sysname = (SELECT dc.name FROM sys.default_constraints dc \
+         JOIN sys.columns c ON c.default_object_id = dc.object_id \
+         WHERE dc.parent_object_id = OBJECT_ID({}) AND c.name = {})\n\
+         DECLARE @sql{i} nvarchar(max) = {} + QUOTENAME(@df{i})\n\
+         EXEC(@sql{i})",
+        lit(qual),
+        lit(column),
+        lit(&format!("ALTER TABLE {qual} DROP CONSTRAINT ")),
+    );
+    if let Some(then) = then {
+        sql.push_str(&format!("\n{then}"));
+    }
+    if let Some((expr, qcol)) = default {
+        sql.push_str(&format!(
+            "\nSET @sql{i} = {} + QUOTENAME(@df{i}) + {}\nEXEC(@sql{i})",
+            lit(&format!("ALTER TABLE {qual} ADD CONSTRAINT ")),
+            lit(&format!(" DEFAULT {expr} FOR {qcol}")),
+        ));
+    }
+    sql
 }
 
 fn plan_sql_server(
@@ -1585,18 +1616,11 @@ fn plan_sql_server(
     unsupported: &mut Vec<Unsupported>,
 ) -> Vec<String> {
     let mut stmts = Vec::new();
-    for (i, d) in drops.iter().enumerate() {
+    let mut batches = 0;
+    for d in drops {
         if d.default.is_some() {
-            // The default is a constraint of its own, often with a generated name, and
-            // the column cannot be dropped while it is there.
-            stmts.push(format!(
-                "DECLARE @df{i} nvarchar(max) = (SELECT {} + QUOTENAME(dc.name) FROM sys.default_constraints dc \
-                 JOIN sys.columns c ON c.default_object_id = dc.object_id \
-                 WHERE dc.parent_object_id = OBJECT_ID({}) AND c.name = {}); EXEC(@df{i})",
-                mssql_literal(&format!("ALTER TABLE {qual} DROP CONSTRAINT ")),
-                mssql_literal(qual),
-                mssql_literal(&d.name),
-            ));
+            stmts.push(mssql_replace_default(batches, qual, &d.name, None, None));
+            batches += 1;
         }
         stmts.push(format!("ALTER TABLE {qual} DROP COLUMN {}", quote(&d.name)));
     }
@@ -1604,8 +1628,8 @@ fn plan_sql_server(
         let target = format!("{qual}.{}", quote(&step.from));
         stmts.push(format!(
             "EXEC sp_rename {}, {}, 'COLUMN'",
-            ac::literal(&target),
-            ac::literal(&step.to)
+            ac::mssql_literal(&target),
+            ac::mssql_literal(&step.to)
         ));
     }
     for edit in edited {
@@ -1634,24 +1658,43 @@ fn plan_sql_server(
             });
             continue;
         }
-        if delta.type_change.is_some() || delta.nullable_change.is_some() {
+        let alter = (delta.type_change.is_some() || delta.nullable_change.is_some()).then(|| {
             let null_kw = if edit.nullable { "NULL" } else { "NOT NULL" };
-            stmts.push(format!(
+            format!(
                 "ALTER TABLE {qual} ALTER COLUMN {qcol} {} {null_kw}",
                 edit.type_sql.trim()
+            )
+        });
+        let new_default = opt_trimmed(edit.default_sql.as_deref());
+        if orig.default.is_some() && (delta.default_change.is_some() || delta.type_change.is_some())
+        {
+            stmts.push(mssql_replace_default(
+                batches,
+                qual,
+                col_name,
+                alter.as_deref(),
+                new_default.as_deref().map(|d| (d, qcol.as_str())),
             ));
+            batches += 1;
+        } else {
+            stmts.extend(alter);
+            if let (Some(_), Some(d)) = (&delta.default_change, &new_default) {
+                stmts.push(format!("ALTER TABLE {qual} ADD DEFAULT {d} FOR {qcol}"));
+            }
         }
-        if delta.default_change.is_some() {
-            unsupported.push(Unsupported {
-                column: col_name.to_string(),
-                reason: UnsupportedReason::SqlServerDefault,
-            });
-        }
-        if delta.comment_change.is_some() {
-            unsupported.push(Unsupported {
-                column: col_name.to_string(),
-                reason: UnsupportedReason::NoComments,
-            });
+        if let Some((from, to)) = &delta.comment_change {
+            let proc = match (from, to) {
+                (None, _) => "sp_addextendedproperty",
+                (Some(_), Some(_)) => "sp_updateextendedproperty",
+                (Some(_), None) => "sp_dropextendedproperty",
+            };
+            stmts.push(ac::mssql_comment(
+                proc,
+                schema,
+                table,
+                col_name,
+                to.as_deref(),
+            ));
         }
     }
     for (edit, _) in adds {
@@ -3150,7 +3193,7 @@ mod tests {
             p.statements,
             vec![
                 "ALTER TABLE [dbo].[items] DROP COLUMN [drop_me]",
-                "EXEC sp_rename '[dbo].[items].[old_col]', 'new_col', 'COLUMN'",
+                "EXEC sp_rename N'[dbo].[items].[old_col]', N'new_col', 'COLUMN'",
                 "ALTER TABLE [dbo].[items] ALTER COLUMN [new_col] nvarchar(100) NOT NULL",
                 "ALTER TABLE [dbo].[items] ADD [added] uniqueidentifier",
             ]
@@ -3175,6 +3218,7 @@ mod tests {
         assert!(p.unsupported.is_empty());
         assert_eq!(p.statements.len(), 3, "{:#?}", p.statements);
         assert!(p.statements[0].contains("N'ALTER TABLE [dbo].[t] DROP CONSTRAINT '"));
+        assert!(!p.statements[0].contains(';'));
         assert!(p.statements[0].contains("c.name = N'it''s'"));
         assert_eq!(p.statements[1], "ALTER TABLE [dbo].[t] DROP COLUMN [it's]");
 
@@ -3186,36 +3230,65 @@ mod tests {
     }
 
     #[test]
-    fn sql_server_unsupported_default_and_comment() {
-        let cols = vec![orig("flag", "bit")];
-        let mut e = from_original(Dialect::SqlServer, MysqlFlavor::Mysql, &cols);
-        e[0].default_sql = Some("1".into());
-        e[0].comment = Some("active".into());
+    fn sql_server_changes_defaults_and_comments() {
+        let run = |c: &StructColumn, f: &dyn Fn(&mut EditColumn)| {
+            let cols = [c.clone()];
+            let mut e = from_original(Dialect::SqlServer, MysqlFlavor::Mysql, &cols);
+            f(&mut e[0]);
+            let flavor = MysqlFlavor::Mysql;
+            let p = plan(Dialect::SqlServer, flavor, "dbo", "t", &cols, &e, &bracket).unwrap();
+            assert!(p.unsupported.is_empty());
+            p.statements
+        };
+        let plain = orig("flag", "int");
+        let mut full = orig("flag", "int");
+        full.default = Some("0".into());
+        full.comment = Some("old".into());
 
-        let p = plan(
-            Dialect::SqlServer,
-            MysqlFlavor::Mysql,
-            "dbo",
-            "items",
-            &cols,
-            &e,
-            &bracket,
-        )
-        .unwrap();
-        assert!(p.statements.is_empty());
+        // None yet: a plain ADD, after the change of type.
+        let s = run(&plain, &|e| {
+            e.default_sql = Some("1".into());
+            e.type_sql = "bigint".into();
+            e.comment = Some("it's on".into());
+        });
+        assert_eq!(s.len(), 3, "{s:#?}");
         assert_eq!(
-            p.unsupported,
-            vec![
-                Unsupported {
-                    column: "flag".into(),
-                    reason: UnsupportedReason::SqlServerDefault,
-                },
-                Unsupported {
-                    column: "flag".into(),
-                    reason: UnsupportedReason::NoComments,
-                },
-            ]
+            s[0],
+            "ALTER TABLE [dbo].[t] ALTER COLUMN [flag] bigint NULL"
         );
+        assert_eq!(s[1], "ALTER TABLE [dbo].[t] ADD DEFAULT 1 FOR [flag]");
+        assert!(s[2].starts_with("EXEC sys.sp_addextendedproperty "));
+        assert!(s[2].contains("@value = N'it''s on'") && s[2].contains("@level2name = N'flag'"));
+
+        // One that is there is replaced under its name; the new column name is used.
+        let s = run(&full, &|e| {
+            e.name = "on".into();
+            e.default_sql = Some("'a'".into());
+            e.comment = Some("new".into());
+        });
+        assert_eq!(s.len(), 3, "{s:#?}");
+        assert!(s[0].starts_with("EXEC sp_rename "));
+        assert!(s[1].contains("c.name = N'on'") && s[1].contains("DROP CONSTRAINT"));
+        assert!(s[1].ends_with(
+            "SET @sql0 = N'ALTER TABLE [dbo].[t] ADD CONSTRAINT ' + QUOTENAME(@df0) + N' DEFAULT ''a'' FOR [on]'\nEXEC(@sql0)"
+        ));
+        assert!(s[2].starts_with("EXEC sys.sp_updateextendedproperty "));
+
+        // Taken away.
+        let s = run(&full, &|e| {
+            e.default_sql = None;
+            e.comment = Some(" ".into());
+        });
+        assert_eq!(s.len(), 2, "{s:#?}");
+        assert!(s[0].contains("DROP CONSTRAINT") && !s[0].contains("ADD CONSTRAINT"));
+        assert!(s[1].starts_with("EXEC sys.sp_dropextendedproperty ") && !s[1].contains("@value"));
+
+        // A change of type alone keeps the default: off, ALTER, back on.
+        let s = run(&full, &|e| e.type_sql = "bigint".into());
+        assert_eq!(s.len(), 1, "{s:#?}");
+        let at = |x: &str| s[0].find(x).unwrap();
+        assert!(at("DROP CONSTRAINT") < at("ALTER COLUMN"));
+        assert!(at("ALTER COLUMN") < at("DEFAULT 0 FOR [flag]"));
     }
 
     #[test]
@@ -3237,8 +3310,8 @@ mod tests {
         assert_eq!(
             p_chain.statements,
             vec![
-                "EXEC sp_rename '[dbo].[t].[b]', 'c', 'COLUMN'",
-                "EXEC sp_rename '[dbo].[t].[a]', 'b', 'COLUMN'",
+                "EXEC sp_rename N'[dbo].[t].[b]', N'c', 'COLUMN'",
+                "EXEC sp_rename N'[dbo].[t].[a]', N'b', 'COLUMN'",
             ]
         );
 
@@ -3258,9 +3331,9 @@ mod tests {
         assert_eq!(
             p_swap.statements,
             vec![
-                "EXEC sp_rename '[dbo].[t].[a]', '__locus_tmp_0', 'COLUMN'",
-                "EXEC sp_rename '[dbo].[t].[b]', 'a', 'COLUMN'",
-                "EXEC sp_rename '[dbo].[t].[__locus_tmp_0]', 'b', 'COLUMN'",
+                "EXEC sp_rename N'[dbo].[t].[a]', N'__locus_tmp_0', 'COLUMN'",
+                "EXEC sp_rename N'[dbo].[t].[b]', N'a', 'COLUMN'",
+                "EXEC sp_rename N'[dbo].[t].[__locus_tmp_0]', N'b', 'COLUMN'",
             ]
         );
     }

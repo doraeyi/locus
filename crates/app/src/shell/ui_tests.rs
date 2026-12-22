@@ -213,7 +213,7 @@ pub(crate) fn locus(
             l.spaces[0].connections = space;
             l.sync_space_conns(0, cx);
             let tab = l.active_tab(cx);
-            l.set_tab_connection(tab, active, cx);
+            l.set_tab_connection(tab, active, window, cx);
             l
         })
     });
@@ -921,6 +921,130 @@ fn clicking_a_connection_switches_a_query_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn switching_the_connection_clears_the_old_result(cx: &mut TestAppContext) {
+    let (h, l) = three_conns(cx);
+    let tab = cx.update(|cx| l.read(cx).active_tab(cx));
+    tab.update(cx, |t, cx| {
+        t.has_run = true;
+        t.last_sql = "SELECT 1".into();
+        t.out.rows_total = 7;
+        t.out.echoes.push("old".into());
+        t.status.update(cx, |s, _| {
+            s.rows = 7;
+            s.phase = locus_core::query::status::Phase::Done;
+        });
+    });
+    // Its own connection: nothing changes.
+    click_conn(cx, h, 0);
+    assert!(tab.read_with(cx, |t, _| t.has_run));
+    click_conn(cx, h, 1);
+    tab.read_with(cx, |t, cx| {
+        assert_eq!(t.conn_id.as_deref(), Some("b"));
+        assert!(!t.has_run && t.last_sql.is_empty() && t.out.echoes.is_empty());
+        assert_eq!((t.out.rows_total, t.status.read(cx).rows), (0, 0));
+        let sql = t.editor.read(cx).state.read(cx).value().to_string();
+        assert_eq!(sql, "SELECT 1;", "the text stays");
+    });
+}
+
+#[gpui_kit::test]
+fn a_redis_connection_offers_no_diagram(cx: &mut TestAppContext) {
+    let (h, _l) = three_conns(cx);
+    let has_diagram = |cx: &mut TestAppContext, i: usize| {
+        in_window(cx, h, |w, cx| w.right_click(("conn", i), cx));
+        frame(cx, h);
+        let found = in_window(cx, h, |w, _| {
+            assert!(
+                !text_named(w, &t!("sidebar.edit")).is_empty(),
+                "menu is open"
+            );
+            !text_named(w, &t!("erv3.conn_open")).is_empty()
+        });
+        cx.simulate_keystrokes(h, "escape");
+        frame(cx, h);
+        found
+    };
+    assert!(has_diagram(cx, 0));
+    assert!(!has_diagram(cx, 2));
+}
+
+/// Whatever the width, the items of the status bar stay apart and inside it.
+#[gpui_kit::test]
+fn status_bar_items_never_overlap(cx: &mut TestAppContext) {
+    for (w, panel) in [
+        (1600., false),
+        (1300., true),
+        (1100., true),
+        (900., true),
+        (720., false),
+        (720., true),
+    ] {
+        let mut c = sqlite("a", "first", Env::Dev);
+        c.kind = DbKind::Mysql;
+        c.host = "127.0.0.1".into();
+        c.port = 1;
+        c.database = Some("a_database_with_quite_a_long_name_for_a_bar".into());
+        let (h, l) = locus(cx, w, vec![c], &["a"], Some("a"));
+        in_window(cx, h, |_, cx| {
+            l.update(cx, |l, cx| {
+                l.set_right_panel(panel.then_some(RightPanel::Schema), cx);
+                let tab = l.active_tab(cx);
+                tab.read(cx).status.clone().update(cx, |s, cx| {
+                    s.rows = 1_234_567;
+                    s.phase = locus_core::query::status::Phase::Failed;
+                    cx.notify();
+                });
+            })
+        });
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+        in_window(cx, h, |win, _| {
+            let dump = crate::shell::ui_inspect::dump(win).to_string();
+            let bar = crate::shell::ui_inspect::bounds(win, "status-bar");
+            let ids = [
+                "status-conn",
+                "status-caret",
+                "status-run",
+                "status-limit",
+                "status-space",
+            ];
+            let items: Vec<_> = ids
+                .into_iter()
+                .filter(|id| dump.contains(*id))
+                .map(|id| (id, crate::shell::ui_inspect::bounds(win, id)))
+                .collect();
+            assert!(items.len() >= 3, "{w}: {items:?}");
+            for p in items.windows(2) {
+                let gap = f32::from(p[1].1.left() - p[0].1.right());
+                assert!(gap >= 0., "{w} {panel}: {p:?}");
+            }
+            let last = items.last().unwrap().1;
+            assert!(
+                last.right() <= bar.right(),
+                "{w} {panel}: {last:?} in {bar:?}"
+            );
+            if w > 1500. {
+                assert_eq!(items.len(), ids.len());
+            }
+        });
+    }
+}
+
+/// The gutter hides the text that scrolls under it.
+#[gpui_kit::test]
+fn the_editor_gutter_is_opaque_and_looks_like_the_card(cx: &mut TestAppContext) {
+    let (h, l) = three_conns(cx);
+    frame(cx, h);
+    cx.update(|cx| {
+        let card = crate::shell::style::card_bg(l.read(cx).space().look(), cx);
+        let gutter = cx.theme().highlight_theme.style.editor_gutter_background;
+        assert_eq!(gutter, Some(card));
+        assert_eq!(card.a, 1.);
+    });
+}
+
+#[gpui_kit::test]
 fn a_redis_tab_keeps_its_connection_when_another_is_clicked(cx: &mut TestAppContext) {
     let (h, l) = three_conns(cx);
     let query = front(&l, cx).0;
@@ -959,7 +1083,7 @@ fn tabs_read_from_a_connection_cannot_be_pointed_at_another(cx: &mut TestAppCont
     cx.update_window(h, |_, window, cx| {
         l.update(cx, |l, cx| {
             let query = l.active_tab(cx);
-            l.set_tab_connection(query.clone(), Some("r".into()), cx);
+            l.set_tab_connection(query.clone(), Some("r".into()), window, cx);
             assert_eq!(query.read(cx).conn_id.as_deref(), Some("a"), "no Redis");
 
             l.open_diagram("a".into(), "main".into(), window, cx);
@@ -971,7 +1095,7 @@ fn tabs_read_from_a_connection_cannot_be_pointed_at_another(cx: &mut TestAppCont
                 .unwrap();
             for tab in [diagram, structure, table] {
                 assert_ne!(tab.entity_id(), query.entity_id());
-                l.set_tab_connection(tab.clone(), Some("b".into()), cx);
+                l.set_tab_connection(tab.clone(), Some("b".into()), window, cx);
                 assert_eq!(tab.read(cx).conn_id.as_deref(), Some("a"));
             }
         })

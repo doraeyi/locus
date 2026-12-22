@@ -150,6 +150,33 @@ impl Fixture {
     }
 }
 
+// ---- reload ----------------------------------------------------------------------
+
+#[gpui_kit::test]
+fn reload_asks_before_it_drops_edits_of_either_part(cx: &mut TestAppContext) {
+    let f = opened(cx);
+    let asked = |cx: &mut TestAppContext| {
+        in_window(cx, f.window, |w, cx| w.click("src-reload", cx));
+        frame(cx, f.window);
+        in_window(cx, f.window, |w, _| {
+            let d = dump_to_file(w, "source-reload");
+            std::fs::read_to_string(d)
+                .unwrap()
+                .contains("st-guard-discard")
+        })
+    };
+    assert!(!asked(cx), "nothing to lose");
+    // The edits are in the part that is not shown.
+    f.type_text(cx, "CREATE OR REPLACE PACKAGE \"A\".P AS\n  x INT;\nEND;\n");
+    f.switch(cx, Part::Body);
+    assert!(asked(cx));
+    in_window(cx, f.window, |w, _| assert_clean(w, "source-reload"));
+    in_window(cx, f.window, |w, cx| w.click("st-guard-cancel", cx));
+    frame(cx, f.window);
+    f.switch(cx, Part::Spec);
+    assert!(f.text(cx).contains("x INT"));
+}
+
 // ---- restart ---------------------------------------------------------------------
 
 #[gpui_kit::test]

@@ -232,6 +232,8 @@ type results struct {
 
 	cur       *sql.Rows
 	msg       *sqlexp.ReturnMessage
+	reported  bool // the running batch gave an item
+	notice    func(before bool, text string)
 	inResult  bool // the current item is a result set
 	afterRows bool // a result set just ended: its row count is not an item
 	cols      []proto.Column
@@ -247,6 +249,8 @@ func (r *results) Columns() []proto.Column { return r.cols }
 func (r *results) Affected() uint64        { return r.affected }
 func (r *results) Err() error              { return r.err }
 
+func (r *results) OnNotice(f func(before bool, text string)) { r.notice = f }
+
 func (r *results) Close() error {
 	if r.cur != nil {
 		err := r.cur.Close()
@@ -261,6 +265,15 @@ func (r *results) fail(err error) bool {
 		r.err = located(err)
 	}
 	return false
+}
+
+// endBatch closes the batch that ran to its end. True when it is an item of
+// its own: nothing was reported for it (PRINT, SET, DDL), so it counts as a
+// statement that affected no rows, like on the other databases.
+func (r *results) endBatch() bool {
+	r.cur.Close()
+	r.cur = nil
+	return !r.reported
 }
 
 func (r *results) NextResult() bool {
@@ -285,12 +298,12 @@ func (r *results) NextResult() bool {
 			if err != nil {
 				return r.fail(err)
 			}
-			r.cur, r.afterRows = rows, false
+			r.cur, r.afterRows, r.reported = rows, false, false
 		}
 		switch m := r.msg.Message(r.ctx).(type) {
 		case sqlexp.MsgNext:
 			r.setRows()
-			r.inResult = true
+			r.inResult, r.reported = true, true
 			return true
 		case sqlexp.MsgRowsAffected:
 			if r.afterRows {
@@ -300,31 +313,42 @@ func (r *results) NextResult() bool {
 			if m.Count > 0 {
 				r.affected = uint64(m.Count)
 			}
+			r.reported = true
 			return true
 		case sqlexp.MsgNextResultSet:
 			r.afterRows = false
 			if !r.cur.NextResultSet() {
 				err := r.cur.Err()
-				r.cur.Close()
-				r.cur = nil
+				own := r.endBatch()
 				if err != nil {
 					return r.fail(err)
+				}
+				if own {
+					return true
 				}
 			}
 		case sqlexp.MsgError:
 			return r.fail(m.Error)
 		case sqlexp.MsgNotice:
-			// PRINT / informational messages: not part of the protocol yet.
+			// PRINT, RAISERROR up to severity 10 and the server's own remarks.
+			if e, ok := m.Message.(mssqldb.Error); ok && (e.Number == 5701 || e.Number == 5703) {
+				continue // "Changed database context / language", also hidden by SSMS
+			}
+			if r.notice != nil {
+				r.notice(!r.reported, m.Message.String())
+			}
 		default:
 			// The queue ended (context cancelled or connection gone).
 			err := r.cur.Err()
 			if err == nil {
 				err = r.ctx.Err()
 			}
-			r.cur.Close()
-			r.cur = nil
+			own := r.endBatch()
 			if err != nil {
 				return r.fail(err)
+			}
+			if own {
+				return true
 			}
 		}
 	}

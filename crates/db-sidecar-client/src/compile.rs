@@ -1,14 +1,14 @@
 //! Oracle: a `CREATE PACKAGE / PROCEDURE / FUNCTION / TRIGGER / TYPE` whose code
 //! has errors is stored INVALID and the server answers with the warning
-//! ORA-24344, which go-ora drops: the statement looks successful. After such a
-//! statement `ALL_ERRORS` is read on the same session and its errors end the
+//! ORA-24344, which go-ora drops: the statement looks successful. The same goes for
+//! `ALTER .. COMPILE` of a stored one. After such a statement `ALL_ERRORS` is read on the same session and its errors end the
 //! query as `Failed` with code 24344, so every caller (editor, scripts, Manual
 //! mode, MCP, Source tabs) sees them.
 
 use crate::catalog::rows_of;
 use crate::process::Proc;
 use crate::{Inner, STREAM_CAPACITY};
-use db_core::routine::{OracleUnit, oracle_unit, parse_errors};
+use db_core::routine::{OracleUnit, oracle_units, parse_errors};
 use db_core::{
     Canceller, DbError, Outcome, QueryControl, QueryEvent, QueryHandle, QueryOptions, channel,
 };
@@ -18,12 +18,13 @@ use std::time::Duration;
 /// `ALL_ERRORS` is given this long; after that the statement counts as it ended.
 const READ_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The unit `sql` creates and the text itself; `None` when there is nothing to check.
-pub(crate) fn created_unit(inner: &Inner, sql: &str) -> Option<(OracleUnit, String)> {
+/// The units `sql` compiles and the text itself; `None` when there is nothing to check.
+pub(crate) fn compiled_units(inner: &Inner, sql: &str) -> Option<(Vec<OracleUnit>, String)> {
     if inner.driver != "oracle" {
         return None;
     }
-    oracle_unit(sql).map(|u| (u, sql.to_string()))
+    let units = oracle_units(sql);
+    (!units.is_empty()).then(|| (units, sql.to_string()))
 }
 
 struct Forward(Canceller);
@@ -34,16 +35,16 @@ impl QueryControl for Forward {
     }
 }
 
-/// `h` runs the statement that creates `unit` on `session`: the same events,
+/// `h` runs the statement that compiles `units` on `session`: the same events,
 /// but a success with compile errors ends as `Failed`.
 pub(crate) fn checked(
     inner: &Arc<Inner>,
     session: u32,
     pin: Option<Arc<Proc>>,
-    unit: Option<(OracleUnit, String)>,
+    units: Option<(Vec<OracleUnit>, String)>,
     mut h: QueryHandle,
 ) -> QueryHandle {
-    let Some((unit, sql)) = unit else { return h };
+    let Some((units, sql)) = units else { return h };
     let (sink, out) = channel(STREAM_CAPACITY, Arc::new(Forward(h.canceller())));
     let inner = inner.clone();
     let rt = inner.rt.clone();
@@ -57,7 +58,7 @@ pub(crate) fn checked(
                     continue;
                 }
                 QueryEvent::Finished(Outcome::Done { rows }) => {
-                    let read = compile_error(&inner, session, pin.clone(), &unit, &sql);
+                    let read = compile_error(&inner, session, pin.clone(), &units, &sql);
                     match tokio::time::timeout(READ_TIMEOUT, read).await {
                         Ok(Some(e)) => QueryEvent::Finished(Outcome::Failed(e)),
                         _ => {
@@ -80,28 +81,40 @@ pub(crate) fn checked(
     out
 }
 
-/// The compile errors of `unit`. A read that fails says nothing about the
-/// statement, which succeeded: `None`.
+/// The compile errors of the first of `units` that has any (a body does not compile
+/// without its specification). A read that fails says nothing about the statement,
+/// which succeeded: `None`.
 async fn compile_error(
     inner: &Arc<Inner>,
     session: u32,
     pin: Option<Arc<Proc>>,
-    unit: &OracleUnit,
+    units: &[OracleUnit],
     sql: &str,
 ) -> Option<DbError> {
-    let s = unit.errors_stmt()?;
-    let h = inner
-        .clone()
-        .run_statement(session, pin, s.sql, s.params, QueryOptions::default());
-    match rows_of(h).await {
-        Ok(rows) => unit.compile_error(sql, &parse_errors(&rows)),
-        Err(e) => {
-            locus_log::warn!(
-                crate::LOG => "could not read compile errors kind={:?} code={:?}",
-                e.kind,
-                e.code
-            );
-            None
+    for unit in units {
+        let s = unit.errors_stmt()?;
+        let h = inner.clone().run_statement(
+            session,
+            pin.clone(),
+            s.sql,
+            s.params,
+            QueryOptions::default(),
+        );
+        match rows_of(h).await {
+            Ok(rows) => {
+                if let Some(e) = unit.compile_error(sql, &parse_errors(&rows)) {
+                    return Some(e);
+                }
+            }
+            Err(e) => {
+                locus_log::warn!(
+                    crate::LOG => "could not read compile errors kind={:?} code={:?}",
+                    e.kind,
+                    e.code
+                );
+                return None;
+            }
         }
     }
+    None
 }

@@ -426,8 +426,8 @@ pub(crate) fn popup_bg(cx: &App) -> Hsla {
     c
 }
 
-/// Called every frame by the shell with the active Space's look; updates the menu colour when
-/// it (or the light / dark theme under it) changed.
+/// Called every frame by the shell with the active Space's look; updates the menu colour and
+/// the editor gutter when it (or the light / dark theme under it) changed.
 pub(crate) fn set_space_look(look: Look, cx: &mut App) {
     if let Ok(mut g) = SPACE_LOOK.lock() {
         *g = Some(look);
@@ -435,5 +435,15 @@ pub(crate) fn set_space_look(look: Look, cx: &mut App) {
     let c = popup_bg(cx);
     if cx.theme().colors.popover != c {
         gpui_kit::component::Theme::update(cx, |th| th.colors.popover = c);
+    }
+    // The gutter lies over the text when the editor is scrolled sideways: it needs the
+    // card's colour, see-through line numbers would run into the text.
+    let card = Some(card_bg(look, cx));
+    if cx.theme().highlight_theme.style.editor_gutter_background != card {
+        gpui_kit::component::Theme::update(cx, |th| {
+            std::sync::Arc::make_mut(&mut th.highlight_theme)
+                .style
+                .editor_gutter_background = card;
+        });
     }
 }

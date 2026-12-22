@@ -95,6 +95,7 @@ pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
                 }
             }
             QueryEvent::Affected { rows } => *affected.get_or_insert(0) += rows,
+            QueryEvent::Notice { .. } => {}
             QueryEvent::Finished(o) => match o {
                 Outcome::Done { .. } => break,
                 Outcome::Cancelled if stopped => break,

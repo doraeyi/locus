@@ -443,6 +443,7 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
         c.drag_border = t.acc;
         c.drop_target = t.acc.opacity(0.12);
         // Editor: no fill (the card shows), a faint current line, the mockup gutter colours.
+        // The app gives the gutter the card's own colour (`style::set_space_look`).
         let mut ht = (*th.highlight_theme).clone();
         ht.style.editor_background = Some(none);
         ht.style.editor_gutter_background = Some(none);

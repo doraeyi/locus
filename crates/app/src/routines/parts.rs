@@ -125,7 +125,7 @@ impl QueryTab {
     }
 
     /// Unsaved edits in the part shown or in the hidden one.
-    fn any_part_dirty(&self, cx: &App) -> bool {
+    pub(super) fn any_part_dirty(&self, cx: &App) -> bool {
         self.routine
             .as_ref()
             .is_some_and(|s| s.hidden_dirty() || s.is_dirty(s.part, &self.editor_text(cx)))

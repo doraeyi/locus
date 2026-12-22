@@ -163,6 +163,8 @@ impl Locus {
         Some(
             h_flex()
                 .id("status-git")
+                .test_support()
+                .flex_none()
                 .gap(px(S3))
                 .items_center()
                 .cursor_pointer()
@@ -174,7 +176,7 @@ impl Locus {
                         .size(px(12.))
                         .text_color(t.tx3),
                 )
-                .child(text)
+                .child(div().max_w(px(220.)).truncate().child(text))
                 .on_click(
                     cx.listener(|this, _, _, cx| this.set_right_panel(Some(RightPanel::Git), cx)),
                 )

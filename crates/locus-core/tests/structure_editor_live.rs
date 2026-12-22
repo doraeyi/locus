@@ -1,8 +1,9 @@
-//! Live structure-editor tests against MySQL 8.4, MariaDB 11.8, and PostgreSQL 17.
+//! Live structure-editor tests against MySQL 8.4, MariaDB 11.8, PostgreSQL 17 and SQL Server.
 //!
 //! Environment variables (reusing the repo conventions):
 //! - MySQL 8.4: `MYSQL_TEST_DSN` (or `BENCH_DSN` if it points to MySQL)
 //! - MariaDB 11.8: `MARIADB_TEST_DSN` (or `BENCH_DSN` if it points to MariaDB)
+//! - SQL Server 2012+: `MSSQL_TEST_HOST`, `MSSQL_TEST_PORT`, `MSSQL_TEST_USER`, `MSSQL_TEST_PASSWORD`
 //! - PostgreSQL 17: `PG_TEST_PASSWORD`, `PG_TEST_HOST`, `PG_TEST_PORT`, `PG_TEST_USER`,
 //!   `PG_TEST_DB`, `PG_TEST_TLS`
 //!
@@ -881,4 +882,130 @@ async fn postgres_17_extension_and_user_types_live() {
             exec_all(&*d, &[format!("DROP EXTENSION IF EXISTS {}", quote(ext))]).await;
         }
     }
+}
+
+async fn connect_mssql(database: &str) -> Option<Arc<DriverHandle>> {
+    let host = std::env::var("MSSQL_TEST_HOST").ok()?;
+    let user = std::env::var("MSSQL_TEST_USER").ok()?;
+    let password = std::env::var("MSSQL_TEST_PASSWORD").ok()?;
+    let port = std::env::var("MSSQL_TEST_PORT").ok();
+    // Any DSN will do for the fields a server connection has.
+    let (mut c, _) = parse_dsn("mysql://u:p@h:1/d").expect("a DSN");
+    c.kind = DbKind::SqlServer;
+    c.host = host;
+    c.port = port.and_then(|p| p.parse().ok()).unwrap_or(1433);
+    c.user = user;
+    c.database = Some(database.into());
+    c.tls = Tls::Unverified;
+    let rt = tokio::runtime::Handle::current();
+    let d = DriverHandle::connect(&rt, &c, password, Default::default()).await;
+    Some(Arc::new(d.expect("connect to SQL Server")))
+}
+
+/// Writes only its own table `dbo.[wb alter]]t]` in `tempdb`.
+#[tokio::test]
+async fn sql_server_defaults_and_comments() {
+    let Some(d) = connect_mssql("tempdb").await else {
+        eprintln!("skipped: MSSQL_TEST_* is not set");
+        return;
+    };
+    const TABLE: &str = "wb alter]t";
+    let drop = ["DROP TABLE IF EXISTS dbo.[wb alter]]t]".to_string()];
+    exec_all(&*d, &drop).await;
+    exec_all(
+        &*d,
+        &["CREATE TABLE dbo.[wb alter]]t] (id int NOT NULL, \
+           [it's] int NOT NULL CONSTRAINT df_mine DEFAULT 1, plain varchar(10) NULL, \
+           gone int NULL DEFAULT 5, twice AS (id * 2)); INSERT dbo.[wb alter]]t] (id) VALUES (1)"
+            .to_string()],
+    )
+    .await;
+    // Applies `edit` to what the server has now and returns the columns after it.
+    let step = async |edit: &dyn Fn(&mut Vec<EditColumn>)| {
+        let read = async || {
+            let c = d.catalog().expect("a catalog");
+            c.structure("dbo", TABLE, 100).await.unwrap().columns
+        };
+        let cols = read().await;
+        let caps = MysqlCaps::from_version(None);
+        let mut e = alter_columns::from_original(Dialect::SqlServer, caps.flavor, &cols);
+        edit(&mut e);
+        let quote = |n: &str| d.quote_identifier(n);
+        let p =
+            alter_columns::plan(Dialect::SqlServer, caps, "dbo", TABLE, &cols, &e, &quote).unwrap();
+        assert!(p.unsupported.is_empty(), "{:?}", p.unsupported);
+        exec_all(&*d, &p.statements).await;
+        let after = read().await;
+        // Nothing left to do: what was typed is what the server has.
+        let mut again = alter_columns::from_original(Dialect::SqlServer, caps.flavor, &after);
+        again.retain(|c| !c.deleted);
+        assert!(alter_columns::diff(Dialect::SqlServer, caps.flavor, &after, &again).is_empty());
+        after
+    };
+    let names = async || {
+        query_rows(
+            &*d,
+            "SELECT name FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID('dbo.[wb alter]]t]') ORDER BY name",
+        )
+        .await
+        .into_iter()
+        .map(|r| r[0].clone().unwrap_or_default())
+        .collect::<Vec<_>>()
+    };
+
+    // Rename, new type and a kept default; a default and a comment where none was; a drop.
+    let c = step(&|e| {
+        e[1].name = "學生 [x]".into();
+        e[1].type_sql = "bigint".into();
+        e[1].nullable = true;
+        e[2].default_sql = Some("'it''s'".into());
+        e[2].comment = Some("註解 it's".into());
+        e[3].deleted = true;
+        e[4].comment = Some("computed".into());
+    })
+    .await;
+    assert_eq!(c.len(), 4);
+    assert_eq!(
+        (c[1].name.as_str(), c[1].type_name.as_str()),
+        ("學生 [x]", "bigint")
+    );
+    assert!(c[1].nullable);
+    assert_eq!(c[1].default.as_deref(), Some("1"));
+    assert!(
+        names().await.contains(&"df_mine".to_string()),
+        "keeps its name"
+    );
+    assert_eq!(c[2].default.as_deref(), Some("'it''s'"));
+    assert_eq!(c[2].comment.as_deref(), Some("註解 it's"));
+    assert_eq!(c[3].comment.as_deref(), Some("computed"));
+
+    // Both changed, and a column added with both.
+    let c = step(&|e| {
+        e[1].default_sql = Some("7".into());
+        e[1].nullable = false;
+        e[2].comment = Some("other".into());
+        let mut new = e[2].clone();
+        new.origin = None;
+        new.name = "added".into();
+        e.push(new);
+    })
+    .await;
+    assert_eq!(c[1].default.as_deref(), Some("7"));
+    assert!(!c[1].nullable);
+    assert!(names().await.contains(&"df_mine".to_string()));
+    assert_eq!(c[2].comment.as_deref(), Some("other"));
+    assert_eq!(c[4].name, "added");
+    assert_eq!(c[4].comment.as_deref(), Some("other"));
+    assert_eq!(c[4].default.as_deref(), Some("'it''s'"));
+
+    // Only NOT NULL <-> NULL on a column with a default; both taken away elsewhere.
+    let c = step(&|e| {
+        e[1].nullable = true;
+        e[2].default_sql = None;
+        e[2].comment = None;
+    })
+    .await;
+    assert!(c[1].nullable && c[1].default.as_deref() == Some("7"));
+    assert_eq!((&c[2].default, &c[2].comment), (&None, &None));
+    exec_all(&*d, &drop).await;
 }

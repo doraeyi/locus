@@ -80,6 +80,26 @@ impl Locus {
         .detach();
     }
 
+    /// Reload was clicked: unsaved edits in either part are given up only when the user agrees.
+    pub(crate) fn request_reload_source(
+        &mut self,
+        tab: Entity<QueryTab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !tab.read(cx).any_part_dirty(cx) {
+            return self.reload_source(tab, window, cx);
+        }
+        let name = tab.read(cx).display_title(cx);
+        self.confirm_discard(
+            t!("routines.reload_title").into_owned(),
+            t!("routines.reload_body", name = name).into_owned(),
+            Rc::new(move |wb, window, cx| wb.reload_source(tab.clone(), window, cx)),
+            window,
+            cx,
+        );
+    }
+
     /// Reload: the server's source replaces both parts (unsaved edits are lost).
     pub(crate) fn reload_source(
         &mut self,

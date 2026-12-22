@@ -71,11 +71,12 @@ impl Locus {
             .child(
                 // Width probe: re-render only when a breakpoint is crossed.
                 canvas(
-                    move |bounds, _, cx| {
+                    move |bounds, window, cx| {
                         let w = f32::from(bounds.size.width);
                         let old = probe.replace(w);
                         if head_bucket(old) != head_bucket(w) {
-                            cx.notify(me_id);
+                            // A notify while drawing is lost.
+                            window.defer(cx, move |_, cx| cx.notify(me_id));
                         }
                     },
                     |_, _, _, _| {},

@@ -1529,6 +1529,28 @@ mod tests {
         });
     }
 
+    #[gpui_kit::test]
+    fn layout_sweep_printed_text(cx: &mut TestAppContext) {
+        use crate::query::tab::{Message, MsgKind};
+        sweep_after(cx, "messages-printed", |l, _, cx| {
+            l.active_tab(cx).update(cx, |t, cx| {
+                t.has_run = true;
+                for index in 0..2 {
+                    t.out.messages.push(Message {
+                        index,
+                        sql: Some("PRINT 'x'".into()),
+                        kind: MsgKind::Affected(0),
+                        elapsed: Default::default(),
+                    });
+                    t.out
+                        .push_notice(format!("line 1\n{}", "long ".repeat(80)), false, false);
+                }
+                t.out.notices_dropped = 3;
+                cx.notify();
+            });
+        });
+    }
+
     /// Opens a screen with `act` and checks that each (field, button beside it) pair is a
     /// 28 px field centred on its button.
     fn assert_fields_beside_buttons(

@@ -86,7 +86,7 @@ impl Locus {
             return self.new_tab_on(Some(id), window, cx);
         }
         if !own {
-            return self.set_tab_connection(tab, Some(id), cx);
+            return self.set_tab_connection(tab, Some(id), window, cx);
         }
         let open = self.space().tabs.iter().rev().find_map(|t| {
             let t = t.read(cx);
@@ -171,7 +171,7 @@ impl Locus {
                         this.add_conn_to_space(&c.id, cx);
                         let tab = this.active_tab(cx);
                         if tab.read(cx).conn_id.is_none() {
-                            this.set_tab_connection(tab, Some(c.id.clone()), cx);
+                            this.set_tab_connection(tab, Some(c.id.clone()), window, cx);
                         }
                     }
                     for i in 0..this.spaces.len() {
@@ -185,7 +185,7 @@ impl Locus {
                     this.add_conn_to_space(id, cx);
                     let tab = this.active_tab(cx);
                     if tab.read(cx).conn_id.is_none() {
-                        this.set_tab_connection(tab, Some(id.clone()), cx);
+                        this.set_tab_connection(tab, Some(id.clone()), window, cx);
                     }
                     this.form = None;
                     window.close_dialog(cx);

@@ -149,6 +149,7 @@ msg:
   truncated: "达到行数上限，截断于 %{n} 行"
   cancelled: "在 %{n} 后取消"
   rows_kept: "保留 %{n}"
+  notices_dropped: "另有 %{n} 条输出未显示"
 grid:
   "null": "NULL"
   empty: 执行查询后，结果会显示在这里。
@@ -462,6 +463,8 @@ shell:
   new_query_here: 在此连接新建查询
   conn_options: 连接选项
   use_in_tab: 用于当前标签页
+  switch_title: "有未应用的数据修改"
+  switch_body: "切换连接会清除此标签页当前的查询结果，其中还有未应用的修改。要放弃这些修改并切换吗？"
   conn_idle: 空闲 — 点击连接
   conn_retry: 连接失败 — 点击重试
   filter_tabs: 筛选标签页
@@ -918,6 +921,8 @@ routines:
   original_tab: "%{name}（原定义）"
   conflict_title: "服务器上已被修改"
   conflict_body: "自从你打开后，有人在服务器上修改了这个对象。重新加载会丢失你的修改；覆盖会用你的版本替换对方的版本。"
+  reload_title: "重新加载会放弃你的修改"
+  reload_body: "“%{name}”有尚未保存到数据库的修改。重新加载会用服务器上的版本替换，要放弃这些修改吗？"
   drop_create_title: "以 DROP + CREATE 保存？"
   drop_create_body: "MySQL 无法直接替换这个对象：会先删除旧的，再创建你的版本。若服务器拒绝你的版本，Locus 会重新创建原来的定义。期间对象会短暂不存在，且只授予这个例程的 EXECUTE 权限会丢失。"
 
@@ -1079,7 +1084,6 @@ structure:
   warn_change_type: "将字段“%{col}”从 %{from} 改为 %{to} 可能导致数据截断或丢失。"
   unsup_needs_rebuild: "SQLite 无法在不重建表的情况下更改列属性（%{what}）。"
   unsup_no_comments: 此数据库引擎不支持字段注释。
-  unsup_sqlserver_default: SQL Server 更改默认值需要命名约束 DDL。
   unsup_generated: 生成列无法在此修改。
   err_no_name: 请输入字段名称。
   err_no_type: 请输入数据类型。

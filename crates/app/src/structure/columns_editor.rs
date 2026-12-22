@@ -324,23 +324,16 @@ impl ColumnsEditor {
             }
         }
 
-        if is_existing && self.dialect == Dialect::SqlServer {
-            if field != ColField::Name && orig.is_some_and(|c| c.extra.is_some()) {
-                return Some(unsupported_text(&UnsupportedReason::GeneratedColumn));
-            }
-            match field {
-                ColField::Default => {
-                    return Some(unsupported_text(&UnsupportedReason::SqlServerDefault));
-                }
-                ColField::Comment => return Some(unsupported_text(&UnsupportedReason::NoComments)),
-                _ => {}
-            }
+        if is_existing
+            && self.dialect == Dialect::SqlServer
+            && !matches!(field, ColField::Name | ColField::Comment)
+            && orig.is_some_and(|c| c.extra.is_some())
+        {
+            return Some(unsupported_text(&UnsupportedReason::GeneratedColumn));
         }
 
-        // Newly added SQLite / SQL Server columns do not support comments either.
-        if field == ColField::Comment
-            && matches!(self.dialect, Dialect::Sqlite | Dialect::SqlServer)
-        {
+        // Newly added SQLite columns do not support comments either.
+        if field == ColField::Comment && self.dialect == Dialect::Sqlite {
             return Some(unsupported_text(&UnsupportedReason::NoComments));
         }
 
@@ -348,8 +341,7 @@ impl ColumnsEditor {
         for reason in plan_unsupported {
             let matches_field = matches!(
                 (reason, field),
-                (UnsupportedReason::SqlServerDefault, ColField::Default)
-                    | (UnsupportedReason::NoComments, ColField::Comment)
+                (UnsupportedReason::NoComments, ColField::Comment)
                     | (UnsupportedReason::GeneratedColumn, _)
             ) || matches!(
                 (reason, field),
@@ -532,7 +524,6 @@ pub(crate) fn unsupported_text(r: &UnsupportedReason) -> String {
             t!("structure.unsup_needs_rebuild", what = what.clone()).into_owned()
         }
         UnsupportedReason::NoComments => t!("structure.unsup_no_comments").into_owned(),
-        UnsupportedReason::SqlServerDefault => t!("structure.unsup_sqlserver_default").into_owned(),
         UnsupportedReason::GeneratedColumn => t!("structure.unsup_generated").into_owned(),
     }
 }
@@ -647,19 +638,17 @@ mod tests {
                 .is_some()
         );
 
-        ed.reseed(Dialect::SqlServer, &st(vec![col("x", "int")]));
-        assert!(
-            ed.disabled_reason(&ed.rows[0], ColField::Type, &[])
-                .is_none()
-        );
-        assert!(
-            ed.disabled_reason(&ed.rows[0], ColField::Default, &[])
-                .is_some()
-        );
-        assert!(
-            ed.disabled_reason(&ed.rows[0], ColField::Comment, &[])
-                .is_some()
-        );
+        let computed = StructColumn {
+            extra: Some("AS ([x]+(1))".into()),
+            ..col("y", "int")
+        };
+        ed.reseed(Dialect::SqlServer, &st(vec![col("x", "int"), computed]));
+        let off = |r: usize, f| ed.disabled_reason(&ed.rows[r], f, &[]).is_some();
+        for f in [ColField::Type, ColField::Default, ColField::Comment] {
+            assert!(!off(0, f));
+        }
+        assert!(off(1, ColField::Type) && off(1, ColField::Default));
+        assert!(!off(1, ColField::Name) && !off(1, ColField::Comment));
 
         let gen_col = StructColumn {
             extra: Some("VIRTUAL GENERATED".into()),

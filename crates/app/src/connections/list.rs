@@ -197,14 +197,17 @@ impl Locus {
                     })),
                 ));
             }
-            let c = cid.clone();
-            menu = menu.item(item(
-                t!("erv3.conn_open").into_owned(),
-                Some("schema"),
-                act(Box::new(move |this, w, cx| {
-                    this.open_conn_diagram(c.clone(), w, cx)
-                })),
-            ));
+            // Redis has no schema to draw.
+            if locus_core::connection::engine::spec(redis_kind).is_sql {
+                let c = cid.clone();
+                menu = menu.item(item(
+                    t!("erv3.conn_open").into_owned(),
+                    Some("schema"),
+                    act(Box::new(move |this, w, cx| {
+                        this.open_conn_diagram(c.clone(), w, cx)
+                    })),
+                ));
+            }
             if !locus_core::connection::engine::spec(redis_kind).uses_file_path {
                 menu = Self::activity_menu_item(menu, &cid, &me);
             }

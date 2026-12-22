@@ -175,6 +175,18 @@ async fn execute_alter_plan(driver: &DriverHandle, plan: &Plan) -> Result<bool, 
     Ok(false)
 }
 
+/// A planned column change for the confirmation. SQL Server needs batches (`DECLARE ..`)
+/// and procedures (`EXEC sp_rename ..`) for some: they alter the table all the same.
+fn classify_change(sql: &str) -> locus_core::query::types::Classified {
+    let mut c = locus_core::query::types::classify(sql);
+    if matches!(c.keyword.as_str(), "DECLARE" | "EXEC") {
+        c.kind = locus_core::query::types::StatementKind::Ddl;
+        c.keyword = "ALTER".into();
+        c.writes = true;
+    }
+    c
+}
+
 impl Locus {
     /// Opens (or shows) the Structure tab of a table or view.
     pub(crate) fn open_structure(
@@ -424,46 +436,59 @@ impl Locus {
             .as_ref()
             .map(|s| s.r.table.clone())
             .unwrap_or_default();
+        self.confirm_discard(
+            t!("structure.unsaved_title").into_owned(),
+            t!("structure.unsaved_body", table = table).into_owned(),
+            on_discard,
+            window,
+            cx,
+        );
+    }
+
+    /// Asks before unsaved work is thrown away; `on_discard` runs when the user agrees.
+    pub(crate) fn confirm_discard(
+        &mut self,
+        title: String,
+        body: String,
+        on_discard: crate::prod::Cont,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let me = cx.entity().downgrade();
         window.open_pop_dialog(cx, move |dialog, _, _| {
             let me = me.clone();
             let on_discard = on_discard.clone();
-            dialog
-                .title(t!("structure.unsaved_title").to_string())
-                .w(px(scale::W_DLG_S))
-                .child(
-                    v_flex()
-                        .gap(px(scale::S5))
-                        .child(
-                            div()
-                                .text_size(px(scale::TX_BASE))
-                                .whitespace_normal()
-                                .child(
-                                    t!("structure.unsaved_body", table = table.clone()).to_string(),
-                                ),
-                        )
-                        .child(
-                            h_flex()
-                                .gap(px(scale::S4))
-                                .items_center()
-                                .child(div().flex_1())
-                                .child(
-                                    btn::secondary("st-guard-cancel")
-                                        .label(t!("common.cancel").to_string())
-                                        .on_click(|_, window, cx| window.close_dialog(cx)),
-                                )
-                                .child(
-                                    btn::danger("st-guard-discard")
-                                        .label(t!("structure.discard").to_string())
-                                        .on_click(move |_, window, cx| {
-                                            window.close_dialog(cx);
-                                            let _ = me.update(cx, |this, cx| {
-                                                on_discard(this, window, cx);
-                                            });
-                                        }),
-                                ),
-                        ),
-                )
+            dialog.title(title.clone()).w(px(scale::W_DLG_S)).child(
+                v_flex()
+                    .gap(px(scale::S5))
+                    .child(
+                        div()
+                            .text_size(px(scale::TX_BASE))
+                            .whitespace_normal()
+                            .child(body.clone()),
+                    )
+                    .child(
+                        h_flex()
+                            .gap(px(scale::S4))
+                            .items_center()
+                            .child(div().flex_1())
+                            .child(
+                                btn::secondary("st-guard-cancel")
+                                    .label(t!("common.cancel").to_string())
+                                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                            )
+                            .child(
+                                btn::danger("st-guard-discard")
+                                    .label(t!("structure.discard").to_string())
+                                    .on_click(move |_, window, cx| {
+                                        window.close_dialog(cx);
+                                        let _ = me.update(cx, |this, cx| {
+                                            on_discard(this, window, cx);
+                                        });
+                                    }),
+                            ),
+                    ),
+            )
         });
     }
 
@@ -682,7 +707,7 @@ impl Locus {
             return;
         };
         let preview = plan.statements.join(";\n");
-        let classified = Self::classify_run(&preview);
+        let classified = plan.statements.iter().map(|s| classify_change(s)).collect();
         let go: crate::prod::Cont = Rc::new(move |wb, window, cx| {
             wb.run_alter_columns(r.clone(), tab.clone(), plan.clone(), window, cx)
         });
@@ -715,6 +740,11 @@ impl Locus {
             let res = execute_alter_plan(&driver, &plan).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.after_run(&r.conn_id, cx);
+                // Outside a transaction the statements before a failed one stay.
+                if res.is_ok() || !plan.transactional {
+                    this.objects
+                        .update(cx, |o, cx| o.refresh_after_ddl(&r.conn_id, cx));
+                }
                 match res {
                     Ok(atomic) => {
                         let msg = if plan.transactional && !atomic {

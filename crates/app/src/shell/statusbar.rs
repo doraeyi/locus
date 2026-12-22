@@ -3,6 +3,14 @@
 use super::*;
 use crate::ui::menu::Tick;
 
+/// Below each of these widths the bar leaves out more, the least needed first.
+const STEPS: [f32; 5] = [980., 800., 640., 500., 360.];
+
+/// How many of [`STEPS`] a bar `w` wide is below (0 before the first layout).
+pub(crate) fn steps(w: f32) -> usize {
+    STEPS.iter().filter(|s| w > 0. && w < **s).count()
+}
+
 impl Locus {
     pub(crate) fn render_status_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -14,7 +22,14 @@ impl Locus {
             return self.render_structure_footer(cx);
         }
         let conn = self.active_conn(cx).cloned();
-        let left = self.status_connection(conn.as_ref(), cx);
+        let narrow = steps(self.card_head_w.get());
+        let left = self
+            .status_connection(conn.as_ref(), narrow < 2, cx)
+            .id("status-conn")
+            .test_support()
+            // Gives way long before the run state on the right does.
+            .flex_shrink(8.)
+            .overflow_hidden();
         let tr = tab.read(cx);
         let mono = cx.theme().mono_font_family.clone();
         let s = self.space();
@@ -26,8 +41,15 @@ impl Locus {
         // S8: caret, encoding, status and row limit only mean something for an editor tab with a connection.
         let editor_info = conn.is_some() && tr.pageslot.kind.is_none();
         let col = s.accent(cx);
+        let space = t!(
+            "shell.space_unsaved",
+            space = s.name.clone(),
+            n = unsaved.to_string()
+        )
+        .into_owned();
         h_flex()
             .id("status-bar")
+            .test_support()
             .flex_none()
             .h(px(scale::H_BAR))
             .px(px(scale::S5))
@@ -45,39 +67,63 @@ impl Locus {
             .when(editor_info, |h| {
                 h.child(
                     div()
+                        .id("status-caret")
+                        .test_support()
+                        .flex_none()
                         .text_size(px(scale::TX_XS))
                         .font_family(mono.clone())
                         .child(tr.caret.clone()),
                 )
             })
-            .when(editor_info, |h| {
+            .when(editor_info && narrow < 1, |h| {
                 h.child(
                     div()
+                        .flex_none()
                         .text_size(px(scale::TX_XS))
                         .font_family(mono)
                         .child("UTF-8"),
                 )
             })
-            .when(editor_info, |h| h.child(tr.status.clone()))
-            .when(editor_info, |h| {
-                h.child(div().text_color(t.tx3).child(limit))
+            .when(editor_info && narrow < 5, |h| {
+                h.child(
+                    div()
+                        .id("status-run")
+                        .test_support()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .child(tr.status.clone()),
+                )
             })
-            .children(self.render_mcp_status(cx))
-            .children(self.git_status_item(cx))
-            .children(self.update_hint(col, cx))
+            .when(editor_info && narrow < 4, |h| {
+                h.child(
+                    div()
+                        .id("status-limit")
+                        .test_support()
+                        .flex_none()
+                        .text_color(t.tx3)
+                        .child(limit),
+                )
+            })
+            .when(narrow < 4, |h| h.children(self.render_mcp_status(cx)))
+            .when(narrow < 3, |h| {
+                h.children(self.git_status_item(cx))
+                    .children(self.update_hint(col, cx))
+            })
             .child(
                 h_flex()
+                    .id("status-space")
+                    .test_support()
+                    .flex_none()
                     .gap(px(scale::S3))
                     .items_center()
                     .child(div().size(px(6.)).rounded_full().bg(col))
-                    .child(
-                        t!(
-                            "shell.space_unsaved",
-                            space = s.name.clone(),
-                            n = unsaved.to_string()
-                        )
-                        .into_owned(),
-                    ),
+                    .map(|h| {
+                        if narrow < 1 {
+                            h.child(space)
+                        } else {
+                            h.tooltip(tip(space))
+                        }
+                    }),
             )
             .into_any_element()
     }
@@ -101,6 +147,7 @@ impl Locus {
         Some(
             h_flex()
                 .id("status-update")
+                .flex_none()
                 .gap(px(scale::S3))
                 .items_center()
                 .cursor_pointer()
@@ -119,7 +166,13 @@ impl Locus {
     }
 
     /// Connection state, server version (opens the activity monitor) and the database or Redis keys.
-    fn status_connection(&self, conn: Option<&SavedConnection>, cx: &mut Context<Self>) -> Div {
+    /// `version` is off in a narrow bar.
+    fn status_connection(
+        &self,
+        conn: Option<&SavedConnection>,
+        version: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = crate::shell::theme::tokens(cx);
         match conn {
             Some(c) => {
@@ -142,7 +195,7 @@ impl Locus {
                             )
                             .child(label),
                     )
-                    .children(self.conn_version(&c.id).map(|v| {
+                    .children(self.conn_version(&c.id).filter(|_| version).map(|v| {
                         let cid = c.id.clone();
                         let can = locus_core::connection::activity::of(c.kind).is_some();
                         div()

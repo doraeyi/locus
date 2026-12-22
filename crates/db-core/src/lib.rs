@@ -152,6 +152,12 @@ pub enum QueryEvent {
     Affected {
         rows: u64,
     },
+    /// Text the server printed (SQL Server `PRINT`). `before`: it belongs to the next
+    /// `Columns` / `Affected`, else to the last one.
+    Notice {
+        text: String,
+        before: bool,
+    },
     /// Always the last event.
     Finished(Outcome),
 }
