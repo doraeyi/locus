@@ -509,7 +509,7 @@ impl Dialect {
                 }
                 let sql = match kind {
                     Table => {
-                        r#"SELECT 'CREATE TABLE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' (\n' ||
+                        r"SELECT 'CREATE TABLE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' (\n' ||
                         string_agg('    ' || quote_ident(a.attname) || ' ' || format_type(a.atttypid, a.atttypmod) ||
                             CASE WHEN a.attnotnull THEN ' NOT NULL' ELSE '' END ||
                             COALESCE(' DEFAULT ' || pg_get_expr(d.adbin, d.adrelid), ''), E',\n' ORDER BY a.attnum) ||
@@ -519,40 +519,40 @@ impl Dialect {
                         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
                         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                         WHERE n.nspname = ? AND c.relname = ? AND c.relkind IN ('r', 'p', 'f')
-                        GROUP BY n.nspname, c.relname, c.oid"#
+                        GROUP BY n.nspname, c.relname, c.oid"
                     }
                     View | MaterializedView => {
-                        r#"SELECT CASE c.relkind WHEN 'm' THEN 'CREATE MATERIALIZED VIEW ' ELSE 'CREATE OR REPLACE VIEW ' END ||
+                        r"SELECT CASE c.relkind WHEN 'm' THEN 'CREATE MATERIALIZED VIEW ' ELSE 'CREATE OR REPLACE VIEW ' END ||
                         quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' AS\n' || pg_get_viewdef(c.oid, true)
                         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = ? AND c.relname = ? AND c.relkind IN ('v', 'm')"#
+                        WHERE n.nspname = ? AND c.relname = ? AND c.relkind IN ('v', 'm')"
                     }
                     Sequence => {
-                        r#"SELECT 'CREATE SEQUENCE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || ' AS ' || format_type(s.seqtypid, NULL) ||
+                        r"SELECT 'CREATE SEQUENCE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || ' AS ' || format_type(s.seqtypid, NULL) ||
                         ' START WITH ' || s.seqstart || ' INCREMENT BY ' || s.seqincrement || ' MINVALUE ' || s.seqmin || ' MAXVALUE ' || s.seqmax ||
                         ' CACHE ' || s.seqcache || CASE WHEN s.seqcycle THEN ' CYCLE' ELSE ' NO CYCLE' END || ';'
                         FROM pg_sequence s JOIN pg_class c ON c.oid = s.seqrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = ? AND c.relname = ?"#
+                        WHERE n.nspname = ? AND c.relname = ?"
                     }
                     Index => {
-                        r#"SELECT pg_get_indexdef(i.indexrelid) || ';' FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid
-                        JOIN pg_namespace n ON n.oid = ci.relnamespace WHERE n.nspname = ? AND ci.relname = ?"#
+                        r"SELECT pg_get_indexdef(i.indexrelid) || ';' FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid
+                        JOIN pg_namespace n ON n.oid = ci.relnamespace WHERE n.nspname = ? AND ci.relname = ?"
                     }
                     Trigger => {
-                        r#"SELECT pg_get_triggerdef(t.oid, true) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+                        r"SELECT pg_get_triggerdef(t.oid, true) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
                         JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND t.tgname = ? AND NOT t.tgisinternal
-                        ORDER BY c.relname LIMIT 1"#
+                        ORDER BY c.relname LIMIT 1"
                     }
                     Type => {
-                        r#"SELECT 'CREATE TYPE ' || quote_ident(n.nspname) || '.' || quote_ident(t.typname) || ' AS ENUM (' ||
+                        r"SELECT 'CREATE TYPE ' || quote_ident(n.nspname) || '.' || quote_ident(t.typname) || ' AS ENUM (' ||
                         (SELECT string_agg(quote_literal(e.enumlabel), ', ' ORDER BY e.enumsortorder) FROM pg_enum e WHERE e.enumtypid = t.oid) || ');'
                         FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
-                        WHERE n.nspname = ? AND t.typname = ? AND t.typtype = 'e'"#
+                        WHERE n.nspname = ? AND t.typname = ? AND t.typtype = 'e'"
                     }
                     Extension => {
-                        r#"SELECT 'CREATE EXTENSION ' || quote_ident(e.extname) || ' WITH SCHEMA ' || quote_ident(n.nspname) ||
+                        r"SELECT 'CREATE EXTENSION ' || quote_ident(e.extname) || ' WITH SCHEMA ' || quote_ident(n.nspname) ||
                         ' VERSION ' || quote_literal(e.extversion) || ';' FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
-                        WHERE n.nspname = ? AND e.extname = ?"#
+                        WHERE n.nspname = ? AND e.extname = ?"
                     }
                     _ => return None,
                 };

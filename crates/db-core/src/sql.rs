@@ -1039,14 +1039,14 @@ mod tests {
         assert_eq!(statement_at(sql, 4), Some(s1.clone()));
         assert_eq!(statement_at(sql, 8), Some(s1.clone())); // just before ;
         assert_eq!(statement_at(sql, 9), Some(s1.clone())); // right after ;
-        assert_eq!(statement_at(sql, 10), Some(s1.clone())); // blank line after
+        assert_eq!(statement_at(sql, 10), Some(s1)); // blank line after
         assert_eq!(statement_at(sql, 11), Some(s2.clone())); // start of next
         assert_eq!(statement_at(sql, 15), Some(s2.clone()));
         assert_eq!(statement_at(sql, 20), Some(s2.clone())); // before the ;
         assert_eq!(statement_at(sql, 21), Some(s2.clone())); // right after ;
-        assert_eq!(statement_at(sql, 23), Some(s2.clone())); // trailing blanks
+        assert_eq!(statement_at(sql, 23), Some(s2)); // trailing blanks
         assert_eq!(statement_at(sql, 24), Some(s3.clone()));
-        assert_eq!(statement_at(sql, 999), Some(s3.clone())); // past the end
+        assert_eq!(statement_at(sql, 999), Some(s3)); // past the end
         // before the first statement
         let lead = "\n\n  select 1; select 2";
         assert_eq!(statement_at(lead, 0), Some(4..12));

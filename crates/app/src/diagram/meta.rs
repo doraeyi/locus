@@ -264,7 +264,7 @@ mod tests {
         assert!(cached(c, s).is_none());
 
         // a read started after it is kept; refreshing another schema keeps it
-        store(c, s, meta.clone(), generation());
+        store(c, s, meta, generation());
         invalidate(c, Some("other"));
         assert!(cached(c, s).is_some());
         // all schemas of the connection

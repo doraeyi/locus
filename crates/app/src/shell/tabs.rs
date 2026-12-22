@@ -280,7 +280,7 @@ impl Locus {
         {
             self.spaces[to].connections.push(c);
         }
-        self.spaces[to].add_tab(tab.clone(), cx);
+        self.spaces[to].add_tab(tab, cx);
         self.spaces[to].show_alone(id, cx);
         // Fix the panes of the old Space.
         self.spaces[from].remove_from_group(id);

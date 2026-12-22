@@ -107,14 +107,14 @@ impl Locus {
         let heads = [
             t!(
                 "schema_compare.side_a",
-                conn = sa.conn.name.clone(),
-                schema = sa.schema.clone()
+                conn = sa.conn.name,
+                schema = sa.schema
             )
             .into_owned(),
             t!(
                 "schema_compare.side_b",
-                conn = sb.conn.name.clone(),
-                schema = sb.schema.clone()
+                conn = sb.conn.name,
+                schema = sb.schema
             )
             .into_owned(),
         ];

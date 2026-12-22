@@ -266,7 +266,7 @@ pub fn build(
         .item(entry(
             me,
             format!("{col} IS NOT NULL"),
-            ColAct::Add(Cond::NotNull(col.clone())),
+            ColAct::Add(Cond::NotNull(col)),
             true,
         ))
         .separator()

@@ -1,3 +1,5 @@
+#![allow(clippy::print_stdout, reason = "test output")]
+
 mod common;
 use common::*;
 use db_core::{DEFAULT_WINDOW, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions};

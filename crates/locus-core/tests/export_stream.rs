@@ -7,6 +7,8 @@
 //! One test function runs everything: it measures the process working set,
 //! so no other test may allocate in the same binary meanwhile.
 
+#![allow(clippy::print_stdout, reason = "test output")]
+
 use db_core::{Cell, Driver, Outcome, QueryEvent, QueryOptions};
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::Tls;

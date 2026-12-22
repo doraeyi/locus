@@ -5,6 +5,8 @@
 use serde::Serialize;
 use std::io::Write as _;
 
+const LOG: locus_log::Logger = locus_log::scoped!("audit");
+
 #[derive(Serialize)]
 pub struct Entry<'a> {
     pub time: String,
@@ -48,13 +50,13 @@ impl<'a> Entry<'a> {
     }
 }
 
-/// Appends one line. Failures go to stderr; they never stop a run.
+/// Appends one line. Failures are logged; they never stop a run.
 pub fn append(e: &Entry) {
     let Some(dir) = locus_paths::data_dir() else {
         return;
     };
     if let Err(err) = write_line(&dir, e) {
-        eprintln!("audit.log: {err}");
+        locus_log::warn!(LOG => "audit.log write failed err={err}");
     }
 }
 

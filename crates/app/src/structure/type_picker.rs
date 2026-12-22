@@ -452,7 +452,7 @@ pub(crate) async fn fetch_pg_user_types(driver: &DriverHandle) -> Vec<PickerEntr
                     }
                 }
             }
-            QueryEvent::Finished(Outcome::Failed(_)) | QueryEvent::Finished(Outcome::Cancelled) => {
+            QueryEvent::Finished(Outcome::Failed(_) | Outcome::Cancelled) => {
                 return Vec::new();
             }
             QueryEvent::Finished(Outcome::Done { .. }) => break,
@@ -590,9 +590,7 @@ pub(crate) fn render_type_picker(
                 .open(state.pop_open.get())
                 .track_focus(&list.focus_handle(cx))
                 .on_open_change({
-                    let pop_open = pop_open.clone();
                     let list = list.clone();
-                    let input = input.clone();
                     move |next, window, cx| {
                         pop_open.set(*next);
                         if *next {
@@ -610,7 +608,7 @@ pub(crate) fn render_type_picker(
                         .accessibility_label(tooltip),
                 )
                 .content({
-                    let list = list.clone();
+                    let list = list;
                     // Extension and database types carry a schema and a source tag.
                     let min_w = if list.read(cx).delegate().has_non_common() {
                         340.

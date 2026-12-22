@@ -42,11 +42,13 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           docs='^((README|CONTRIBUTING|SECURITY|CHANGELOG)[^/]*\.md|LICENSE|THIRD_PARTY_LICENSES\.md|docs/.*|\.changeset/.*|\.github/assets/.*|\.github/ISSUE_TEMPLATE/.*)$'
-          if [ "$EVENT" != pull_request ] || git diff --name-only "$BASE...$HEAD" | grep -qvE "$docs"; then
-            echo code=true >> "$GITHUB_OUTPUT"
-          else
-            echo code=false >> "$GITHUB_OUTPUT"
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            # On its own line, so a failing git diff fails the job instead of skipping the Rust jobs.
+            files=$(git diff --name-only "$BASE...$HEAD")
+            grep -qvE "$docs" <<< "$files" || code=false
           fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
   lint:
     name: fmt · typos · shear · clippy
@@ -76,6 +78,9 @@ jobs:
         run: cargo shear
       - name: clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # Code behind features that no other job builds: the test and bench hooks, er-demo's live mode.
+      - name: clippy (dev, live)
+        run: cargo clippy --locked -p app -p locus-core -p er-diagram --all-targets --features app/dev,er-diagram/live -- -D warnings
 
   # Unit tests (lib and bin targets): no servers needed.
   test:
@@ -284,6 +289,27 @@ jobs:
           done
       - name: live tests
         run: go test -count=1 -run '^TestLive' -v ./internal/backend/mssql/
+
+  workflows:
+    name: workflows (actionlint · zizmor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+          cache: false
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: zizmor@1.33.1
+      # Runs the runner's shellcheck on every `run:` script too.
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      # Offline: a new upstream advisory must not fail an unrelated pull request.
+      - name: zizmor
+        run: zizmor --offline .github
 
   deny:
     name: licenses · advisories · bans

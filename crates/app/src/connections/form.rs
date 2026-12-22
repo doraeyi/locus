@@ -24,8 +24,6 @@ use std::rc::Rc;
 pub enum ConnFormEvent {
     /// Saved connection plus a new password (`None` = keep the stored one).
     Saved(SavedConnection, Option<String>),
-    #[allow(dead_code)]
-    Deleted(String),
     Cancelled,
     /// Add a connection that already exists (another Space) to this Space.
     UseExisting(String),
@@ -282,7 +280,7 @@ impl ConnForm {
                 cx,
             );
             if self.name.read(cx).value().trim().is_empty() {
-                set(&self.name, c.name.clone(), window, cx);
+                set(&self.name, c.name, window, cx);
             }
             self.url_note = Some(t!("conn.url_filled").into_owned());
             cx.notify();
@@ -424,10 +422,7 @@ impl ConnForm {
         let ssh_target = c.ssh.as_ref().map(|s| (s.host.clone(), s.port));
         let rt = self.rt.clone();
         if engine::spec(c.kind).database_field == DatabaseField::RedisIndex {
-            let (rt2, cfg) = (
-                rt.clone(),
-                locus_core::redis::redis::config(&c, password.clone()),
-            );
+            let (rt2, cfg) = (rt, locus_core::redis::redis::config(&c, password));
             self._test_task = Some(cx.spawn(async move |this, cx| {
                 let t0 = std::time::Instant::now();
                 let res = crate::redis::test_connection(rt2, cfg).await;

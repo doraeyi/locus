@@ -342,7 +342,6 @@ impl GitPanel {
     }
 
     /// Warns about credentials in what is about to be committed.
-    #[allow(clippy::too_many_arguments)]
     fn secret_dialog(
         &mut self,
         found: Vec<secrets::Finding>,
@@ -459,7 +458,7 @@ impl GitPanel {
 
     pub(crate) fn switch_branch(&mut self, name: String, remote: bool, cx: &mut Context<Self>) {
         self.run(
-            Some(t!("git.busy_switch", name = name.clone()).into_owned()),
+            Some(t!("git.busy_switch", name = name).into_owned()),
             move |r, _| r.switch(&name, remote),
             |t, _, cx| {
                 t.commits.clear();
@@ -475,7 +474,7 @@ impl GitPanel {
 
     pub(crate) fn create_branch(&mut self, name: String, cx: &mut Context<Self>) {
         self.run(
-            Some(t!("git.busy_switch", name = name.clone()).into_owned()),
+            Some(t!("git.busy_switch", name = name).into_owned()),
             move |r, _| r.create_branch(&name),
             |t, _, cx| t.then_refresh(cx),
             cx,

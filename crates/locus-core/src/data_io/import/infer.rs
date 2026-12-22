@@ -59,7 +59,7 @@ impl ColType {
             (Date, DbKind::Sqlite) => "TEXT".into(),
             (Date, _) => "DATE".into(),
             (DateTime, DbKind::Mysql) => "DATETIME".into(),
-            (DateTime, DbKind::Postgres) | (DateTime, DbKind::Oracle) => "TIMESTAMP".into(),
+            (DateTime, DbKind::Postgres | DbKind::Oracle) => "TIMESTAMP".into(),
             (DateTime, DbKind::Sqlite) => "TEXT".into(),
             (DateTime, DbKind::SqlServer) => "DATETIME2".into(),
             (DateTime, DbKind::Redis) => "TEXT".into(),

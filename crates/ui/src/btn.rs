@@ -234,13 +234,13 @@ impl Btn {
         self
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the button API, no caller yet")]
     pub(crate) fn ghost(mut self) -> Self {
         self.variant = Variant::Ghost;
         self
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the button API, no caller yet")]
     pub(crate) fn danger(mut self) -> Self {
         self.variant = Variant::Danger;
         self
@@ -275,7 +275,6 @@ impl Btn {
     }
 
     /// Explicit accessible name when there is no visible label.
-    #[allow(dead_code)]
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
@@ -299,7 +298,7 @@ impl Btn {
         self
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the button API, no caller yet")]
     pub(crate) fn toggled(mut self, toggled: bool) -> Self {
         self.toggled = Some(toggled);
         self
@@ -314,19 +313,19 @@ impl Btn {
         self
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the button API, no caller yet")]
     pub(crate) fn track_focus(mut self, handle: &FocusHandle) -> Self {
         self.focus_handle = Some(handle.clone());
         self
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the button API, no caller yet")]
     pub(crate) fn tab_index(mut self, index: isize) -> Self {
         self.tab_index = index;
         self
     }
 
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "part of the button API, no caller yet")]
     pub(crate) fn tab_stop(mut self, stop: bool) -> Self {
         self.tab_stop = stop;
         self

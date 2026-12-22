@@ -223,9 +223,9 @@ impl Git {
         );
         if code != Some(0) {
             let raw = if stderr_str.trim().is_empty() {
-                String::from_utf8_lossy(&stdout).into_owned()
+                String::from_utf8_lossy(&stdout)
             } else {
-                stderr_str.clone()
+                stderr_str.as_str().into()
             };
             let masked = crate::secrets::hide(&tidy(&raw));
             let truncated = locus_log::truncate_for_log(&masked, 500);

@@ -36,7 +36,7 @@ pub trait ContextMenuExt: InteractiveElement + ParentElement + Styled {
             .interactivity()
             .element_id
             .clone()
-            .map(|id| ElementId::Name(format!("context-menu-{:?}", id).into()))
+            .map(|id| ElementId::Name(format!("context-menu-{id:?}").into()))
             .unwrap_or_else(|| ElementId::CodeLocation(*caller));
         ContextMenu::new(id, self).menu(f)
     }

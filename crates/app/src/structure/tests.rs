@@ -439,7 +439,7 @@ fn apply_postgres_runs_transaction_on_session_and_reloads(cx: &mut TestAppContex
 
     in_window(cx, h, |_, cx| {
         view.update(cx, |l, cx| {
-            let tab = l.active_tab(cx).clone();
+            let tab = l.active_tab(cx);
             tab.update(cx, |t, cx| {
                 if let Some(s) = t.structure.as_mut() {
                     s.editor.rows[1].col.name = "heading".into();
@@ -507,7 +507,7 @@ fn apply_failure_rolls_back_and_keeps_working_copy(cx: &mut TestAppContext) {
 
     in_window(cx, h, |_, cx| {
         view.update(cx, |l, cx| {
-            let tab = l.active_tab(cx).clone();
+            let tab = l.active_tab(cx);
             tab.update(cx, |t, cx| {
                 if let Some(s) = t.structure.as_mut() {
                     s.editor.rows[1].col.name = "a_new".into();
@@ -565,7 +565,7 @@ fn unsaved_guard_on_close_tab_and_refresh(cx: &mut TestAppContext) {
 
     in_window(cx, h, |_, cx| {
         view.update(cx, |l, cx| {
-            let tab = l.active_tab(cx).clone();
+            let tab = l.active_tab(cx);
             tab.update(cx, |t, cx| {
                 if let Some(s) = t.structure.as_mut() {
                     s.editor.rows[1].col.name = "heading".into();
@@ -623,7 +623,7 @@ fn changed_type_widening_shows_full_new_value_and_no_destructive_warning(cx: &mu
 
     in_window(cx, h, |_, cx| {
         view.update(cx, |l, cx| {
-            let tab = l.active_tab(cx).clone();
+            let tab = l.active_tab(cx);
             tab.update(cx, |t, cx| {
                 if let Some(s) = t.structure.as_mut() {
                     s.editor.rows[1].col.type_sql = "VARCHAR(255)".into();
@@ -662,7 +662,7 @@ fn apply_dialog_disables_execute_when_plan_has_unsupported_changes(cx: &mut Test
 
     in_window(cx, h, |_, cx| {
         view.update(cx, |l, cx| {
-            let tab = l.active_tab(cx).clone();
+            let tab = l.active_tab(cx);
             tab.update(cx, |t, cx| {
                 if let Some(s) = t.structure.as_mut() {
                     // Modifying a MySQL generated column -> unsupported GeneratedColumn,

@@ -124,9 +124,9 @@ pub fn is_json_number(s: &str) -> bool {
             return false;
         }
     }
-    if matches!(b.get(i), Some(b'e') | Some(b'E')) {
+    if matches!(b.get(i), Some(b'e' | b'E')) {
         i += 1;
-        if matches!(b.get(i), Some(b'+') | Some(b'-')) {
+        if matches!(b.get(i), Some(b'+' | b'-')) {
             i += 1;
         }
         let e = i;

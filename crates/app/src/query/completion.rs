@@ -408,7 +408,7 @@ impl CompletionProvider for SqlCompletions {
         // Missing catalog pieces are fetched in the task, never on the UI thread.
         let cache = self.cache.clone();
         let me = SqlCompletions {
-            cache: cache.clone(),
+            cache,
             target: self.target.clone(),
         };
         cx.spawn(async move |_| {

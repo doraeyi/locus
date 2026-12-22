@@ -113,7 +113,6 @@ impl Locus {
 }
 
 impl ImportWizard {
-    #[allow(clippy::too_many_arguments)]
     fn new(
         wb: WeakEntity<Locus>,
         conn: SavedConnection,

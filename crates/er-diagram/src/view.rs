@@ -326,9 +326,9 @@ impl EventEmitter<ErDiagramEvent> for ErDiagram {}
 fn fmt_count(n: u64) -> String {
     let f = |v: f64, s: &str| {
         if v >= 100.0 {
-            format!("{:.0}{s}", v)
+            format!("{v:.0}{s}")
         } else {
-            format!("{:.1}{s}", v).replace(".0", "")
+            format!("{v:.1}{s}").replace(".0", "")
         }
     };
     match n {

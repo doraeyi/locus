@@ -26,7 +26,6 @@ type Values = (HashMap<String, String>, HashMap<String, ParamValue>);
 type Collect = Rc<dyn Fn(&App) -> Option<Values>>;
 
 impl Locus {
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open_params(
         &mut self,
         tab: Entity<QueryTab>,
@@ -91,7 +90,7 @@ impl Locus {
             })
         };
         let run: Rc<dyn Fn(&mut Window, &mut App)> = {
-            let (tab, conn, me, collect) = (tab.clone(), conn.clone(), me.clone(), collect.clone());
+            let (tab, conn, me, collect) = (tab, conn, me, collect.clone());
             Rc::new(move |window: &mut Window, cx: &mut App| {
                 let Some((vars, pars)) = collect(cx) else {
                     return;

@@ -154,13 +154,8 @@ impl Locus {
         name.read(cx).focus_handle(cx).focus(window, cx);
         let lib = self.saved.clone();
         let save: std::rc::Rc<dyn Fn(&mut Window, &mut App)> = {
-            let (name, folder, desc, sql, conn_id) = (
-                name.clone(),
-                folder.clone(),
-                desc.clone(),
-                sql.clone(),
-                conn_id.clone(),
-            );
+            let (name, folder, desc, sql, conn_id) =
+                (name.clone(), folder.clone(), desc.clone(), sql, conn_id);
             std::rc::Rc::new(move |window: &mut Window, cx: &mut App| {
                 let n = name.read(cx).value().trim().to_string();
                 if n.is_empty() {

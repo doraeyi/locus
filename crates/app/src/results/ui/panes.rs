@@ -184,12 +184,7 @@ impl QueryTab {
             (t!("stats.kind").into_owned(), kinds),
             (
                 t!("stats.statements").into_owned(),
-                self.out
-                    .messages
-                    .iter()
-                    .filter(|m| !matches!(m.kind, MsgKind::Error(..)) || true)
-                    .count()
-                    .to_string(),
+                self.out.messages.len().to_string(),
             ),
             (
                 t!("stats.rows").into_owned(),
@@ -354,7 +349,7 @@ fn plan_node_row(
                             if s < 1.0 && s > 0.0 {
                                 "<1%".to_string()
                             } else {
-                                format!("{:.0}%", s)
+                                format!("{s:.0}%")
                             }
                         })
                         .unwrap_or_else(|| "–".into()),

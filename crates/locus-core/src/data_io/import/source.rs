@@ -475,7 +475,7 @@ mod tests {
 
     #[test]
     fn names() {
-        let h = Some(vec!["a".into(), "".into(), "A".into()]);
+        let h = Some(vec!["a".into(), String::new(), "A".into()]);
         assert_eq!(column_names(&h, 4), vec!["a", "col2", "A_2", "col4"]);
         assert_eq!(column_names(&None, 2), vec!["col1", "col2"]);
     }

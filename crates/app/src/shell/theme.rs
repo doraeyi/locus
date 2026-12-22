@@ -108,7 +108,7 @@ pub fn badge_colors(c: Hsla, cx: &App) -> (Hsla, Hsla) {
 // ---- tab types (`TC`) ------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[allow(dead_code)] // Table, Ddl, Analysis: tab types of later tasks.
+#[expect(dead_code, reason = "Table, Ddl, Analysis: tab types of later tasks")]
 pub enum TabKind {
     Query,
     Table,

@@ -8,7 +8,7 @@ impl QueryTab {
         let s = self.editor.read(cx).state.read(cx);
         let text = s.value().to_string();
         let pick = match mode {
-            RunMode::Script => text.clone(),
+            RunMode::Script => text,
             RunMode::Current => {
                 let sel = s.selected_value().to_string();
                 if !sel.trim().is_empty() {

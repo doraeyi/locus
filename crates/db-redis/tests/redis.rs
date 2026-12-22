@@ -29,7 +29,7 @@ async fn driver() -> Option<RedisDriver> {
 }
 
 #[tokio::test]
-#[ignore]
+#[ignore = "needs a live Redis (REDIS_URL)"]
 async fn ping_and_version() {
     let Some(d) = driver().await else { return };
     let v = d.test().await.unwrap();
@@ -38,7 +38,7 @@ async fn ping_and_version() {
 }
 
 #[tokio::test]
-#[ignore]
+#[ignore = "needs a live Redis (REDIS_URL)"]
 async fn every_type_roundtrip() {
     let Some(d) = driver().await else { return };
     let d = &d;
@@ -127,7 +127,7 @@ async fn every_type_roundtrip() {
 }
 
 #[tokio::test]
-#[ignore]
+#[ignore = "needs a live Redis (REDIS_URL)"]
 async fn type_ttl_and_memory_usage() {
     let Some(d) = driver().await else { return };
     let c = |a: &[&str]| {

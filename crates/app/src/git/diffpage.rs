@@ -188,7 +188,7 @@ impl DiffPage {
         };
         let (a, r) = self.totals();
         let me = cx.entity();
-        let (m1, m2) = (me.clone(), me.clone());
+        let (m1, m2) = (me.clone(), me);
         let items = vec![
             SegItem::new(
                 "git-diff-unified",
@@ -260,7 +260,7 @@ impl DiffPage {
             .w_full()
             .h(px(LINE_H))
             .items_center()
-            .font_family(mono.clone())
+            .font_family(mono)
             .text_size(px(TX_MONO));
         let tint = |k: LineKind| match k {
             LineKind::Add => Some(t.grn.opacity(if dark { 0.16 } else { 0.14 })),

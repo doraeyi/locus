@@ -1,0 +1,2 @@
+# Lint levels are in Cargo.toml ([workspace.lints]).
+allow-print-in-tests = true

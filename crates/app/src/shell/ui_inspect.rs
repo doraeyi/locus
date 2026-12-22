@@ -4,7 +4,10 @@
 //! Elements show up when they carry an id registered with `.test_support()` (or
 //! are Kit controls that register themselves); every painted text shows up with
 //! its `ElementId` path. See `docs/ui-inspect.md`.
-#![allow(dead_code)] // a toolkit: not every helper is used by a test yet
+#![allow(
+    dead_code,
+    reason = "a toolkit: not every helper is used by a test yet"
+)]
 use gpui_kit::base::test_support::texts;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Bounds, ElementId, Pixels, Window};
@@ -1586,7 +1589,7 @@ mod tests {
                 ("replace-input", "replace-all"),
             ],
             |l, window, cx| {
-                let tab = l.active_tab(cx).clone();
+                let tab = l.active_tab(cx);
                 tab.update(cx, |t, cx| t.open_find(true, window, cx));
             },
         );
@@ -1631,7 +1634,7 @@ mod tests {
         let before = cx.update(|cx| view.read(cx).space().tabs.len());
         // The drop lands on the sidebar (outside the main card): the whole window accepts it.
         let pos = point(px(40.), px(300.));
-        let paths = ExternalPaths([a.clone(), b.clone(), c].into_iter().collect());
+        let paths = ExternalPaths([a, b, c].into_iter().collect());
         in_window(cx, h, |window, cx| {
             for ev in [
                 FileDropEvent::Entered {
@@ -1750,7 +1753,7 @@ mod tests {
         }
         in_window(cx, h, |_window, cx| {
             view.update(cx, |l, cx| {
-                let tab = l.active_tab(cx).clone();
+                let tab = l.active_tab(cx);
                 tab.update(cx, |t, cx| {
                     if let Some(s) = t.structure.as_mut() {
                         let st = Arc::new(TableStructure {
@@ -1835,7 +1838,7 @@ mod tests {
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
                 l.open_structure("pg1".into(), "public".into(), "items".into(), window, cx);
-                let tab = l.active_tab(cx).clone();
+                let tab = l.active_tab(cx);
                 tab.update(cx, |t, cx| {
                     if let Some(s) = t.structure.as_mut() {
                         let st = Arc::new(TableStructure {
@@ -1878,7 +1881,7 @@ mod tests {
         }
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
-                let tab = l.active_tab(cx).clone();
+                let tab = l.active_tab(cx);
                 tab.update(cx, |t, cx| {
                     let row_id = t.structure.as_ref().unwrap().editor.rows[0].id;
                     t.start_structure_cell_edit(
@@ -1911,7 +1914,7 @@ mod tests {
         // left-alignment and right-aligned tags (including long-name truncation).
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
-                let tab = l.active_tab(cx).clone();
+                let tab = l.active_tab(cx);
                 tab.update(cx, |t, cx| {
                     if let Some(s) = t.structure.as_ref()
                         && let Some(crate::structure::columns_editor::ActiveCellEdit::Type {

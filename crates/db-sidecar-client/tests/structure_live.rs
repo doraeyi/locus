@@ -12,7 +12,7 @@ fn env(name: &str) -> String {
 }
 
 #[tokio::test]
-#[ignore]
+#[ignore = "needs a live Oracle server (ORACLE_TEST_* environment)"]
 async fn structure_of_a_user_table() {
     let opts = ConnectOptions {
         allow_legacy_certs: false,

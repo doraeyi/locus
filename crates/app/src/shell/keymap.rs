@@ -61,7 +61,7 @@ macro_rules! commands {
         }
 
         /// Names of every action (for docs/keymap.md and the tests).
-        #[cfg_attr(not(test), allow(dead_code))]
+        #[cfg_attr(not(test), expect(dead_code, reason = "only the tests read it"))]
         pub(crate) const ACTION_NAMES: &[&str] = &[
             $(stringify!($name),)* "Escape",
             "Space1", "Space2", "Space3", "Space4", "Space5", "Space6", "Space7", "Space8", "Space9",

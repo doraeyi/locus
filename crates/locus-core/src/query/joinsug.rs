@@ -173,7 +173,6 @@ pub fn suggest_tables(
     out
 }
 
-#[allow(clippy::too_many_arguments)]
 fn push(
     out: &mut Vec<JoinSuggestion>,
     taken: &mut Vec<String>,

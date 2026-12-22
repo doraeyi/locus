@@ -84,7 +84,7 @@ impl Locus {
         } else {
             (alpha(t.yel, 0.10), t.yel_text)
         };
-        let id = c.id.clone();
+        let id = c.id;
         Some(
             h_flex()
                 .id("prodbar")

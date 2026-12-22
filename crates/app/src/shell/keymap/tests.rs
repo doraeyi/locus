@@ -45,7 +45,7 @@ fn old_shortcut(k: &Keystroke) -> Option<Shortcut> {
         ("b", true, false, false) => Shortcut::ToggleSidebar,
         ("b", true, true, false) => Shortcut::IconSidebar,
         ("\\", true, false, false) => Shortcut::SplitRight,
-        ("\\", true, true, false) | ("|", true, true, false) => Shortcut::SplitDown,
+        ("\\" | "|", true, true, false) => Shortcut::SplitDown,
         ("w", true, true, false) => Shortcut::ClosePane,
         ("f6", false, false, false) => Shortcut::NextPane,
         ("pagedown", true, false, false) => Shortcut::NextSpace,
@@ -187,7 +187,7 @@ fn key_text() {
 /// Prints the table in docs/keymap.md:
 /// `cargo test -p app --release keymap_table -- --ignored --nocapture`.
 #[test]
-#[ignore]
+#[ignore = "prints the table for docs/keymap.md"]
 fn keymap_table() {
     let mut rows: Vec<(String, Vec<String>, String)> = Vec::new();
     for (ctx, keys, name) in km::default_bindings() {

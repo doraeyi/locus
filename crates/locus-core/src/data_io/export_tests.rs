@@ -144,7 +144,7 @@ fn sql_insert_batches_quoting_and_literals() {
     // PostgreSQL: double quotes, bytea hex, plain backslash.
     sp.dialect = Dialect::Postgres;
     sp.batch = 10;
-    let t = write(Format::Sql, sp.clone(), &rows[..2]);
+    let t = write(Format::Sql, sp, &rows[..2]);
     assert!(
         t.starts_with(
             "INSERT INTO \"my`db\".\"t\" (\"c0\", \"c1\", \"c2\") VALUES\n(1, 'a\tb\\c\nd', NULL),"

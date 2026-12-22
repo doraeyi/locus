@@ -107,7 +107,7 @@ impl Locus {
                             .items_center()
                             .gap(px(2.))
                             .invisible()
-                            .group_hover(group.clone(), |s| s.visible())
+                            .group_hover(group, |s| s.visible())
                             .child(
                                 btn::icon(("conn-q", i), crate::shell::icons::icon("plus"))
                                     .compact()

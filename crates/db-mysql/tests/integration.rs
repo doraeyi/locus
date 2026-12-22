@@ -333,7 +333,7 @@ fn timeout_stops_the_query_on_the_server() {
             &total,
             "ms",
         );
-        (total.iter().cloned().fold(f64::MAX, f64::min), max)
+        (total.iter().copied().fold(f64::MAX, f64::min), max)
     };
     let (_, gone_max) = report(
         test,
@@ -434,9 +434,8 @@ fn tls_required_rejects_a_self_signed_certificate() {
     let opts = connect_options(TlsMode::Require);
     let pw = opts.password.clone();
     let t = Instant::now();
-    let err = match block_on(MysqlDriver::connect(handle(), opts)) {
-        Ok(_) => panic!("TlsMode::Require accepted a self-signed certificate"),
-        Err(e) => e,
+    let Err(err) = block_on(MysqlDriver::connect(handle(), opts)) else {
+        panic!("TlsMode::Require accepted a self-signed certificate")
     };
     println!(
         "[tls] Require against the local server -> {err} ({:.1} ms)",
@@ -453,9 +452,8 @@ fn tls_required_rejects_a_self_signed_certificate() {
 fn wrong_password_is_an_auth_error() {
     let mut opts = connect_options(TlsMode::Disabled);
     opts.password = "definitely-not-the-password".into();
-    let err = match block_on(MysqlDriver::connect(handle(), opts.clone())) {
-        Ok(_) => panic!("connected with a wrong password"),
-        Err(e) => e,
+    let Err(err) = block_on(MysqlDriver::connect(handle(), opts.clone())) else {
+        panic!("connected with a wrong password")
     };
     println!("[auth] wrong password -> {err}");
     assert_eq!(err.kind, ErrorKind::Auth);
@@ -469,9 +467,8 @@ fn wrong_password_is_an_auth_error() {
 fn unreachable_server_is_a_connect_error() {
     let mut opts = connect_options(TlsMode::Disabled);
     opts.port = 1;
-    let err = match block_on(MysqlDriver::connect(handle(), opts)) {
-        Ok(_) => panic!("connected to a closed port"),
-        Err(e) => e,
+    let Err(err) = block_on(MysqlDriver::connect(handle(), opts)) else {
+        panic!("connected to a closed port")
     };
     println!("[connect] closed port -> {err}");
     assert_eq!(err.kind, ErrorKind::Connect);

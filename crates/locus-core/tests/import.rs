@@ -3,6 +3,8 @@
 //! schema `wbimport`, created and dropped by the test. Fixtures are written by
 //! the test into a temp directory.
 
+#![allow(clippy::print_stderr, reason = "test output")]
+
 use db_core::{Cell, Driver, Outcome, QueryEvent, QueryOptions};
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, SavedConnection, Tls};

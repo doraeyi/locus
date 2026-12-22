@@ -158,7 +158,7 @@ impl Console {
         self.clear_input(window, cx);
         self.busy = true;
         let t0 = std::time::Instant::now();
-        let echo = line.clone();
+        let echo = line;
         run(
             cx,
             &self.ctx,

@@ -208,7 +208,7 @@ impl QueryTab {
                 .child(
                     div()
                         .flex_none()
-                        .child(self.range_text(a, b, rows, fetched, filtered).to_string()),
+                        .child(self.range_text(a, b, rows, fetched, filtered)),
                 )
                 .child(
                     crate::shell::btn::icon("page-next", IconName::ChevronRight)

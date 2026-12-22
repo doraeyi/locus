@@ -226,7 +226,7 @@ impl ObjectTree {
                     .map(|b| {
                         let label = t!(
                             "schema_compare.menu_with",
-                            schema = b.1.clone(),
+                            schema = b.1,
                             conn = conn_name(&b.0)
                         )
                         .into_owned();

@@ -458,7 +458,7 @@ fn plain_labels_drift_apart_with_cjk_metrics() {
     with_fallback_text(|cx| {
         let b = baselines(cx, true, 1.0);
         let spread =
-            b.iter().cloned().fold(f32::MIN, f32::max) - b.iter().cloned().fold(f32::MAX, f32::min);
+            b.iter().copied().fold(f32::MIN, f32::max) - b.iter().copied().fold(f32::MAX, f32::min);
         assert!(spread >= 1.0, "baselines {b:?}");
     });
 }

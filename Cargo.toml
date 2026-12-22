@@ -89,7 +89,47 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+# Every crate inherits these (`[lints] workspace = true`). CI runs clippy with `-D warnings`, so
+# `warn` here means "blocks a merge". Picked for finding real problems with little noise; add a lint
+# only together with the fixes it asks for.
+[workspace.lints.rust]
+trivial_numeric_casts = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+
 [workspace.lints.clippy]
-type_complexity = "allow"
-too_many_arguments = "allow"
+# The code style accepts these.
 large_enum_variant = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+# Leftovers that must not be merged.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Output goes through locus-log: a windowed app has no console. Tests may print (clippy.toml).
+print_stderr = "warn"
+print_stdout = "warn"
+
+# Exceptions explain themselves, and `#[expect]` warns once it is no longer needed.
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+ignore_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+
+# Likely mistakes and wasted work.
+exit = "warn"
+mem_forget = "warn"
+overly_complex_bool_expr = "warn"
+redundant_clone = "warn"
+unused_peekable = "warn"
+
+# One way to write common things.
+cloned_instead_of_copied = "warn"
+explicit_iter_loop = "warn"
+implicit_clone = "warn"
+manual_let_else = "warn"
+manual_string_new = "warn"
+needless_raw_string_hashes = "warn"
+uninlined_format_args = "warn"
+unnested_or_patterns = "warn"

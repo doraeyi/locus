@@ -186,7 +186,7 @@ pub fn parse_number(s: &str) -> Result<String, String> {
     } else if let Some((i, f)) = mant.split_once('.') {
         (i.to_string(), f.to_string())
     } else {
-        (mant.clone(), String::new())
+        (mant, String::new())
     };
     if !int_part.chars().all(|c| c.is_ascii_digit())
         || !frac_part.chars().all(|c| c.is_ascii_digit())
@@ -362,7 +362,7 @@ fn parse_pattern(s: &str, p: &str) -> Option<Stamp> {
     let mut s = s.trim();
     let (mut y, mut mo, mut d, mut h, mut mi, mut sec) = (None, None, None, 0u32, 0u32, 0u32);
     let mut has_time = false;
-    let mut it = p.chars().peekable();
+    let mut it = p.chars();
     while let Some(c) = it.next() {
         if c == '%' {
             let spec = it.next()?;

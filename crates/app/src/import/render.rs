@@ -223,7 +223,7 @@ impl ImportWizard {
                 .bg(t.hv)
                 .children(self.names.iter().map(|n| cell(n.clone(), true))),
         );
-        for r in pv.rows.iter() {
+        for r in &pv.rows {
             rows = rows.child(h_flex().children(
                 (0..pv.ncols).map(|i| cell(r.get(i).cloned().unwrap_or_default(), false)),
             ));

@@ -17,9 +17,8 @@ mod tests {
                 continue;
             }
             let indent = line.len() - body.len();
-            let (key, value) = match split_key(body) {
-                Some(kv) => kv,
-                None => panic!("unparsable locale line: {raw}"),
+            let Some((key, value)) = split_key(body) else {
+                panic!("unparsable locale line: {raw}")
             };
             while stack.last().is_some_and(|(i, _)| *i >= indent) {
                 stack.pop();

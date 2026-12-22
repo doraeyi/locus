@@ -549,7 +549,6 @@ fn stop_outcome(ctl: &Ctl) -> Outcome {
 
 /// Runs the statement while watching for cancel / timeout. Returns the
 /// result and whether a KILL was sent.
-#[allow(clippy::too_many_arguments)]
 async fn drive(
     inner: &Arc<Inner>,
     conn: &mut Conn,
@@ -736,13 +735,9 @@ async fn pump<P: Protocol>(
 
         let mut builder = BatchBuilder::new(ncols);
         let outcome = loop {
-            let next = next_row(&mut result, &mut builder, sink, ctl, &mut stop).await;
-            let next = match next {
-                Some(r) => r,
-                None => {
-                    let _ = result.drop_result().await;
-                    return Err(StreamErr::Stopped);
-                }
+            let Some(next) = next_row(&mut result, &mut builder, sink, ctl, &mut stop).await else {
+                let _ = result.drop_result().await;
+                return Err(StreamErr::Stopped);
             };
             match next {
                 Ok(Some(row)) => {

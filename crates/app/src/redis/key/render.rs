@@ -305,7 +305,7 @@ impl KeyView {
                 )
             });
         let mut chips = h_flex().flex_none().gap(px(S3)).items_center().flex_wrap();
-        if let Some(m) = meta.clone().filter(|m| m.ty != "none") {
+        if let Some(m) = meta.filter(|m| m.ty != "none") {
             chips = chips
                 .child(
                     chip(format!(

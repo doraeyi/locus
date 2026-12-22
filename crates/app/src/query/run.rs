@@ -66,7 +66,6 @@ impl Locus {
     ///
     /// `given` is the Run dialog's answer: parameter values by name, and no
     /// dialog again. Without it, an undefined `${var}` or a placeholder opens the dialog.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run_prepared(
         &mut self,
         tab: Entity<QueryTab>,
@@ -173,7 +172,6 @@ impl Locus {
     /// Every run goes through the Production gate (lock, confirmation, audit).
     /// `shown` is the statement as written (what the classifier, the dialogs
     /// and the audit see); `sql` is what is sent, with `bound` as bound values.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn gate_run(
         &mut self,
         tab: Entity<QueryTab>,

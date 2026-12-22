@@ -530,7 +530,7 @@ mod tests {
     /// removed connection), spread over 12 days, about one in nine failed and
     /// one in twenty cancelled.
     #[::core::prelude::v1::test]
-    #[ignore]
+    #[ignore = "writes a history fixture into LOCUS_DATA_DIR"]
     fn generate_history_fixture() {
         // Only ever into an explicit test folder: locus_paths::data_dir() falls back to the real
         // %APPDATA%\Locus, whose history this would overwrite.

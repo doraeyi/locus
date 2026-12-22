@@ -335,7 +335,7 @@ fn filter_rows(rows: Vec<(usize, Row)>, q: &str) -> Vec<(usize, Row)> {
         }
         let hit = row_label(&r).is_some_and(|l| l.to_lowercase().contains(q));
         if hit {
-            for (sd, sr, done) in stack.iter_mut() {
+            for (sd, sr, done) in &mut stack {
                 if !*done {
                     out.push((*sd, sr.clone()));
                     *done = true;

@@ -1,3 +1,5 @@
+#![expect(clippy::print_stdout, reason = "shows what was logged")]
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn main() {

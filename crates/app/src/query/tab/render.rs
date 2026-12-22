@@ -4,7 +4,7 @@ impl QueryTab {
     pub(super) fn render_results(&self, cx: &mut Context<Self>) -> AnyElement {
         use crate::results::ui::{Pane, Special};
         let phase = self.status.read(cx).phase;
-        let showing_tool = matches!(self.ui.special, Some(Special::Plan) | Some(Special::Stats));
+        let showing_tool = matches!(self.ui.special, Some(Special::Plan | Special::Stats));
         if self.out.results.is_empty() && self.out.messages.is_empty() && !showing_tool {
             let text = match phase {
                 Phase::Connecting => t!("state.connecting"),

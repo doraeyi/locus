@@ -66,6 +66,8 @@ jobs:
           version: 0.24.0
       - name: Open or refresh the release PR
         if: steps.cs.outputs.pending == 'true' && steps.cs.outputs.untagged != 'true'
+        env:
+          PRERELEASE_LABEL: ${{ inputs.prerelease_label }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -77,8 +79,8 @@ jobs:
           base="${cur%%-*}"
           IFS=. read -r major minor _ <<< "$base"
           if [[ "$cur" == *-* ]]; then
-            if [ -n "${{ inputs.prerelease_label }}" ]; then
-              label="${{ inputs.prerelease_label }}"
+            if [ -n "$PRERELEASE_LABEL" ]; then
+              label="$PRERELEASE_LABEL"
               last=$(git tag -l "v${base}-${label}.*" --sort=-v:refname | head -1)
               if [ -n "$last" ]; then
                 args=(--override-version "${base}-${label}.$((${last##*.} + 1))")
@@ -90,8 +92,8 @@ jobs:
             fi
           elif [ "$major" = 0 ] && grep -qlE '^default:[[:space:]]*minor' .changeset/*.md; then
             next="0.$((minor + 1)).0"
-            if [ -n "${{ inputs.prerelease_label }}" ]; then
-              label="${{ inputs.prerelease_label }}"
+            if [ -n "$PRERELEASE_LABEL" ]; then
+              label="$PRERELEASE_LABEL"
               last=$(git tag -l "v${next}-${label}.*" --sort=-v:refname | head -1)
               if [ -n "$last" ]; then
                 args=(--override-version "${next}-${label}.$((${last##*.} + 1))")
@@ -101,8 +103,8 @@ jobs:
             else
               args=(--override-version "$next")
             fi
-          elif [ -n "${{ inputs.prerelease_label }}" ]; then
-            args+=(--prerelease-label "${{ inputs.prerelease_label }}")
+          elif [ -n "$PRERELEASE_LABEL" ]; then
+            args+=(--prerelease-label "$PRERELEASE_LABEL")
           fi
           knope prepare-release "${args[@]}"
           # knope bumps Cargo.toml only; release.yml builds with --locked, so Cargo.lock must follow.

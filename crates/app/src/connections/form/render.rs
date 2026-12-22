@@ -249,7 +249,7 @@ impl ConnForm {
         let test = self.render_test_result(cx);
         let trust = self.trust.clone().map(|(host, port)| {
             crate::shell::btn::secondary("ssh-trust")
-                .label(t!("ssh.trust", host = host.clone()).to_string())
+                .label(t!("ssh.trust", host = host).to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let path = locus_paths::known_hosts_file().unwrap_or_default();
                     match locus_core::connection::tunnel::trust_pending(&path, &host, port) {

@@ -6,6 +6,11 @@
 //! er-demo bench-pan <n>       pan, one step per frame
 //! ER_THEME=dark|light picks the theme. BENCH_WARMUP / BENCH_FRAMES / BENCH_VIEW=fit|zoom.
 #![windows_subsystem = "windows"]
+#![allow(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "bench results go to the console"
+)]
 
 use er_diagram::{
     Density, Depth, DiagramModel, EdgeStyle, ErDiagram, ErDiagramEvent, Labels, Scope, join_clause,

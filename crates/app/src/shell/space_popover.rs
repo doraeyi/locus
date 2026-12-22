@@ -498,7 +498,7 @@ impl Locus {
                         }
                     }
                 });
-                let e = ent.clone();
+                let e = ent;
                 window.on_mouse_event(move |ev: &MouseUpEvent, phase, _, cx| {
                     if phase == DispatchPhase::Bubble
                         && ev.button == MouseButton::Left

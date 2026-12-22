@@ -2,6 +2,12 @@
 //! shell runs and drives itself; output lines match the old POC format:
 //! `ready {json}`, `info {json}`, `start`, `done {json}`.
 
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "the harness reads the results from stdout"
+)]
+
 use crate::shell::Locus;
 use gpui_kit::component::input::Position;
 use gpui_kit::*;
@@ -402,7 +408,7 @@ impl Bench {
                     q(s, 0.5),
                     q(s, 0.95),
                     q(s, 0.99),
-                    s.iter().cloned().fold(0.0, f64::max),
+                    s.iter().copied().fold(0.0, f64::max),
                     self.first_row_ms
                         .map(|v| format!("{v:.3}"))
                         .unwrap_or("null".into()),
@@ -436,7 +442,7 @@ impl Bench {
             q(all, 0.5),
             q(all, 0.95),
             q(all, 0.99),
-            all.iter().cloned().fold(0.0, f64::max)
+            all.iter().copied().fold(0.0, f64::max)
         );
     }
 }

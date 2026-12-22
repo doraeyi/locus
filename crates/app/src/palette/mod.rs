@@ -440,7 +440,7 @@ impl Locus {
         let mut recent: Vec<PalItem> = Vec::new();
         let mut seen: Vec<&String> = Vec::new();
         let mut order: Vec<&String> = self.recent.iter().collect();
-        for t in tabs.iter() {
+        for t in &tabs {
             if let Target::Tab { tab, .. } = &t.target
                 && !order.contains(&tab)
             {

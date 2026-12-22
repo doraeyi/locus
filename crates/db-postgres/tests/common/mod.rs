@@ -1,13 +1,13 @@
 //! Shared helpers for the live tests. The password comes from `PG_TEST_PASSWORD`
 //! (CI) or else Windows Credential Manager (generic credential `Locus/test/postgres`) and is
 //! never printed or written anywhere. Tests are skipped when it is missing.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test binary uses only some of the helpers")]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "test output")]
 
 use db_core::{ConnectOptions, Driver, Outcome, QueryEvent, QueryHandle, QueryOptions, TlsMode};
 use db_postgres::PgDriver;
 use std::ptr::null_mut;
 use std::time::Duration;
-use windows_sys::Win32::Foundation::GetLastError;
 use windows_sys::Win32::Security::Credentials::{
     CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW,
 };
@@ -21,10 +21,12 @@ fn password() -> Option<String> {
         .chain(std::iter::once(0))
         .collect();
     let mut p: *mut CREDENTIALW = null_mut();
+    // SAFETY: `target` is NUL-terminated; on success `p` receives a buffer freed below.
     if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut p) } == 0 {
-        let _ = unsafe { GetLastError() };
         return None;
     }
+    // SAFETY: the read succeeded, so `p` is a valid CREDENTIALW until `CredFree`; the blob is
+    // copied out before that.
     unsafe {
         let c = &*p;
         let bytes = if c.CredentialBlob.is_null() {

@@ -164,7 +164,7 @@ impl Render for BranchPicker {
             );
         }
         if let Some(name) = create {
-            let label = t!("git.create_branch", name = name.clone()).into_owned();
+            let label = t!("git.create_branch", name = name).into_owned();
             col = col.child(
                 h_flex()
                     .id("git-br-create")

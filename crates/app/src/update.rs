@@ -362,7 +362,7 @@ impl Updates {
         };
         cx.notify();
         let install = self.install;
-        let (v, p) = (version.clone(), progress.clone());
+        let (v, p) = (version.clone(), progress);
         let task = cx
             .background_executor()
             .spawn(async move { inst::download(&v, install, &p) });
@@ -388,7 +388,7 @@ impl Updates {
                 u.dl = match result {
                     Ok(path) => {
                         if !manual && u.hint().is_some() {
-                            let msg = t!("upd.toast_ready", v = version.clone()).into_owned();
+                            let msg = t!("upd.toast_ready", v = version).into_owned();
                             crate::shell::toast::show(msg, cx);
                         }
                         Dl::Ready { version, path }
@@ -747,7 +747,7 @@ mod tests {
         let failed = Status::Failed("offline".into());
         assert_eq!(
             view(Some(notes.clone()), failed.clone(), true),
-            NotesView::Text(notes.clone())
+            NotesView::Text(notes)
         );
         assert_eq!(
             view(Some(bare.clone()), Status::UpToDate, true),

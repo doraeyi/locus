@@ -161,7 +161,7 @@ impl Locus {
                     let v = cx.new(|cx| RedisTab::new(ctx.with_db(db), key, window, cx));
                     let f = v.read(cx).focus_handle(cx);
                     let s = cx.subscribe_in(&v, window, {
-                        let (id, conn) = (tab_id.clone(), conn_id.clone());
+                        let (id, conn) = (tab_id, conn_id.clone());
                         move |this, ws, ev: &RedisEvent, window, cx| {
                             this.handle_redis_event(&conn, &id, ws, ev, window, cx)
                         }
@@ -172,7 +172,7 @@ impl Locus {
                     let v = cx.new(|cx| Console::new(ctx.with_db(db), window, cx));
                     let f = v.read(cx).focus_handle(cx);
                     let s = cx.subscribe_in(&v, window, {
-                        let (id, conn) = (tab_id.clone(), conn_id.clone());
+                        let (id, conn) = (tab_id, conn_id.clone());
                         move |this, _, ev: &RedisEvent, window, cx| {
                             if let RedisEvent::Locked = ev {
                                 this.redis_locked(&conn, &id, window, cx);

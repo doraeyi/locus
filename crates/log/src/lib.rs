@@ -74,6 +74,7 @@ pub struct Options {
 
 /// Installs the logger once per process; later calls only add sinks. Reads
 /// `LOCUS_LOG` (or `RUST_LOG`) and logs what in it could not be understood.
+#[expect(clippy::print_stderr, reason = "the log file itself failed to open")]
 pub fn init(opts: Options) {
     if let Some(path) = opts.file
         && let Err(e) = sink::init_file(path.clone(), opts.rotated)

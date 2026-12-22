@@ -52,14 +52,9 @@ impl QueryTab {
                     .text_size(px(sc::TX_BASE))
                     .font_medium()
                     .child(if hidden > 0 {
-                        t!(
-                            "grid.rows_picked_hidden",
-                            n = count.clone(),
-                            m = hidden.to_string()
-                        )
-                        .to_string()
+                        t!("grid.rows_picked_hidden", n = count, m = hidden.to_string()).to_string()
                     } else {
-                        t!("grid.rows_picked", n = count.clone()).to_string()
+                        t!("grid.rows_picked", n = count).to_string()
                     }),
             )
             .child(

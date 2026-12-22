@@ -116,15 +116,8 @@ fn branches_push_pull_against_a_bare_remote() {
     std::fs::create_dir_all(&bare).unwrap();
     sh(&bare, &["init", "--bare", "-b", "main"]);
     let g = Git::default();
-    let a = Repo::init(
-        &g,
-        &{
-            std::fs::create_dir_all(&one).unwrap();
-            one.clone()
-        },
-        false,
-    )
-    .unwrap();
+    std::fs::create_dir_all(&one).unwrap();
+    let a = Repo::init(&g, &one, false).unwrap();
     identity(&one);
     sh(&one, &["checkout", "-B", "main"]);
     sh(&one, &["remote", "add", "origin", bare.to_str().unwrap()]);
@@ -143,7 +136,7 @@ fn branches_push_pull_against_a_bare_remote() {
     sh(&base, &["clone", bare.to_str().unwrap(), "two"]);
     identity(&two);
     std::fs::write(two.join("b.sql"), "select 2;\n").unwrap();
-    let b = Repo::new(g.clone(), two.clone());
+    let b = Repo::new(g, two);
     b.stage_all().unwrap();
     b.commit("c2", false, false, &Cancel::new()).unwrap();
     b.push(Some("main"), true, &Cancel::new()).unwrap();

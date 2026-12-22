@@ -406,7 +406,11 @@ enum Source {
 }
 
 enum Lease {
-    Pooled(Option<PgConn>, #[allow(dead_code)] OwnedSemaphorePermit),
+    Pooled(
+        Option<PgConn>,
+        #[expect(dead_code, reason = "held only to give the pool slot back on drop")]
+        OwnedSemaphorePermit,
+    ),
     Pinned(tokio::sync::OwnedMutexGuard<Option<PgConn>>),
 }
 
@@ -674,7 +678,6 @@ impl ToSql for Bind<'_> {
     to_sql_checked!();
 }
 
-#[allow(clippy::too_many_arguments)]
 async fn one_statement(
     inner: &Arc<Inner>,
     conn: &PgConn,

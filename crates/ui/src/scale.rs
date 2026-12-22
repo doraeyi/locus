@@ -18,7 +18,6 @@
 //!   `R_LG` dialogs (12); `rounded_full` only for status dots and avatars.
 //! * Text: 11 / 12 / 13 (body) / 14 / 16, mono 11.5 for kbd and code. CJK text: 12 minimum.
 //! * Widths: rail `W_RAIL` 40, dialogs `W_DLG_S` / `_M` / `_L` = 480 / 560 / 720.
-#![allow(dead_code)] // the constants are consumed by the per-screen workers
 
 /// Hairline gaps and segment padding.
 pub const S1: f32 = 2.0;

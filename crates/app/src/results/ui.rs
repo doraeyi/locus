@@ -6,7 +6,7 @@ use crate::query::tab::{MsgKind, QueryTab};
 use crate::shell::scale::*;
 use crate::ui::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::table::{TableSelection, TableState};
+use gpui_kit::component::table::TableSelection;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -16,7 +16,6 @@ use locus_core::connection::db::{
 use locus_core::connection::pool::Slot;
 use locus_core::connection::store::SavedConnection;
 use locus_core::query::plan::{self, Basis, Engine, Plan};
-use locus_core::query::status::Phase;
 use locus_core::util::copyfmt::{self, Dialect, Format};
 use locus_core::util::fmt;
 use rust_i18n::t;
@@ -495,6 +494,3 @@ pub fn data_range_text(
     }
     s
 }
-
-#[allow(dead_code)]
-fn _types(_: &TableState<crate::results::grid::ResultGrid>, _: Phase) {}

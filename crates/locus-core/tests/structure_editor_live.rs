@@ -8,6 +8,8 @@
 //!
 //! Tests skip cleanly when the matching environment variables are absent.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "test output")]
+
 use db_core::{Cell, ConnectOptions, Driver, Outcome, QueryEvent, QueryOptions, TlsMode};
 use db_postgres::PgDriver;
 use locus_core::connection::driver::DriverHandle;

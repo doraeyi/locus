@@ -528,7 +528,6 @@ impl ErDiagram {
     }
 
     /// Table icon, name, centre tag, row count and the collapse chevron.
-    #[allow(clippy::too_many_arguments)]
     fn paint_card_header(
         &self,
         i: usize,

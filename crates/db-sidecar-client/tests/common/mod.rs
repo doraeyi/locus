@@ -1,5 +1,6 @@
 //! Shared helpers for the sidecar integration tests. Local MariaDB only.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test binary uses only some of the helpers")]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "test output")]
 
 use db_core::{ConnectOptions, Driver, Outcome, QueryEvent, QueryHandle, QueryOptions, TlsMode};
 use db_sidecar_client::SidecarDriver;
@@ -157,6 +158,7 @@ pub fn working_set_mb(pid: u32) -> f64 {
         Foundation::CloseHandle,
         System::{ProcessStatus::*, Threading::*},
     };
+    // SAFETY: the handle is checked and closed here; `c` is a zeroed out-struct of the size passed.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
         assert!(!h.is_null(), "cannot open process {pid}");
@@ -170,6 +172,7 @@ pub fn working_set_mb(pid: u32) -> f64 {
 
 pub fn alive(pid: u32) -> bool {
     use windows_sys::Win32::{Foundation::*, System::Threading::*};
+    // SAFETY: the handle is checked before use and closed here.
     unsafe {
         let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
         if h.is_null() {
@@ -183,6 +186,7 @@ pub fn alive(pid: u32) -> bool {
 
 pub fn terminate(pid: u32) {
     use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*};
+    // SAFETY: the handle is checked before use and closed here.
     unsafe {
         let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
         assert!(!h.is_null(), "cannot open process {pid} for termination");

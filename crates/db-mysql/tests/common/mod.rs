@@ -1,6 +1,7 @@
 //! Shared helpers for the integration tests. Needs a local MariaDB (`BENCH_DSN`)
 //! with the `student` fixture table loaded.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test binary uses only some of the helpers")]
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "test output")]
 
 use db_core::{ColumnMeta, ConnectOptions, Outcome, QueryEvent, QueryHandle, ResultSet, TlsMode};
 use db_mysql::MysqlDriver;

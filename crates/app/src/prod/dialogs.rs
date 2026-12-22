@@ -122,7 +122,7 @@ impl Locus {
             .as_ref()
             .map(|_| cx.new(|cx| InputState::new(window, cx)));
         let first = Cell::new(true);
-        let keyword = type_keyword.clone().unwrap_or_default();
+        let keyword = type_keyword.unwrap_or_default();
         let prod = g.conn.env == Env::Prod;
         let estimate = self.start_estimate(&g, window, cx);
         window.open_pop_dialog(cx, move |dialog, window, cx| {
@@ -187,7 +187,7 @@ impl Locus {
                         .child(input::field(i)),
                 );
             }
-            let run_label = t!("prod.confirm_btn", kw = kw_shown.clone()).to_string();
+            let run_label = t!("prod.confirm_btn", kw = kw_shown).to_string();
             let run_click = confirm_run_click(me.clone(), g.clone(), info.clone());
             let enter = run_click.clone();
             let run_btn = run_click.clone();
@@ -389,13 +389,8 @@ impl Locus {
                 ));
             }
             let seg = seg_fill(segs, cx);
-            let (me, id, then, mode, reason2) = (
-                me.clone(),
-                c.id.clone(),
-                then.clone(),
-                mode.clone(),
-                reason.clone(),
-            );
+            let (me, id, then, mode, reason2) =
+                (me.clone(), c.id.clone(), then.clone(), mode.clone(), reason);
             let field = |label: String, child: AnyElement| {
                 v_flex()
                     .gap(px(S3))

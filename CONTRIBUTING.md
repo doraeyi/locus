@@ -32,6 +32,10 @@ See [docs/architecture.md](docs/architecture.md) for workspace and locus-core de
 cargo fmt --all; cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+The lints are in `[workspace.lints]` in `Cargo.toml`. To silence one, use `#[expect(lint, reason = "...")]` on the smallest item instead of `#[allow]`: it warns once the exception is no longer needed. Log through `locus-log`, not `println!` (tests may print).
+
+CI also runs `typos`, `cargo shear`, `cargo deny check`, and clippy with the `dev` and `live` features.
+
 Record user-visible changes with `knope document-change` (`patch` fix, `minor` feature, `major` breaking; while 0.x, `minor` may break things; a `minor` changeset bumps 0.x.y to 0.(x+1).0, which version.yml asks knope for, since knope alone would bump only the patch).
 
 ## Releasing
@@ -53,7 +57,7 @@ Retry and manual runs:
 - Notices for an existing release: Actions > release notice (`dry_run` is on by default).
 - `knope release` still bumps `Cargo.toml` and CHANGELOG.md locally if you ever need to do it without the PR.
 
-The workflows are checked with `actionlint` and `zizmor` (`.github/zizmor.yml`).
+CI checks the workflows with `actionlint` and `zizmor` (`.github/zizmor.yml`).
 
 ## Tests
 

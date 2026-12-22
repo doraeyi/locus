@@ -3,6 +3,8 @@
 //! BENCH_DSN of a local MariaDB).
 //! Every MariaDB test uses its own `wb_test_txn_*` table and drops it.
 
+#![allow(clippy::print_stderr, reason = "test output")]
+
 use db_core::{Cell, Driver, Outcome, Param, QueryEvent, QueryOptions};
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, SavedConnection, Tls};

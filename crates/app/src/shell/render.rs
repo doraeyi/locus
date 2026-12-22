@@ -29,12 +29,7 @@ impl Render for Locus {
             // Maximised: only the focused pane, with the same header (restore button).
             self.render_pane(self.space().focused, &self.space().focused_tab_id(), cx)
         } else {
-            self.render_layout(
-                &self.space().layout,
-                &mut counter,
-                &self.space().id.to_string(),
-                cx,
-            )
+            self.render_layout(&self.space().layout, &mut counter, &self.space().id, cx)
         };
         // No connection yet: the welcome card, except over a page tab (Settings, History),
         // which works without one; the card itself links to Settings.

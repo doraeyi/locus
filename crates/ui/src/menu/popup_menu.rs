@@ -339,14 +339,12 @@ impl PopupMenu {
     }
 
     /// Minimum width, default [`MIN_W`].
-    #[allow(dead_code)]
     pub fn min_w(mut self, width: impl Into<Pixels>) -> Self {
         self.min_width = Some(width.into());
         self
     }
 
     /// Maximum width, default [`MAX_W`].
-    #[allow(dead_code)]
     pub fn max_w(mut self, width: impl Into<Pixels>) -> Self {
         self.max_width = Some(width.into());
         self
@@ -380,14 +378,12 @@ impl PopupMenu {
     }
 
     /// Add a section title.
-    #[allow(dead_code)]
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.menu_items.push(PopupMenuItem::label(label.into()));
         self
     }
 
     /// Add a submenu row.
-    #[allow(dead_code)]
     pub fn submenu(
         self,
         label: impl Into<SharedString>,
@@ -1028,7 +1024,7 @@ impl Render for PopupMenu {
 
         self.scroll_to_checked_item(cx);
 
-        let view = cx.entity().clone();
+        let view = cx.entity();
         let items_count = self.menu_items.len();
         let window_h = window.viewport_size().height;
 

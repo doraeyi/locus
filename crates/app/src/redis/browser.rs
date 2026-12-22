@@ -530,7 +530,7 @@ impl Browser {
             if rp.is_folder {
                 let (me, prefix, count) = (me.clone(), rp.path.clone(), rp.count);
                 return menu.item(menu::danger(
-                    t!("redis2.delete_prefix", prefix = prefix.clone()).into_owned(),
+                    t!("redis2.delete_prefix", prefix = prefix).into_owned(),
                     None,
                     move |w, cx| {
                         let prefix = prefix.clone();
@@ -574,7 +574,7 @@ impl Browser {
                     });
                 }));
             }
-            let (me2, key2) = (me.clone(), key.clone());
+            let (me2, key2) = (me.clone(), key);
             menu.separator().item(menu::danger(
                 t!("redis.delete").into_owned(),
                 None,
@@ -634,7 +634,7 @@ impl Browser {
         let add_menu = btn::icon("redis-add-key", crate::shell::icons::icon("plus"))
             .tooltip(t!("redis2.add_key").to_string())
             .dropdown_menu({
-                let me = me.clone();
+                let me = me;
                 move |mut menu, _, _| {
                     for ty in &TYPES[1..] {
                         let (m, ty) = (me.clone(), *ty);

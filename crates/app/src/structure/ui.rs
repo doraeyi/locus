@@ -560,7 +560,7 @@ impl QueryTab {
                 .detach();
             }
 
-            let previous = row.col.type_sql.clone();
+            let previous = row.col.type_sql;
             let weak_tab = cx.entity().downgrade();
             let on_pick: Rc<dyn Fn(&str, &mut Window, &mut App)> = Rc::new(move |ty, _, cx| {
                 let _ = weak_tab.update(cx, |tab, cx| {
@@ -587,8 +587,6 @@ impl QueryTab {
             let pop_open = picker.pop_open.clone();
             let picker_list = picker.list.clone();
             let sub = cx.subscribe_in(&picker.input, window, {
-                let pop_open = pop_open.clone();
-                let picker_list = picker_list.clone();
                 move |this, input, ev: &InputEvent, window, cx| match ev {
                     InputEvent::Change => {
                         let val = input.read(cx).value().to_string();
@@ -645,15 +643,12 @@ impl QueryTab {
         }
 
         let (initial, previous) = match field {
-            ColField::Name => (row.col.name.clone(), Some(row.col.name.clone())),
+            ColField::Name => (row.col.name.clone(), Some(row.col.name)),
             ColField::Default => (
                 row.col.default_sql.clone().unwrap_or_default(),
-                row.col.default_sql.clone(),
+                row.col.default_sql,
             ),
-            ColField::Comment => (
-                row.col.comment.clone().unwrap_or_default(),
-                row.col.comment.clone(),
-            ),
+            ColField::Comment => (row.col.comment.clone().unwrap_or_default(), row.col.comment),
             ColField::Type | ColField::Nullable => unreachable!(),
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(initial));
@@ -1566,7 +1561,7 @@ impl QueryTab {
             )
             .into_any_element(),
         );
-        let mut incoming_cols = cols.clone();
+        let mut incoming_cols = cols;
         incoming_cols[1].0 = t!("structure.col_from").into_owned();
         incoming_cols[2].0 = t!("structure.col_columns").into_owned();
         rows.push(tb.head(&incoming_cols, cx));

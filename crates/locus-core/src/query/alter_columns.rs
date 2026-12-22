@@ -1988,8 +1988,8 @@ mod tests {
         let cols = vec![orig("id", "int"), orig("old_name", "text")];
         let mut e = from_original(Dialect::Postgres, MysqlFlavor::Mysql, &cols);
         e[1].deleted = true;
-        e[1].name = "".into();
-        e[1].type_sql = "".into();
+        e[1].name = String::new();
+        e[1].type_sql = String::new();
         e.push(new_edit("old_name", "varchar(64)"));
 
         let p = plan(

@@ -45,7 +45,5 @@ pub fn init(cx: &mut App) {
     ]);
 }
 
-#[allow(unused_imports)]
 pub use menu_item::ROW;
-#[allow(unused_imports)]
 pub use popup_menu::{EDGE, HEAD, ICON, LABEL_X, MAX_W, MIN_W, PANEL_PAD, PANEL_RADIUS, SEP_GAP};

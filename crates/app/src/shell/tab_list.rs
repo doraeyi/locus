@@ -135,7 +135,7 @@ impl Locus {
                 .justify_center()
                 .when(focused, |r| r.bg(t.tile_on))
                 .hover(|s| s.bg(t.hv))
-                .tooltip(tip(title.clone()))
+                .tooltip(tip(title))
                 .child(icon)
                 .when(dirty, |r| {
                     r.child(
@@ -148,7 +148,7 @@ impl Locus {
                             .bg(t.acc),
                     )
                 })
-                .context_menu(self.tab_context_menu(&id, me.clone(), cx))
+                .context_menu(self.tab_context_menu(&id, me, cx))
                 .into_any_element();
         }
         row = row
@@ -188,7 +188,7 @@ impl Locus {
             )
             .children(self.git_tab_marker(tab, cx))
             .child(close)
-            .context_menu(self.tab_context_menu(&id, me.clone(), cx));
+            .context_menu(self.tab_context_menu(&id, me, cx));
         if self.reduce_motion {
             return row_el.into_any_element();
         }
@@ -288,7 +288,7 @@ impl Locus {
                     .absolute()
                     .inset_0()
                     .opacity(if focused && !dirty { 0.7 } else { 0.0 })
-                    .group_hover(group.clone(), |s| s.opacity(1.0))
+                    .group_hover(group, |s| s.opacity(1.0))
                     .child(
                         btn::icon(("close-tab", i), crate::shell::icons::icon("close"))
                             .compact()
@@ -419,7 +419,7 @@ impl Locus {
                     })
                 }),
             )
-            .context_menu(Self::group_menu(me, gid_s.clone(), focus_id.clone(), open));
+            .context_menu(Self::group_menu(me, gid_s, focus_id, open));
         self.group_pane_rows(header, &g.panes, (on, &cur, open), cx)
     }
 
@@ -589,7 +589,7 @@ impl Locus {
                                 .flex_none()
                                 .text_size(px(scale::TX_SM))
                                 .text_color(t.tx4)
-                                .child(c.name.clone())
+                                .child(c.name)
                         }))
                         .child(
                             btn::icon(("seg-close", ix), crate::shell::icons::icon("close"))

@@ -2,6 +2,8 @@
 //! against real MySQL / MariaDB (`BENCH_DSN`) and PostgreSQL (`PG_TEST_*`).
 //! Tests skip cleanly when the relevant environment variable is absent.
 
+#![allow(clippy::print_stderr, reason = "test output")]
+
 use db_core::structure::TableStructure;
 use db_core::{Cell, DbError, Driver, Outcome, QueryEvent, QueryOptions};
 use locus_core::connection::driver::DriverHandle;
@@ -32,7 +34,7 @@ async fn connect_mysql() -> Option<(Arc<DriverHandle>, String)> {
             Err(e) => last = Some(e),
         }
     }
-    panic!("cannot connect to BENCH_DSN: {:?}", last);
+    panic!("cannot connect to BENCH_DSN: {last:?}");
 }
 
 async fn connect_postgres() -> Option<Arc<DriverHandle>> {

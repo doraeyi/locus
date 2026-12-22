@@ -423,7 +423,7 @@ impl GitPanel {
         let n = self.status.as_ref().map_or(0, |s| s.change_count());
         let view = self.view;
         let me = cx.entity();
-        let (m1, m2) = (me.clone(), me.clone());
+        let (m1, m2) = (me.clone(), me);
         let items = vec![
             SegItem::new(
                 "git-seg-changes",
@@ -514,7 +514,6 @@ mod tests {
     use gpui_kit::TestAppContext;
     use gpui_kit::test::TestWindowExt as _;
     // `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
-    #[allow(unused_imports)]
     use std::prelude::v1::test;
 
     /// The panel's Changes / History switcher at the panel's default width.

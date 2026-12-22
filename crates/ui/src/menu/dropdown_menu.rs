@@ -59,7 +59,7 @@ where
         builder: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
     ) -> Self {
         Self {
-            id: SharedString::from(format!("dropdown-menu:{:?}", id)).into(),
+            id: SharedString::from(format!("dropdown-menu:{id:?}")).into(),
             anchor: anchor.into(),
             trigger,
             builder: Rc::new(builder),
@@ -68,14 +68,12 @@ where
     }
 
     /// Set the anchor corner for the dropdown menu popover.
-    #[allow(dead_code)]
     pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
         self.anchor = anchor.into();
         self
     }
 
     /// Add a callback to be called when the menu opens or closes, with the new open state.
-    #[allow(dead_code)]
     pub fn on_open_change(
         mut self,
         callback: impl Fn(&bool, &mut Window, &mut App) + 'static,

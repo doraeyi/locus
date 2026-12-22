@@ -51,7 +51,6 @@ impl QueryTab {
                 })
             };
         let menu = PopupMenu::build(window, cx, {
-            let key = key.clone();
             move |m, _, _| {
                 m.item(item(
                     t!("erv3.m_centre").into_owned(),

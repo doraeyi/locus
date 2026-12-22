@@ -36,7 +36,7 @@ impl Locus {
         }
         let mut data = self.blank_tab(Some(conn_id), cx);
         data.page = Some(TabPage::Activity);
-        data.title = Some(t!("act.tab_title", name = conn.name.clone()).into_owned());
+        data.title = Some(t!("act.tab_title", name = conn.name).into_owned());
         let tab = self.make_tab(&data, window, cx);
         self.space_mut().add_tab(tab, cx);
         self.sync_space_conns(self.active_space, cx);
@@ -150,7 +150,6 @@ impl Locus {
     }
 
     /// Confirm (Oracle: type the session), then the Production gate, then run.
-    #[allow(clippy::too_many_arguments)]
     fn confirm_kill(
         &mut self,
         tab: Entity<QueryTab>,
@@ -179,8 +178,8 @@ impl Locus {
         let body = t!(
             "act.confirm_body",
             id = s.label(),
-            user = s.user.clone(),
-            host = s.host.clone(),
+            user = s.user,
+            host = s.host,
             sql = act::one_line(&s.sql, 300)
         )
         .to_string();
