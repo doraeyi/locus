@@ -17,6 +17,9 @@ pub struct StructColumn {
     /// AUTO_INCREMENT / identity / serial (a sequence feeds the column).
     pub auto_increment: bool,
     pub comment: Option<String>,
+    /// Engine-specific column attributes (e.g. MySQL `EXTRA` such as
+    /// `on update CURRENT_TIMESTAMP` or `VIRTUAL GENERATED`).
+    pub extra: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

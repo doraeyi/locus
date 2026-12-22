@@ -1021,6 +1021,51 @@ structure:
   ddl_failed: "沒有 DDL：%{msg}"
   copy_ddl: 複製
   copied: 已複製 DDL。
+  type_sec_common: 常用型別
+  type_sec_extensions: 擴充功能
+  type_sec_database: 此資料庫
+  type_pick: 選擇資料型別
+  type_search: 篩選型別…
+  type_empty: 沒有符合的型別
+  col_actions: ""
+  add_column: 新增欄位
+  pending_count: "%{n} 項未套用的變更"
+  pill_added: "+%{n}"
+  pill_modified: "✎ %{n}"
+  pill_deleted: "− %{n}"
+  discard: 捨棄
+  view_sql: 檢視 SQL
+  apply: 套用…
+  undo_delete: 復原
+  menu_delete: 刪除
+  menu_undo_delete: 復原刪除
+  menu_move_up: 上移
+  menu_move_down: 下移
+  menu_copy_name: 複製名稱
+  name_copied: 已複製欄位名稱。
+  row_menu_tip: 列動作
+  sql_preview_title: "SQL 預覽 — %{table}"
+  apply_title: "套用結構變更 — %{table}"
+  apply_tx_note: 將在單一交易中原子執行 (BEGIN / COMMIT)。
+  apply_non_tx_note: 將在交易外執行（此引擎會自動認可 DDL）。
+  apply_non_atomic_warn: 驅動不支援固定工作階段；陳述式將依序執行，不具原子性。
+  copy_sql: 複製 SQL
+  sql_copied: 已複製 SQL。
+  execute: 執行
+  close: 關閉
+  apply_done: 結構已更新。
+  apply_failed: "無法套用變更：%{msg}"
+  unsaved_title: 有未套用的變更
+  unsaved_body: "對 %{table} 的結構變更尚未套用，要捨棄這些變更嗎？"
+  warn_drop_column: "欄位「%{col}」將被刪除，資料將會遺失。"
+  warn_change_type: "將欄位「%{col}」的型別從 %{from} 改為 %{to} 可能會截斷或遺失資料。"
+  unsup_needs_rebuild: "SQLite 無法在不重建資料表的情況下變更欄位屬性（%{what}）。"
+  unsup_no_comments: 此資料庫引擎不支援欄位註解。
+  unsup_sqlserver_default: SQL Server 變更預設值需要具名條件約束 DDL。
+  unsup_generated: 產生欄位無法在此修改。
+  err_no_name: 請輸入欄位名稱。
+  err_no_type: 請輸入資料型別。
+  err_duplicate_name: "欄位名稱重複：%{name}"
 txn:
   mode_auto: 自動認可
   mode_manual: 手動
@@ -1676,30 +1721,3 @@ tblv:
   sql_tip: 在新查詢分頁中開啟此檢視的 SQL
   refresh: 更新
   refresh_tip: 以目前的篩選與排序重新載入此資料表
-
-add_column:
-  button: 新增欄位
-  title: "新增欄位到 %{table}"
-  name: 名稱
-  type: 型別
-  type_pick: 選擇資料型別
-  type_search: 篩選型別…
-  type_empty: 沒有符合的型別
-  udt_tag: 自訂
-  default: 預設值
-  default_ph: "選填，SQL 運算式，例如 0 或 CURRENT_TIMESTAMP"
-  nullable: 允許 NULL
-  comment: 註解
-  position: 位置
-  pos_end: 最後
-  pos_first: 最前面
-  pos_after: 在某欄之後
-  after_pick: 選擇欄位
-  after_search: 篩選欄位…
-  after_empty: 沒有符合的欄位
-  after_none: 沒有欄位
-  need_name: 請輸入欄位名稱。
-  need_type: 請輸入資料型別。
-  apply: 新增欄位
-  done: 已新增欄位。
-  failed: "無法新增欄位：%{msg}"

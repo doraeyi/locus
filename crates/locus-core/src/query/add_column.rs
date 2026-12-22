@@ -50,8 +50,41 @@ pub enum Invalid {
     NoType,
 }
 
-fn literal(s: &str) -> String {
+pub(crate) fn literal(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
+}
+
+pub(crate) fn qualify(schema: &str, table: &str, quote: &dyn Fn(&str) -> String) -> String {
+    if schema.is_empty() {
+        quote(table)
+    } else {
+        format!("{}.{}", quote(schema), quote(table))
+    }
+}
+
+pub(crate) fn mysql_add_clause(c: &NewColumn, quote: &dyn Fn(&str) -> String) -> String {
+    let name = c.name.trim();
+    let ty = c.type_sql.trim();
+    let mut def = format!("{} {ty}", quote(name));
+    let default = c.default_sql.trim();
+    if !default.is_empty() {
+        def.push_str(&format!(" DEFAULT {default}"));
+    }
+    if !c.nullable {
+        def.push_str(" NOT NULL");
+    } else {
+        def.push_str(" NULL");
+    }
+    let comment = c.comment.trim();
+    if !comment.is_empty() {
+        def.push_str(&format!(" COMMENT {}", literal(comment)));
+    }
+    match &c.position {
+        Position::End => {}
+        Position::First => def.push_str(" FIRST"),
+        Position::After(x) => def.push_str(&format!(" AFTER {}", quote(x))),
+    }
+    format!("ADD COLUMN {def}")
 }
 
 /// The statements to run in order (one, or two when a separate `COMMENT ON`
@@ -71,42 +104,33 @@ pub fn statements(
     if ty.is_empty() {
         return Err(Invalid::NoType);
     }
-    let qual = if schema.is_empty() {
-        quote(table)
-    } else {
-        format!("{}.{}", quote(schema), quote(table))
-    };
-    let mut def = format!("{} {ty}", quote(name));
-    let default = c.default_sql.trim();
-    // Oracle wants DEFAULT before the NULL constraint; the others take either order.
-    if !default.is_empty() {
-        def.push_str(&format!(" DEFAULT {default}"));
-    }
-    if !c.nullable {
-        def.push_str(" NOT NULL");
-    } else if d == Dialect::Mysql {
-        def.push_str(" NULL");
-    }
-    let comment = c.comment.trim();
+    let qual = qualify(schema, table, quote);
     let mut out = Vec::new();
     match d {
         Dialect::Mysql => {
-            if !comment.is_empty() {
-                def.push_str(&format!(" COMMENT {}", literal(comment)));
-            }
-            match &c.position {
-                Position::End => {}
-                Position::First => def.push_str(" FIRST"),
-                Position::After(x) => def.push_str(&format!(" AFTER {}", quote(x))),
-            }
-            out.push(format!("ALTER TABLE {qual} ADD COLUMN {def}"));
+            out.push(format!("ALTER TABLE {qual} {}", mysql_add_clause(c, quote)));
         }
-        Dialect::Postgres | Dialect::Sqlite => {
-            out.push(format!("ALTER TABLE {qual} ADD COLUMN {def}"))
+        Dialect::Postgres | Dialect::Sqlite | Dialect::Oracle | Dialect::SqlServer => {
+            let mut def = format!("{} {ty}", quote(name));
+            let default = c.default_sql.trim();
+            // Oracle wants DEFAULT before the NULL constraint; the others take either order.
+            if !default.is_empty() {
+                def.push_str(&format!(" DEFAULT {default}"));
+            }
+            if !c.nullable {
+                def.push_str(" NOT NULL");
+            }
+            match d {
+                Dialect::Postgres | Dialect::Sqlite => {
+                    out.push(format!("ALTER TABLE {qual} ADD COLUMN {def}"))
+                }
+                Dialect::Oracle => out.push(format!("ALTER TABLE {qual} ADD ({def})")),
+                Dialect::SqlServer => out.push(format!("ALTER TABLE {qual} ADD {def}")),
+                Dialect::Mysql => unreachable!(),
+            }
         }
-        Dialect::Oracle => out.push(format!("ALTER TABLE {qual} ADD ({def})")),
-        Dialect::SqlServer => out.push(format!("ALTER TABLE {qual} ADD {def}")),
     }
+    let comment = c.comment.trim();
     if matches!(d, Dialect::Postgres | Dialect::Oracle) && !comment.is_empty() {
         out.push(format!(
             "COMMENT ON COLUMN {qual}.{} IS {}",

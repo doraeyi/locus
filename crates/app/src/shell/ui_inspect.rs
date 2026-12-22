@@ -134,6 +134,7 @@ pub(crate) fn assert_inset(outer: Bounds<Pixels>, inner: Bounds<Pixels>, min: f3
 /// One measured box of the frame: an observed element or a painted text.
 struct Node {
     name: String,
+    raw_text: String,
     path: Vec<String>,
     b: Bounds<Pixels>,
     text: bool,
@@ -147,6 +148,7 @@ fn nodes(window: &Window) -> Vec<Node> {
         .filter(|e| e.visible())
         .map(|e| Node {
             name: path_str(e.path()),
+            raw_text: String::new(),
             path: ids(e.path()),
             b: e.bounds(),
             text: false,
@@ -154,6 +156,7 @@ fn nodes(window: &Window) -> Vec<Node> {
         .collect();
     out.extend(texts(window).iter().filter(|t| t.visible()).map(|t| Node {
         name: format!("{:?} @ {}", t.text(), path_str(t.path())),
+        raw_text: t.text().to_string(),
         path: ids(t.path()),
         b: t.bounds(),
         text: true,
@@ -163,11 +166,19 @@ fn nodes(window: &Window) -> Vec<Node> {
 
 /// Index of the nearest observed element whose path is a prefix of `n`'s (a text
 /// carries the id path of the element it is painted in, so an equal path counts).
+/// Elements inside a floating `Popup` portal are checked against ancestors within
+/// that popup rather than the trigger that spawned it.
 fn parent_of(all: &[Node], n: &Node) -> Option<usize> {
+    let min_prefix = n
+        .path
+        .iter()
+        .rposition(|s| s == "gpui_base::popup::Popup")
+        .map_or(0, |i| i + 1);
     all.iter()
         .enumerate()
         .filter(|(_, p)| {
             !p.text
+                && p.path.len() > min_prefix
                 && (p.path.len() < n.path.len() || (n.text && p.path.len() == n.path.len()))
                 && n.path.starts_with(&p.path)
         })
@@ -193,7 +204,8 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
         };
         let (nb, pb) = (n.b, p.b);
         if n.text && f(pb.size.height) <= max_row_h && nb.size.height < pb.size.height {
-            let off = f(nb.center().y) - f(pb.center().y);
+            let nudge = crate::shell::bartext::recorded_nudge(&n.path, &n.raw_text, nb);
+            let off = f(nb.center().y) - nudge - f(pb.center().y);
             if off.abs() > tol {
                 issues.push(format!(
                     "off-centre by {off:+.1} px: {} in {} (h {})",
@@ -203,11 +215,28 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
                 ));
             }
         }
+        let in_virtual_list = n.path[p.path.len()..]
+            .iter()
+            .any(|seg| seg == "virtual-list");
         let out = [
             ("left", f(pb.left() - nb.left())),
-            ("top", f(pb.top() - nb.top())),
+            (
+                "top",
+                if in_virtual_list {
+                    0.0
+                } else {
+                    f(pb.top() - nb.top())
+                },
+            ),
             ("right", f(nb.right() - pb.right())),
-            ("bottom", f(nb.bottom() - pb.bottom())),
+            (
+                "bottom",
+                if in_virtual_list {
+                    0.0
+                } else {
+                    f(nb.bottom() - pb.bottom())
+                },
+            ),
         ];
         for (side, by) in out {
             if by > tol {
@@ -1584,91 +1613,10 @@ mod tests {
         });
     }
 
-    /// Structure tab with the Add column dialog open (#157): sweep, the dialog's
-    /// name/type fields, dropdown button, preview and open type menu all pass layout checks.
+    /// Editable Structure > Columns grid with pending-changes bar: sweep + alignment
+    /// checks (pending-bar buttons vertically centred, row cells vertically centred).
     #[gpui_kit::test]
-    fn sweep_add_column_dialog(cx: &mut TestAppContext) {
-        use locus_core::connection::db::{Driver, Outcome, QueryHandle, QueryOptions};
-        use locus_core::connection::driver::DriverHandle;
-        use locus_core::connection::store::DbKind;
-        use std::sync::Arc;
-
-        struct StubDriver;
-        impl Driver for StubDriver {
-            fn kind(&self) -> &'static str {
-                "sqlite"
-            }
-            fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
-                locus_core::connection::db::finished(Outcome::Done { rows: 0 })
-            }
-            fn kill_session(&self, _: u64) -> QueryHandle {
-                locus_core::connection::db::finished(Outcome::Done { rows: 0 })
-            }
-        }
-
-        let (h, view) = locus(
-            cx,
-            1300.,
-            vec![sqlite("d1", "demo", Env::Dev)],
-            &["d1"],
-            Some("d1"),
-        );
-        in_window(cx, h, |window, cx| {
-            view.update(cx, |l, cx| {
-                *l.pool.slot("d1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
-                    DbKind::Sqlite,
-                    StubDriver,
-                )));
-                l.open_structure("d1".into(), "main".into(), "users".into(), window, cx);
-                let tab = l.active_tab(cx).clone();
-                l.open_add_column(tab, window, cx);
-            });
-        });
-        for _ in 0..3 {
-            crate::shell::ui_tests::frame(cx, h);
-        }
-        in_window(cx, h, |w, cx| {
-            dump_to_file(w, "sweep-add-column");
-            assert_clean(w, "sweep-add-column");
-
-            let row = bounds(w, "ac-row-name");
-            let picker = bounds(w, "ac-type-picker");
-            let drop = bounds(w, "ac-type-drop");
-            let preview = bounds(w, "ac-preview");
-            let ok = bounds(w, "ac-ok");
-            assert_right_aligned(
-                &[
-                    ("row", row),
-                    ("picker", picker),
-                    ("preview", preview),
-                    ("ok", ok),
-                ],
-                0.5,
-            );
-            assert_v_centers_aligned(&[("picker", picker), ("drop", drop)], 0.5);
-            assert_eq!(f32::from(drop.size.height), 28.);
-            assert_eq!(f32::from(drop.size.width), 28.);
-
-            w.click("ac-type-drop", cx);
-        });
-        for _ in 0..3 {
-            crate::shell::ui_tests::frame(cx, h);
-        }
-        in_window(cx, h, |w, _| {
-            dump_to_file(w, "sweep-add-column-type-menu");
-            assert_buttons_clean(w, "sweep-add-column-type-menu");
-            let picker = bounds(w, "ac-type-picker");
-            let menu = bounds(w, "ac-type-menu");
-            assert!(menu.top() >= picker.bottom(), "menu opens below picker");
-            assert_right_aligned(&[("picker", picker), ("menu", menu)], 1.0);
-            assert_left_aligned(&[("picker", picker), ("menu", menu)], 1.5);
-        });
-    }
-
-    /// MySQL Add column dialog with multiline comment and After-column picker open:
-    /// layout sweep and alignment pass with ac-comment and ac-after visible.
-    #[gpui_kit::test]
-    fn sweep_add_column_mysql_comment_and_after_picker(cx: &mut TestAppContext) {
+    fn sweep_structure_columns_grid_and_pending_bar(cx: &mut TestAppContext) {
         use locus_core::connection::db::{
             Driver, Outcome, QueryHandle, QueryOptions, StructColumn, TableStructure,
         };
@@ -1680,6 +1628,9 @@ mod tests {
         impl Driver for MysqlStub {
             fn kind(&self) -> &'static str {
                 "mysql"
+            }
+            fn quote_identifier(&self, name: &str) -> String {
+                format!("`{}`", name.replace('`', "``"))
             }
             fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
                 locus_core::connection::db::finished(Outcome::Done { rows: 0 })
@@ -1713,10 +1664,17 @@ mod tests {
                     MysqlStub,
                 )));
                 l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
+            });
+        });
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |_window, cx| {
+            view.update(cx, |l, cx| {
                 let tab = l.active_tab(cx).clone();
-                tab.update(cx, |t, _| {
+                tab.update(cx, |t, cx| {
                     if let Some(s) = t.structure.as_mut() {
-                        s.data = crate::structure::Load::Ready(Arc::new(TableStructure {
+                        let st = Arc::new(TableStructure {
                             columns: vec![
                                 StructColumn {
                                     name: "id".into(),
@@ -1726,62 +1684,210 @@ mod tests {
                                     primary_key: true,
                                     auto_increment: true,
                                     comment: None,
+                                    extra: None,
                                 },
                                 StructColumn {
                                     name: "title".into(),
                                     type_name: "varchar(255)".into(),
                                     nullable: false,
-                                    default: None,
+                                    default: Some("untitled".into()),
                                     primary_key: false,
                                     auto_increment: false,
-                                    comment: None,
+                                    comment: Some("item title".into()),
+                                    extra: None,
                                 },
                             ],
                             ..Default::default()
-                        }));
+                        });
+                        s.editor
+                            .reseed(locus_core::util::copyfmt::Dialect::Mysql, &st);
+                        s.editor.rows[1].col.name = "heading".into();
+                        s.editor.rows[1].col.type_sql = "text".into();
+                        s.editor.append_new_row();
+                        s.editor.rows.last_mut().unwrap().col.name = "notes".into();
+                        s.data = crate::structure::Load::Ready(st);
                     }
+                    t.sync_structure_dirty(cx);
+                    cx.notify();
                 });
-                l.open_add_column(tab, window, cx);
             });
         });
         for _ in 0..3 {
             crate::shell::ui_tests::frame(cx, h);
         }
-        in_window(cx, h, |w, cx| {
-            w.click("ac-pos-2", cx);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "sweep-structure-columns-grid");
+            assert_clean(w, "sweep-structure-columns-grid");
+
+            let bar = bounds(w, "st-pending-bar");
+            let discard = bounds(w, "st-discard");
+            let view_sql = bounds(w, "st-view-sql");
+            let apply = bounds(w, "st-apply");
+            assert_v_centers_aligned(
+                &[
+                    ("bar", bar),
+                    ("discard", discard),
+                    ("view_sql", view_sql),
+                    ("apply", apply),
+                ],
+                0.5,
+            );
+
+            let row1 = bounds(w, "st-col-row-1");
+            let menu1 = bounds(w, "st-col-menu-1");
+            let null1 = bounds(w, "st-col-null-cell-1");
+            assert_v_centers_aligned(&[("row1", row1), ("menu1", menu1), ("null1", null1)], 0.5);
+        });
+    }
+
+    #[gpui_kit::test]
+    fn ui_inspect_structure_type_picker_sections(cx: &mut TestAppContext) {
+        use crate::structure::type_picker::{PgTypeKind, PickerEntry, TypeSource};
+        use locus_core::connection::db::{StructColumn, TableStructure};
+        use locus_core::connection::store::DbKind;
+        use std::sync::Arc;
+
+        let mut pg = crate::shell::ui_tests::sqlite("pg1", "pg", Env::Dev);
+        pg.kind = DbKind::Postgres;
+        pg.host = "127.0.0.1".into();
+        pg.port = 5432;
+        pg.database = Some("app".into());
+        let (h, view) = locus(cx, 1300., vec![pg], &["pg1"], Some("pg1"));
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.open_structure("pg1".into(), "public".into(), "items".into(), window, cx);
+                let tab = l.active_tab(cx).clone();
+                tab.update(cx, |t, cx| {
+                    if let Some(s) = t.structure.as_mut() {
+                        let st = Arc::new(TableStructure {
+                            columns: vec![StructColumn {
+                                name: "title".into(),
+                                type_name: "integer".into(),
+                                nullable: false,
+                                default: None,
+                                primary_key: false,
+                                auto_increment: false,
+                                comment: None,
+                                extra: None,
+                            }],
+                            ..Default::default()
+                        });
+                        s.editor
+                            .reseed(locus_core::util::copyfmt::Dialect::Postgres, &st);
+                        s.editor.cached_udts = Some(vec![
+                            PickerEntry {
+                                label: "citext_x".into(),
+                                source: TypeSource::Extension("citext".into()),
+                            },
+                            PickerEntry {
+                                label: "mood_x".into(),
+                                source: TypeSource::User(PgTypeKind::Enum),
+                            },
+                            PickerEntry {
+                                label: r#""analytics_reporting"."very_long_x_composite_type_name_for_truncation""#.into(),
+                                source: TypeSource::User(PgTypeKind::Composite),
+                            },
+                        ]);
+                        s.data = crate::structure::Load::Ready(st);
+                    }
+                    cx.notify();
+                });
+            });
         });
         for _ in 0..2 {
             crate::shell::ui_tests::frame(cx, h);
         }
-        in_window(cx, h, |w, cx| {
-            dump_to_file(w, "sweep-add-column-mysql");
-            assert_clean(w, "sweep-add-column-mysql");
-            let comment = bounds(w, "ac-comment");
-            let after = bounds(w, "ac-after");
-            let preview = bounds(w, "ac-preview");
-            assert_left_aligned(
-                &[("comment", comment), ("after", after), ("preview", preview)],
-                0.5,
-            );
-            assert_right_aligned(
-                &[("comment", comment), ("after", after), ("preview", preview)],
-                0.5,
-            );
-            w.click("ac-after", cx);
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                let tab = l.active_tab(cx).clone();
+                tab.update(cx, |t, cx| {
+                    let row_id = t.structure.as_ref().unwrap().editor.rows[0].id;
+                    t.start_structure_cell_edit(
+                        row_id,
+                        crate::structure::columns_editor::ColField::Type,
+                        window,
+                        cx,
+                    );
+                });
+            });
         });
-        for _ in 0..3 {
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            w.click("st-col-type-drop", cx);
+        });
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        // Check initial open state (`Common` header left-aligned with row text).
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "sweep-structure-type-menu");
+            assert_clean(w, "sweep-structure-type-menu");
+            let sec_hdr = text_bounds(w, rust_i18n::t!("structure.type_sec_common").as_ref());
+            let first_row = bounds(w, "st-col-type-item-label-0-0");
+            assert_left_aligned(&[("common_header", sec_hdr), ("row_text", first_row)], 0.5);
+        });
+
+        // Filter to `"x"` so Common (`text`), Extensions (`citext_x`), and This database
+        // (`mood_x`, `very_long_x_...`) all fit in the menu together, then check header
+        // left-alignment and right-aligned tags (including long-name truncation).
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                let tab = l.active_tab(cx).clone();
+                tab.update(cx, |t, cx| {
+                    if let Some(s) = t.structure.as_ref()
+                        && let Some(crate::structure::columns_editor::ActiveCellEdit::Type {
+                            picker,
+                            ..
+                        }) = &s.editor.editing
+                    {
+                        picker.list.update(cx, |list, cx| {
+                            list.set_query("x", window, cx);
+                        });
+                    }
+                });
+            });
+        });
+        for _ in 0..2 {
             crate::shell::ui_tests::frame(cx, h);
         }
         in_window(cx, h, |w, _| {
-            assert_buttons_clean(w, "sweep-add-column-after-menu");
-            let after = bounds(w, "ac-after");
-            let menu = bounds(w, "ac-after-menu");
-            assert!(
-                menu.top() >= after.bottom(),
-                "after menu opens below trigger"
+            dump_to_file(w, "sweep-structure-type-menu-filtered");
+            assert_clean(w, "sweep-structure-type-menu-filtered");
+
+            let menu_b = bounds(w, "st-col-type-menu");
+            let common_hdr = text_bounds(w, rust_i18n::t!("structure.type_sec_common").as_ref());
+            let ext_hdr = text_bounds(w, rust_i18n::t!("structure.type_sec_extensions").as_ref());
+            let db_hdr = text_bounds(w, rust_i18n::t!("structure.type_sec_database").as_ref());
+            let common_row = bounds(w, "st-col-type-item-label-0-0");
+            let ext_row = bounds(w, "st-col-type-item-label-1-0");
+            let db_row = bounds(w, "st-col-type-item-label-2-1");
+            assert_left_aligned(
+                &[
+                    ("common_header", common_hdr),
+                    ("ext_header", ext_hdr),
+                    ("db_header", db_hdr),
+                    ("common_text", common_row),
+                    ("ext_text", ext_row),
+                    ("db_text", db_row),
+                ],
+                0.5,
             );
-            assert_left_aligned(&[("after", after), ("menu", menu)], 1.0);
-            assert_right_aligned(&[("after", after), ("menu", menu)], 1.0);
+
+            let ext_tag = bounds(w, "st-col-type-item-tag-1-0");
+            let db_tag_enum = bounds(w, "st-col-type-item-tag-2-0");
+            let db_tag_long = bounds(w, "st-col-type-item-tag-2-1");
+            assert!(
+                f32::from(db_tag_long.right()) <= f32::from(menu_b.right()),
+                "long type name pushed tag out: tag={db_tag_long:?}, menu={menu_b:?}"
+            );
+            assert_right_aligned(
+                &[
+                    ("ext_tag", ext_tag),
+                    ("db_tag_enum", db_tag_enum),
+                    ("db_tag_long", db_tag_long),
+                ],
+                0.5,
+            );
         });
     }
 

@@ -834,6 +834,7 @@ mod tests {
                     primary_key: true,
                     auto_increment: true,
                     comment: None,
+                    extra: None,
                 },
                 StructColumn {
                     name: "user_id".into(),
@@ -843,6 +844,7 @@ mod tests {
                     primary_key: false,
                     auto_increment: false,
                     comment: Some("owner".into()),
+                    extra: None,
                 },
             ],
             indexes: vec![

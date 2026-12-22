@@ -170,6 +170,11 @@ impl Locus {
                 {
                     return true;
                 }
+                if tab.read(cx).structure.is_some()
+                    && tab.update(cx, |t, cx| t.structure_escape(window, cx))
+                {
+                    return true;
+                }
                 // The order is `locus_core::util::keymap::esc_step` (unit-tested there).
                 use locus_core::util::keymap::{EscState, EscStep, esc_step};
                 let t = tab.read(cx);

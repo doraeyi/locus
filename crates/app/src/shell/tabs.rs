@@ -322,6 +322,16 @@ impl Locus {
             self.confirm_end_tx(vec![tab], then, window, cx);
             return;
         }
+        if tab.read(cx).has_structure_changes() {
+            let id = id.to_string();
+            self.confirm_discard_structure(
+                tab,
+                window,
+                cx,
+                std::rc::Rc::new(move |wb, window, cx| wb.close_tab_now(&id, window, cx)),
+            );
+            return;
+        }
         let (modified, empty, title) = {
             let t = tab.read(cx);
             (

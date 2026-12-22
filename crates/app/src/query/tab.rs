@@ -98,6 +98,8 @@ pub enum TabEvent {
         schema: String,
         name: String,
     },
+    /// Structure tab: preview or apply pending column changes.
+    ApplyStructure { read_only: bool },
 }
 
 #[derive(Clone, Debug)]
@@ -420,6 +422,12 @@ impl QueryTab {
     /// The grid of the result tab in front, if a result set is in front.
     pub fn current_table(&self) -> Option<&Entity<TableState<ResultGrid>>> {
         self.out.results.get(self.out.active).map(|r| &r.table)
+    }
+
+    pub(crate) fn has_structure_changes(&self) -> bool {
+        self.structure
+            .as_ref()
+            .is_some_and(|s| s.editor.has_changes())
     }
 }
 /// `in_tx`: the tab is in Manual mode, so Apply joins the transaction behind a savepoint and commits nothing.

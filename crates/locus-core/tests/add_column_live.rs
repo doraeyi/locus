@@ -774,11 +774,7 @@ async fn postgres_udt_query_format_and_add_column() {
     let expected = [
         ("public", "live_ac_mood", "live_ac_mood"),
         ("public", "live_ac_pos_int", "live_ac_pos_int"),
-        (
-            "billing",
-            "live_ac_currency",
-            "\"billing\".\"live_ac_currency\"",
-        ),
+        ("billing", "live_ac_currency", "billing.live_ac_currency"),
         ("public", "user", "\"user\""),
         ("public", "LiveAcMixed", "\"LiveAcMixed\""),
     ];

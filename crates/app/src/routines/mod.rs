@@ -521,14 +521,9 @@ impl Locus {
                 };
                 let state = tab.read(cx).editor.read(cx).state.clone();
                 state.update(cx, |s, cx| s.set_readonly(true, cx));
-                tab.update(cx, |t, _| {
-                    t.structure = Some(crate::structure::Structure {
-                        section: crate::structure::last_section(&r),
-                        r,
-                        data: crate::structure::Load::Loading,
-                        ddl: crate::structure::Load::Loading,
-                        hscroll: Default::default(),
-                    })
+                let dialect = self.structure_dialect(&r.conn_id);
+                tab.update(cx, |t, cx| {
+                    t.structure = Some(crate::structure::Structure::new(r, dialect, cx))
                 });
                 self.load_structure(tab.clone(), false, window, cx);
             }

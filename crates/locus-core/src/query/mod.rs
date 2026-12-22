@@ -1,6 +1,7 @@
 //! Query execution, SQL parsing and transactions. May depend on folders to the left.
 
 pub mod add_column;
+pub mod alter_columns;
 pub mod apply;
 pub mod column_types;
 pub mod joinsug;

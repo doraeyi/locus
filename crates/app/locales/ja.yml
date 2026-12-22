@@ -1020,6 +1020,51 @@ structure:
   ddl_failed: "DDL がありません：%{msg}"
   copy_ddl: コピー
   copied: DDL をコピーしました。
+  type_sec_common: よく使う型
+  type_sec_extensions: 拡張機能
+  type_sec_database: このデータベース
+  type_pick: データ型を選択
+  type_search: 型を絞り込む…
+  type_empty: 一致する型がありません
+  col_actions: ""
+  add_column: 列を追加
+  pending_count: "%{n} 件の未適用の変更"
+  pill_added: "+%{n}"
+  pill_modified: "✎ %{n}"
+  pill_deleted: "− %{n}"
+  discard: 破棄
+  view_sql: SQL を表示
+  apply: 適用…
+  undo_delete: 元に戻す
+  menu_delete: 削除
+  menu_undo_delete: 削除を取り消す
+  menu_move_up: 上へ移動
+  menu_move_down: 下へ移動
+  menu_copy_name: 名前をコピー
+  name_copied: 列名をコピーしました。
+  row_menu_tip: 行の操作
+  sql_preview_title: "SQL プレビュー — %{table}"
+  apply_title: "構造変更を適用 — %{table}"
+  apply_tx_note: トランザクション内で一括実行されます (BEGIN / COMMIT)。
+  apply_non_tx_note: トランザクション外で実行されます (DDL は自動コミット)。
+  apply_non_atomic_warn: ドライバーがセッション固定に対応していないため、文は順次実行されアトミックではありません。
+  copy_sql: SQL をコピー
+  sql_copied: SQL をコピーしました。
+  execute: 実行
+  close: 閉じる
+  apply_done: 構造を更新しました。
+  apply_failed: "変更を適用できませんでした：%{msg}"
+  unsaved_title: 未適用の変更
+  unsaved_body: "%{table} の構造変更はまだ適用されていません。破棄しますか？"
+  warn_drop_column: "列「%{col}」は削除され、データは失われます。"
+  warn_change_type: "列「%{col}」の型を %{from} から %{to} に変更すると、データが切り捨てられるか失われる可能性があります。"
+  unsup_needs_rebuild: "SQLite はテーブルを再構築せずに列の %{what} を変更できません。"
+  unsup_no_comments: このエンジンは列コメントに対応していません。
+  unsup_sqlserver_default: SQL Server のデフォルト変更には名前付き制約の DDL が必要です。
+  unsup_generated: 生成列はここで変更できません。
+  err_no_name: 列名を入力してください。
+  err_no_type: データ型を入力してください。
+  err_duplicate_name: "列名が重複しています：%{name}"
 txn:
   mode_auto: 自動コミット
   mode_manual: 手動
@@ -1676,30 +1721,3 @@ tblv:
   sql_tip: このビューの SQL を新しいクエリタブで開く
   refresh: 更新
   refresh_tip: 現在のフィルターと並べ替えでこのテーブルを再読み込み
-
-add_column:
-  button: 列を追加
-  title: "%{table} に列を追加"
-  name: 名前
-  type: 型
-  type_pick: データ型を選択
-  type_search: 型を絞り込む…
-  type_empty: 一致する型がありません
-  udt_tag: カスタム
-  default: デフォルト
-  default_ph: "任意。SQL 式（例: 0、CURRENT_TIMESTAMP）"
-  nullable: NULL を許可
-  comment: コメント
-  position: 位置
-  pos_end: 末尾
-  pos_first: 先頭
-  pos_after: 指定列の後
-  after_pick: 列を選択
-  after_search: 列を絞り込む…
-  after_empty: 一致する列がありません
-  after_none: 列がありません
-  need_name: 列名を入力してください。
-  need_type: データ型を入力してください。
-  apply: 列を追加
-  done: 列を追加しました。
-  failed: "列を追加できませんでした: %{msg}"

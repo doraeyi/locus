@@ -132,29 +132,190 @@ fn nudge(text: &str, size: f32, mono: bool, cx: &App) -> f32 {
 }
 
 /// A bar label: a `Div` that UI tests can find by its text (`test_text`; plain
-/// `Div` outside test builds).
+/// `Div` outside test builds). Under `#[cfg(test)]`, records its intentional
+/// baseline nudge (`dy`) so `ui_inspect` can separate baseline alignment from
+/// unintended off-centre layout.
+#[cfg(not(test))]
 pub(crate) type BarText = gpui_kit::base::ObservedTextElement<Div>;
+
+#[cfg(test)]
+pub(crate) struct BarText {
+    inner: gpui_kit::base::ObservedTextElement<Div>,
+    dy: f32,
+}
+
+#[cfg(test)]
+impl Styled for BarText {
+    fn style(&mut self) -> &mut gpui_kit::StyleRefinement {
+        self.inner.style()
+    }
+}
+
+#[cfg(test)]
+impl ParentElement for BarText {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.inner.extend(elements);
+    }
+}
+
+#[cfg(test)]
+impl IntoElement for BarText {
+    type Element = inspect::BarTextElement;
+
+    fn into_element(self) -> Self::Element {
+        inspect::BarTextElement {
+            inner: self.inner.into_any_element(),
+            dy: self.dy,
+        }
+    }
+}
+
+#[cfg(test)]
+mod inspect {
+    use super::*;
+    use gpui_kit::base::test_support::{TextSnapshot, texts};
+    use std::cell::RefCell;
+
+    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    struct Key(u64);
+
+    fn key_of(path: &[String], text: &str, b: Bounds<Pixels>) -> Key {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        path.hash(&mut h);
+        text.hash(&mut h);
+        let q = |p: Pixels| (f32::from(p) * 100.0).round() as i32;
+        (
+            q(b.origin.x),
+            q(b.origin.y),
+            q(b.size.width),
+            q(b.size.height),
+        )
+            .hash(&mut h);
+        Key(h.finish())
+    }
+
+    thread_local! {
+        static NUDGES: RefCell<HashMap<Key, f32>> = RefCell::new(HashMap::new());
+    }
+
+    fn record(t: &TextSnapshot, dy: f32) {
+        let path: Vec<String> = t.path().iter().map(|id| id.to_string()).collect();
+        let k = key_of(&path, t.text(), t.bounds());
+        NUDGES.with(|n| n.borrow_mut().insert(k, dy));
+    }
+
+    pub(crate) fn recorded_nudge(path: &[String], text: &str, bounds: Bounds<Pixels>) -> f32 {
+        let k = key_of(path, text, bounds);
+        NUDGES.with(|n| n.borrow().get(&k).copied().unwrap_or(0.0))
+    }
+
+    pub(crate) struct BarTextElement {
+        pub(super) inner: AnyElement,
+        pub(super) dy: f32,
+    }
+
+    impl IntoElement for BarTextElement {
+        type Element = Self;
+
+        fn into_element(self) -> Self::Element {
+            self
+        }
+    }
+
+    impl Element for BarTextElement {
+        type RequestLayoutState = ();
+        type PrepaintState = ();
+
+        fn id(&self) -> Option<ElementId> {
+            None
+        }
+
+        fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+            None
+        }
+
+        fn request_layout(
+            &mut self,
+            _id: Option<&GlobalElementId>,
+            _inspector_id: Option<&gpui_kit::InspectorElementId>,
+            window: &mut Window,
+            cx: &mut App,
+        ) -> (LayoutId, Self::RequestLayoutState) {
+            (self.inner.request_layout(window, cx), ())
+        }
+
+        fn prepaint(
+            &mut self,
+            _id: Option<&GlobalElementId>,
+            _inspector_id: Option<&gpui_kit::InspectorElementId>,
+            _bounds: Bounds<Pixels>,
+            _request: &mut Self::RequestLayoutState,
+            window: &mut Window,
+            cx: &mut App,
+        ) {
+            self.inner.prepaint(window, cx);
+        }
+
+        fn paint(
+            &mut self,
+            _id: Option<&GlobalElementId>,
+            _inspector_id: Option<&gpui_kit::InspectorElementId>,
+            _bounds: Bounds<Pixels>,
+            _request: &mut Self::RequestLayoutState,
+            _prepaint: &mut Self::PrepaintState,
+            window: &mut Window,
+            cx: &mut App,
+        ) {
+            let before = texts(window).len();
+            self.inner.paint(window, cx);
+            let all = texts(window);
+            if self.dy != 0.0 {
+                for t in all.iter().skip(before) {
+                    record(t, self.dy);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn recorded_nudge(path: &[String], text: &str, bounds: Bounds<Pixels>) -> f32 {
+    inspect::recorded_nudge(path, text, bounds)
+}
+
+fn wrap_bar_text(inner: gpui_kit::base::ObservedTextElement<Div>, _dy: f32) -> BarText {
+    #[cfg(not(test))]
+    {
+        inner
+    }
+    #[cfg(test)]
+    {
+        BarText { inner, dy: _dy }
+    }
+}
 
 /// A one-line label for a bar: `size` px text in a [`LH_BAR`] line box, on the
 /// shared baseline. Add `.min_w_0().truncate()` where it may shrink.
 pub(crate) fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
     let dy = nudge(&text, size, false, cx);
-    div()
+    let inner = div()
         .relative()
         .top(px(dy))
         .text_size(px(size))
         .line_height(px(LH_BAR))
         .whitespace_nowrap()
         .child(text.clone())
-        .test_text(text)
+        .test_text(text);
+    wrap_bar_text(inner, dy)
 }
 
 /// [`bar_text`] in the mono font (shortcut hints).
 pub(crate) fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
     let dy = nudge(&text, size, true, cx);
-    div()
+    let inner = div()
         .relative()
         .top(px(dy))
         .text_size(px(size))
@@ -162,7 +323,8 @@ pub(crate) fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Ba
         .whitespace_nowrap()
         .font_family(cx.theme().mono_font_family.clone())
         .child(text.clone())
-        .test_text(text)
+        .test_text(text);
+    wrap_bar_text(inner, dy)
 }
 
 #[cfg(test)]

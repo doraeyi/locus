@@ -675,10 +675,26 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(window_count(cx), 2);
         let (b, bh) = other_of(cx, &a);
-        frames(cx, bh);
+        // Wait deterministically for the background table query to finish before
+        // inspecting the idle state, then verify the running (`stop`) state too.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            frames(cx, bh);
+            let done = !b.read_with(cx, |l, cx| l.active_tab(cx).read(cx).busy(cx));
+            if done || std::time::Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(
+            !b.read_with(cx, |l, cx| l.active_tab(cx).read(cx).busy(cx)),
+            "viewer table query did not finish within timeout"
+        );
         assert!(b.read_with(cx, |l, _| l.viewer && !l.persist_spaces));
         in_window(cx, bh, |w, _| {
             dump_to_file(w, "viewer-table");
+            assert!(has(w, "table-refresh"));
+            assert!(!has(w, "stop"));
             assert_clean(w, "viewer window");
             for gone in ["sb-search", "rail", "pop-out", "toggle-sidebar"] {
                 assert!(!has(w, gone), "{gone} should not be in a viewer window");
@@ -692,6 +708,21 @@ mod tests {
                 f32::from(pane.size.width) > 1200.,
                 "the table takes the whole width: {pane:?}"
             );
+        });
+        // Explicitly verify the running state (`stop` button with centered `Esc` hint).
+        cx.update(|cx| {
+            let tab = b.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.status.update(cx, |s, cx| {
+                    s.set_phase(locus_core::query::status::Phase::Running, cx);
+                });
+            });
+            b.update(cx, |_, cx| cx.notify());
+        });
+        crate::shell::ui_tests::frame(cx, bh);
+        in_window(cx, bh, |w, _| {
+            assert!(has(w, "stop"));
+            assert_clean(w, "viewer window (running)");
         });
         // The first window keeps its own sidebar.
         frames(cx, h);

@@ -1020,6 +1020,51 @@ structure:
   ddl_failed: "No DDL: %{msg}"
   copy_ddl: Copy
   copied: DDL copied.
+  type_sec_common: Common
+  type_sec_extensions: Extensions
+  type_sec_database: This database
+  type_pick: Choose a data type
+  type_search: Filter types…
+  type_empty: No matching types
+  col_actions: ""
+  add_column: Add column
+  pending_count: "%{n} pending changes"
+  pill_added: "+%{n}"
+  pill_modified: "✎ %{n}"
+  pill_deleted: "− %{n}"
+  discard: Discard
+  view_sql: View SQL
+  apply: Apply…
+  undo_delete: Undo
+  menu_delete: Delete
+  menu_undo_delete: Undo delete
+  menu_move_up: Move up
+  menu_move_down: Move down
+  menu_copy_name: Copy name
+  name_copied: Column name copied.
+  row_menu_tip: Row actions
+  sql_preview_title: "SQL preview — %{table}"
+  apply_title: "Apply structure changes — %{table}"
+  apply_tx_note: Runs atomically inside a transaction (BEGIN / COMMIT).
+  apply_non_tx_note: Runs outside a transaction (engine auto-commits DDL).
+  apply_non_atomic_warn: Driver does not support pinned sessions; statements will run sequentially and are not atomic.
+  copy_sql: Copy SQL
+  sql_copied: SQL copied.
+  execute: Execute
+  close: Close
+  apply_done: Structure updated.
+  apply_failed: "Could not apply changes: %{msg}"
+  unsaved_title: Unsaved changes
+  unsaved_body: "Structure changes to %{table} have not been applied yet. Discard them?"
+  warn_drop_column: "Column “%{col}” will be dropped and its data will be lost."
+  warn_change_type: "Changing “%{col}” from %{from} to %{to} may truncate or lose data."
+  unsup_needs_rebuild: "SQLite cannot alter column %{what} without rebuilding the table."
+  unsup_no_comments: This engine does not support column comments.
+  unsup_sqlserver_default: SQL Server default changes require named constraint DDL.
+  unsup_generated: Generated columns cannot be modified here.
+  err_no_name: Enter a column name.
+  err_no_type: Enter a data type.
+  err_duplicate_name: "Duplicate column name: %{name}"
 txn:
   mode_auto: Auto-commit
   mode_manual: Manual
@@ -1675,30 +1720,3 @@ tblv:
   sql_tip: Open this view's SQL in a new query tab
   refresh: Refresh
   refresh_tip: Reload this table with the current filter and sort
-
-add_column:
-  button: Add column
-  title: "Add column to %{table}"
-  name: Name
-  type: Type
-  type_pick: Choose a data type
-  type_search: Filter types…
-  type_empty: No matching types
-  udt_tag: custom
-  default: Default
-  default_ph: "Optional SQL expression, e.g. 0 or CURRENT_TIMESTAMP"
-  nullable: Allow NULL
-  comment: Comment
-  position: Position
-  pos_end: At the end
-  pos_first: First
-  pos_after: After column
-  after_pick: Choose column
-  after_search: Filter columns…
-  after_empty: No matching columns
-  after_none: No columns
-  need_name: Type a column name.
-  need_type: Type a data type.
-  apply: Add column
-  done: Column added.
-  failed: "Could not add the column: %{msg}"

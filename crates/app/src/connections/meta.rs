@@ -71,12 +71,17 @@ impl Locus {
                     None => None,
                 };
                 let _ = this.update(cx, |this, cx| {
+                    let mut updated_ver = false;
                     if let Some(m) = this.conn_meta.get_mut(&id)
                         && m.driver == key
                     {
                         m.latency_ms = ok.then_some(ms);
                         m.version = version;
+                        updated_ver = true;
                         cx.notify();
+                    }
+                    if updated_ver {
+                        this.sync_structure_mysql_caps(&id, cx);
                     }
                 });
             })

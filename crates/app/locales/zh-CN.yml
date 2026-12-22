@@ -1021,6 +1021,51 @@ structure:
   ddl_failed: "没有 DDL：%{msg}"
   copy_ddl: 复制
   copied: 已复制 DDL。
+  type_sec_common: 常用类型
+  type_sec_extensions: 扩展
+  type_sec_database: 此数据库
+  type_pick: 选择数据类型
+  type_search: 筛选类型…
+  type_empty: 没有匹配的类型
+  col_actions: ""
+  add_column: 添加字段
+  pending_count: "%{n} 项未应用的更改"
+  pill_added: "+%{n}"
+  pill_modified: "✎ %{n}"
+  pill_deleted: "− %{n}"
+  discard: 放弃
+  view_sql: 查看 SQL
+  apply: 应用…
+  undo_delete: 撤销
+  menu_delete: 删除
+  menu_undo_delete: 撤销删除
+  menu_move_up: 上移
+  menu_move_down: 下移
+  menu_copy_name: 复制名称
+  name_copied: 已复制字段名称。
+  row_menu_tip: 行操作
+  sql_preview_title: "SQL 预览 — %{table}"
+  apply_title: "应用结构更改 — %{table}"
+  apply_tx_note: 将在单个事务中原子执行 (BEGIN / COMMIT)。
+  apply_non_tx_note: 将在事务外执行（此引擎会自动提交 DDL）。
+  apply_non_atomic_warn: 驱动不支持固定会话；语句将按顺序执行，不具备原子性。
+  copy_sql: 复制 SQL
+  sql_copied: 已复制 SQL。
+  execute: 执行
+  close: 关闭
+  apply_done: 结构已更新。
+  apply_failed: "无法应用更改：%{msg}"
+  unsaved_title: 有未应用的更改
+  unsaved_body: "对 %{table} 的结构更改尚未应用，要放弃这些更改吗？"
+  warn_drop_column: "字段“%{col}”将被删除，其数据将丢失。"
+  warn_change_type: "将字段“%{col}”从 %{from} 改为 %{to} 可能导致数据截断或丢失。"
+  unsup_needs_rebuild: "SQLite 无法在不重建表的情况下更改列属性（%{what}）。"
+  unsup_no_comments: 此数据库引擎不支持字段注释。
+  unsup_sqlserver_default: SQL Server 更改默认值需要命名约束 DDL。
+  unsup_generated: 生成列无法在此修改。
+  err_no_name: 请输入字段名称。
+  err_no_type: 请输入数据类型。
+  err_duplicate_name: "字段名称重复：%{name}"
 txn:
   mode_auto: 自动提交
   mode_manual: 手动
@@ -1676,30 +1721,3 @@ tblv:
   sql_tip: 在新查询标签页中打开此视图的 SQL
   refresh: 刷新
   refresh_tip: 按当前的筛选和排序重新加载此数据表
-
-add_column:
-  button: 添加字段
-  title: "添加字段到 %{table}"
-  name: 名称
-  type: 类型
-  type_pick: 选择数据类型
-  type_search: 筛选类型…
-  type_empty: 没有匹配的类型
-  udt_tag: 自定义
-  default: 默认值
-  default_ph: "选填，SQL 表达式，例如 0 或 CURRENT_TIMESTAMP"
-  nullable: 允许 NULL
-  comment: 注释
-  position: 位置
-  pos_end: 最后
-  pos_first: 最前面
-  pos_after: 在某字段之后
-  after_pick: 选择字段
-  after_search: 筛选字段…
-  after_empty: 没有匹配的字段
-  after_none: 没有字段
-  need_name: 请输入字段名称。
-  need_type: 请输入数据类型。
-  apply: 添加字段
-  done: 已添加字段。
-  failed: "无法添加字段：%{msg}"

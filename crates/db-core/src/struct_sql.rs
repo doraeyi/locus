@@ -5,7 +5,7 @@
 //!
 //! Row layouts (all text, `None` = NULL):
 //! - columns: name, type, nullable `Y`/`N`, default, primary `Y`/`N`,
-//!   auto `Y`/`N`, comment, ordinal
+//!   auto `Y`/`N`, comment, ordinal, extra (MySQL only)
 //! - indexes: name, column, unique `Y`/`N`, primary `Y`/`N`, type, position
 //! - foreign keys: name, owner schema, owner table, column, ref schema,
 //!   ref table, ref column, on delete, on update, position
@@ -78,7 +78,7 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                     format!(
                         "SELECT COLUMN_NAME, COLUMN_TYPE, CASE IS_NULLABLE WHEN 'YES' THEN 'Y' ELSE 'N' END, COLUMN_DEFAULT, \
                          CASE WHEN COLUMN_KEY = 'PRI' THEN 'Y' ELSE 'N' END, \
-                         CASE WHEN EXTRA LIKE '%auto_increment%' THEN 'Y' ELSE 'N' END, COLUMN_COMMENT, ORDINAL_POSITION \
+                         CASE WHEN EXTRA LIKE '%auto_increment%' THEN 'Y' ELSE 'N' END, COLUMN_COMMENT, ORDINAL_POSITION, EXTRA \
                          FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION LIMIT {cap}"
                     ),
                     st(),
@@ -261,6 +261,9 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
                 default,
                 primary_key: yes(r, 4),
                 comment: non_empty(cell(r, 6)),
+                extra: (d == Dialect::Mysql)
+                    .then(|| non_empty(cell(r, 8)))
+                    .flatten(),
             }
         })
         .collect()
@@ -443,17 +446,30 @@ mod tests {
             row(&["note", "text", "Y", "NULL", "N", "N", "", "2"]),
             row(&["id", "int(11)", "N", "~", "Y", "Y", "the key", "1"]),
             row(&["qty", "int", "N", "0", "N", "N", "~", "3"]),
+            row(&[
+                "updated_at",
+                "datetime",
+                "N",
+                "CURRENT_TIMESTAMP",
+                "N",
+                "N",
+                "~",
+                "4",
+                "on update CURRENT_TIMESTAMP",
+            ]),
         ];
         let c = fold_columns(Dialect::Mysql, rows, &[]);
         assert_eq!(
             c.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
-            ["id", "note", "qty"]
+            ["id", "note", "qty", "updated_at"]
         );
         assert!(c[0].primary_key && c[0].auto_increment && !c[0].nullable);
         assert_eq!(c[0].comment.as_deref(), Some("the key"));
+        assert_eq!(c[0].extra, None);
         assert_eq!(c[1].default, None); // MariaDB "NULL"
         assert_eq!(c[1].comment, None);
         assert_eq!(c[2].default.as_deref(), Some("0"));
+        assert_eq!(c[3].extra.as_deref(), Some("on update CURRENT_TIMESTAMP"));
         // Oracle identity names come from the second read.
         let o = fold_columns(
             Dialect::Oracle,

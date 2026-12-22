@@ -35,6 +35,7 @@ fn columns(c: &Connection, schema: &str, table: &str) -> rusqlite::Result<Vec<St
                 primary_key: pk > 0,
                 auto_increment: rowid,
                 comment: None,
+                extra: None,
                 type_name,
             }
         })
