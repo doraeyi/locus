@@ -1682,6 +1682,10 @@ add_column:
   title: "%{table} に列を追加"
   name: 名前
   type: 型
+  type_pick: データ型を選択
+  type_search: 型を絞り込む…
+  type_empty: 一致する型がありません
+  udt_tag: カスタム
   default: デフォルト
   default_ph: "任意。SQL 式（例: 0、CURRENT_TIMESTAMP）"
   nullable: NULL を許可
@@ -1690,6 +1694,10 @@ add_column:
   pos_end: 末尾
   pos_first: 先頭
   pos_after: 指定列の後
+  after_pick: 列を選択
+  after_search: 列を絞り込む…
+  after_empty: 一致する列がありません
+  after_none: 列がありません
   need_name: 列名を入力してください。
   need_type: データ型を入力してください。
   apply: 列を追加

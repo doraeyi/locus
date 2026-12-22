@@ -1682,6 +1682,10 @@ add_column:
   title: "添加字段到 %{table}"
   name: 名称
   type: 类型
+  type_pick: 选择数据类型
+  type_search: 筛选类型…
+  type_empty: 没有匹配的类型
+  udt_tag: 自定义
   default: 默认值
   default_ph: "选填，SQL 表达式，例如 0 或 CURRENT_TIMESTAMP"
   nullable: 允许 NULL
@@ -1690,6 +1694,10 @@ add_column:
   pos_end: 最后
   pos_first: 最前面
   pos_after: 在某字段之后
+  after_pick: 选择字段
+  after_search: 筛选字段…
+  after_empty: 没有匹配的字段
+  after_none: 没有字段
   need_name: 请输入字段名称。
   need_type: 请输入数据类型。
   apply: 添加字段

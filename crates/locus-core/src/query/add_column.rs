@@ -217,4 +217,32 @@ mod tests {
             Err(Invalid::NoType)
         );
     }
+
+    #[test]
+    fn comment_with_newlines_and_quotes_is_escaped() {
+        let c = NewColumn {
+            comment: "line 1\nit's line 2".into(),
+            ..col("note", "text")
+        };
+        assert_eq!(
+            statements(Dialect::Mysql, "shop", "items", &c, &backtick).unwrap(),
+            vec![
+                "ALTER TABLE `shop`.`items` ADD COLUMN `note` text NULL COMMENT 'line 1\nit''s line 2'"
+            ]
+        );
+        assert_eq!(
+            statements(Dialect::Postgres, "public", "t", &c, &dquote).unwrap(),
+            vec![
+                r#"ALTER TABLE "public"."t" ADD COLUMN "note" text"#,
+                "COMMENT ON COLUMN \"public\".\"t\".\"note\" IS 'line 1\nit''s line 2'",
+            ]
+        );
+        assert_eq!(
+            statements(Dialect::Oracle, "HR", "T", &c, &dquote).unwrap(),
+            vec![
+                r#"ALTER TABLE "HR"."T" ADD ("note" text)"#,
+                "COMMENT ON COLUMN \"HR\".\"T\".\"note\" IS 'line 1\nit''s line 2'",
+            ]
+        );
+    }
 }

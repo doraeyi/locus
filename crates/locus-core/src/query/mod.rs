@@ -2,6 +2,7 @@
 
 pub mod add_column;
 pub mod apply;
+pub mod column_types;
 pub mod joinsug;
 pub mod params;
 pub mod plan;

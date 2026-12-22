@@ -1682,6 +1682,10 @@ add_column:
   title: "新增欄位到 %{table}"
   name: 名稱
   type: 型別
+  type_pick: 選擇資料型別
+  type_search: 篩選型別…
+  type_empty: 沒有符合的型別
+  udt_tag: 自訂
   default: 預設值
   default_ph: "選填，SQL 運算式，例如 0 或 CURRENT_TIMESTAMP"
   nullable: 允許 NULL
@@ -1690,6 +1694,10 @@ add_column:
   pos_end: 最後
   pos_first: 最前面
   pos_after: 在某欄之後
+  after_pick: 選擇欄位
+  after_search: 篩選欄位…
+  after_empty: 沒有符合的欄位
+  after_none: 沒有欄位
   need_name: 請輸入欄位名稱。
   need_type: 請輸入資料型別。
   apply: 新增欄位
