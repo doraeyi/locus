@@ -189,6 +189,7 @@ pub(super) fn plan_join(
                     key_names: pos.iter().map(|&p| g.names[p].clone()).collect(),
                     quoted_table: format!("{}.{}", quote(&g.schema), quote(&g.table)),
                     quoted_columns,
+                    insert_defaults: String::new(),
                 });
             }
         }

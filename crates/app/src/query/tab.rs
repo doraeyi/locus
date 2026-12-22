@@ -12,7 +12,7 @@ use locus_core::connection::db::{
     Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions,
 };
 use locus_core::connection::pool::{self, Slot};
-use locus_core::connection::store::SavedConnection;
+use locus_core::connection::store::{DbKind, SavedConnection};
 use locus_core::query::apply::Statement;
 use locus_core::query::status::{Phase, error_title};
 use locus_core::util::fmt;
@@ -431,12 +431,14 @@ impl QueryTab {
     }
 }
 /// `in_tx`: the tab is in Manual mode, so Apply joins the transaction behind a savepoint and commits nothing.
-pub fn preview_text(stmts: &[Statement], in_tx: bool) -> String {
-    let mut out = String::from(if in_tx {
-        "SAVEPOINT wb_apply;\n"
+pub fn preview_text(stmts: &[Statement], engine: DbKind, in_tx: bool) -> String {
+    use locus_core::query::{apply::SAVEPOINT, txn};
+    let mut out = if in_tx {
+        txn::savepoint_sql(engine, SAVEPOINT)
     } else {
-        "START TRANSACTION;\n"
-    });
+        txn::begin_sql(engine).to_string()
+    };
+    out.push_str(";\n");
     for s in stmts {
         out.push_str(&s.sql);
         out.push_str(";\n");
@@ -481,3 +483,28 @@ mod table_mode;
 
 pub(crate) use render::empty;
 pub use render::first_line_title;
+
+#[cfg(test)]
+mod preview_tests {
+    use super::{DbKind, Statement, preview_text};
+
+    /// The preview shows the transaction statements Apply really sends to that engine.
+    #[test]
+    fn preview_uses_the_engines_transaction_statements() {
+        let st = [Statement {
+            sql: "DELETE FROM t WHERE id = 1".into(),
+            params: Vec::new(),
+            expect_one: true,
+            check: None,
+        }];
+        assert_eq!(
+            preview_text(&st, DbKind::SqlServer, false),
+            "BEGIN TRANSACTION;\nDELETE FROM t WHERE id = 1;\nCOMMIT;\n"
+        );
+        assert_eq!(
+            preview_text(&st, DbKind::SqlServer, true),
+            "SAVE TRANSACTION wb_apply;\nDELETE FROM t WHERE id = 1;\n"
+        );
+        assert!(preview_text(&st, DbKind::Mysql, false).starts_with("START TRANSACTION;\n"));
+    }
+}

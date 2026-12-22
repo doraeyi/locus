@@ -1086,7 +1086,7 @@ txn:
   end_failed: "交易未能結束：%{msg}"
   busy: 此分頁仍有陳述式在執行，請先停止或等待。
   note_lost: 連線中斷，伺服器已復原進行中的交易。
-  note_server_rollback: 伺服器已復原整個交易（死結，或 SQLite 中斷的變更）。
+  note_server_rollback: 伺服器已復原整個交易（例如死結、SQL Server 無法轉換的值，或 SQLite 中斷的變更）。
   note_aborted: "PostgreSQL：有陳述式失敗，交易已中止，只能復原。"
   note_statement_undone: 伺服器只撤銷了該陳述式，交易仍在進行中。
   note_ddl: DDL 已認可交易，下一個變更會開始新的交易。

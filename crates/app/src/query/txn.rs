@@ -91,24 +91,27 @@ impl QueryTab {
         {
             cx.spawn(async move |this, cx| {
                 if session.still_open().await == Some(false) {
-                    let _ = this.update(cx, |t, cx| {
-                        if matches!(t.tx.server_rolled_back(), Effect::RolledBack) {
-                            locus_log::info!(
-                                LOG => "txn server_rolled_back conn={} tab={} reason=still_open_false",
-                                t.conn_id.as_deref().unwrap_or(""),
-                                t.id
-                            );
-                            let msg = t!("txn.note_server_rollback").into_owned();
-                            crate::shell::toast::show(msg.clone(), cx);
-                            t.txn.note = Some(msg);
-                            cx.notify();
-                        }
-                    });
+                    let _ = this.update(cx, |t, cx| t.note_server_rollback(cx));
                 }
             })
             .detach();
         }
         cx.notify();
+    }
+
+    /// The server says the transaction this tab thought open is gone: end it here too.
+    pub(crate) fn note_server_rollback(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.tx.server_rolled_back(), Effect::RolledBack) {
+            locus_log::info!(
+                LOG => "txn server_rolled_back conn={} tab={} reason=still_open_false",
+                self.conn_id.as_deref().unwrap_or(""),
+                self.id
+            );
+            let msg = t!("txn.note_server_rollback").into_owned();
+            crate::shell::toast::show(msg.clone(), cx);
+            self.txn.note = Some(msg);
+            cx.notify();
+        }
     }
 
     /// Watches an open transaction for the idle warning.

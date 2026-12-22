@@ -1085,7 +1085,7 @@ txn:
   end_failed: "The transaction did not end: %{msg}"
   busy: A statement is still running in this tab; stop it or wait first.
   note_lost: The connection was lost. The server rolled the open transaction back.
-  note_server_rollback: The server rolled the whole transaction back (deadlock, or SQLite after an interrupted change).
+  note_server_rollback: The server rolled the whole transaction back (for example a deadlock, a value SQL Server could not convert, or SQLite after an interrupted change).
   note_aborted: "PostgreSQL: a statement failed, so the transaction is aborted. Only Rollback works."
   note_statement_undone: The server undid only that statement; the transaction is still open.
   note_ddl: DDL committed the transaction. The next change starts a new one.

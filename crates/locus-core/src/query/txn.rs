@@ -26,9 +26,31 @@ use std::time::{Duration, Instant};
 
 const LOG: locus_log::Logger = locus_log::scoped!("txn");
 
-/// The text that opens a transaction on every engine (SQLite maps it to
-/// `BEGIN`, the Oracle sidecar to a `*sql.Tx`).
-pub const BEGIN: &str = "START TRANSACTION";
+/// The text that opens a transaction. SQL Server has its own; the other engines take
+/// `START TRANSACTION` (SQLite maps it to `BEGIN`, the Oracle sidecar to a `*sql.Tx`).
+pub fn begin_sql(engine: DbKind) -> &'static str {
+    match engine {
+        DbKind::SqlServer => "BEGIN TRANSACTION",
+        _ => "START TRANSACTION",
+    }
+}
+
+/// Marks a point inside the open transaction. `name` is a plain identifier of ours.
+pub fn savepoint_sql(engine: DbKind, name: &str) -> String {
+    match engine {
+        DbKind::SqlServer => format!("SAVE TRANSACTION {name}"),
+        _ => format!("SAVEPOINT {name}"),
+    }
+}
+
+/// Undoes everything after [`savepoint_sql`]; the transaction stays open.
+pub fn rollback_to_sql(engine: DbKind, name: &str) -> String {
+    match engine {
+        DbKind::SqlServer => format!("ROLLBACK TRANSACTION {name}"),
+        _ => format!("ROLLBACK TO SAVEPOINT {name}"),
+    }
+}
+
 pub const COMMIT: &str = "COMMIT";
 pub const ROLLBACK: &str = "ROLLBACK";
 
@@ -335,11 +357,7 @@ impl TxSession {
     }
 
     pub async fn begin(&self) -> Result<(), DbError> {
-        let sql = match self.engine {
-            DbKind::SqlServer => "BEGIN TRANSACTION",
-            _ => BEGIN,
-        };
-        match control(&*self.driver, sql).await {
+        match control(&*self.driver, begin_sql(self.engine)).await {
             Ok(()) => {
                 locus_log::info!(LOG => "txn begin conn={} engine={:?}", self.conn_id, self.engine);
                 Ok(())

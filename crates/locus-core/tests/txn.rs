@@ -6,7 +6,7 @@
 use db_core::{Cell, Driver, Outcome, Param, QueryEvent, QueryOptions};
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::store::{DbKind, SavedConnection, Tls};
-use locus_core::query::apply::{Statement, apply_in_tx};
+use locus_core::query::apply::{Statement, apply, apply_in_tx, insert_defaults_sql};
 use locus_core::query::txn::{TxSession, control};
 use std::sync::Arc;
 use std::time::Duration;
@@ -151,10 +151,12 @@ async fn apply_joins(d: &DriverHandle, table: &str) {
         expect_one: true,
         check: None,
     };
-    apply_in_tx(tx, false, vec![ins("11")]).await.unwrap();
+    apply_in_tx(tx, s.engine, false, vec![ins("11")])
+        .await
+        .unwrap();
     // The second statement hits the primary key: only this Apply is undone.
     assert!(
-        apply_in_tx(tx, false, vec![ins("12"), ins("10")])
+        apply_in_tx(tx, s.engine, false, vec![ins("12"), ins("10")])
             .await
             .is_err()
     );
@@ -237,6 +239,118 @@ async fn mariadb_manual_transactions() {
     rollback_and_commit(&d, &table).await;
     apply_joins(&d, &table).await;
     cancel_keeps_tx(&d, &table, "SELECT SLEEP(30)").await;
+    ok(&*d, &format!("DROP TABLE {table}")).await;
+}
+
+/// `MSSQL_TEST_HOST` / `_PORT` / `_USER` / `_PASSWORD`; `None` (skipped) without a host.
+async fn mssql() -> Option<Arc<DriverHandle>> {
+    let Ok(host) = std::env::var("MSSQL_TEST_HOST") else {
+        eprintln!("SKIPPED: MSSQL_TEST_HOST is not set; the SQL Server test did not run");
+        return None;
+    };
+    let port = std::env::var("MSSQL_TEST_PORT").map_or(1433, |p| p.parse().unwrap());
+    let user = std::env::var("MSSQL_TEST_USER").expect("MSSQL_TEST_USER");
+    let pw = std::env::var("MSSQL_TEST_PASSWORD").expect("MSSQL_TEST_PASSWORD");
+    let mut c = conn(DbKind::SqlServer, &host, port, &user, Some("tempdb".into()));
+    c.tls = Tls::Unverified;
+    let rt = tokio::runtime::Handle::current();
+    Some(Arc::new(
+        DriverHandle::connect(&rt, &c, pw, Default::default())
+            .await
+            .expect("SQL Server: see MSSQL_TEST_*"),
+    ))
+}
+
+/// Grid Apply in Auto-commit mode: an edit, a delete and a row of defaults go in together, and a
+/// failing statement leaves none of them.
+async fn apply_commits_or_rolls_back(d: &Arc<DriverHandle>, table: &str) {
+    ok(&**d, &format!("INSERT INTO {table} (id, n) VALUES (1, 1)")).await;
+    ok(&**d, &format!("INSERT INTO {table} (id, n) VALUES (2, 2)")).await;
+    let st = |sql: String, params: &[&str]| Statement {
+        sql,
+        params: params.iter().map(|p| Param::Text((*p).into())).collect(),
+        expect_one: true,
+        check: None,
+    };
+    let edits = || {
+        vec![
+            st(format!("DELETE FROM {table} WHERE id = ?"), &["1"]),
+            st(
+                format!("UPDATE {table} SET n = ? WHERE id = ?"),
+                &["20", "2"],
+            ),
+            st(insert_defaults_sql(d.engine_kind(), table, "id"), &[]),
+        ]
+    };
+    let state = format!("SELECT SUM(id * 1000 + n) FROM {table}");
+    let mut bad = edits();
+    bad.push(st(format!("INSERT INTO {table} (id) VALUES (?)"), &["2"]));
+    assert!(apply(d.clone(), bad).await.is_err());
+    assert_eq!(scalar(&**d, &state).await, "3003", "rolled back");
+    apply(d.clone(), edits()).await.unwrap();
+    // (2, 20) and the defaults (7, 5).
+    assert_eq!(scalar(&**d, &state).await, "9025");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sqlite_apply() {
+    let (d, _f) = sqlite("apply").await;
+    ok(
+        &*d,
+        "CREATE TABLE t (id INT DEFAULT 7 UNIQUE, n INT DEFAULT 5)",
+    )
+    .await;
+    apply_commits_or_rolls_back(&d, "t").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mariadb_apply() {
+    let d = mariadb().await;
+    let table = format!("wb_test_txn_apply_{}", std::process::id());
+    let cols = "(id INT DEFAULT 7 PRIMARY KEY, n INT DEFAULT 5)";
+    ok(&*d, &format!("CREATE TABLE {table} {cols}")).await;
+    apply_commits_or_rolls_back(&d, &table).await;
+    ok(&*d, &format!("DROP TABLE {table}")).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mssql_transactions_and_apply() {
+    let Some(d) = mssql().await else { return };
+    // Readers must not wait for the uncommitted row: `tempdb` cannot use row versions, so the
+    // isolation checks of `rollback_and_commit` do not fit here.
+    let table = format!("wb_test_txn_{}", std::process::id());
+    let cols = "(id INT DEFAULT 7 PRIMARY KEY, n INT DEFAULT 5)";
+    ok(&*d, &format!("CREATE TABLE {table} {cols}")).await;
+    apply_commits_or_rolls_back(&d, &table).await;
+
+    let s = TxSession::open(&d, "c").await.unwrap();
+    let tx = &*s.driver;
+    let ins = |id: &str| Statement {
+        sql: format!("INSERT INTO {table} (id) VALUES (?)"),
+        params: vec![Param::Text(id.into())],
+        expect_one: true,
+        check: None,
+    };
+    let count = format!("SELECT COUNT(*) FROM {table} WHERE id >= 10");
+    // Apply opens the transaction; a duplicate key undoes only the second Apply.
+    apply_in_tx(tx, s.engine, true, vec![ins("11")])
+        .await
+        .unwrap();
+    assert!(
+        apply_in_tx(tx, s.engine, false, vec![ins("12"), ins("11")])
+            .await
+            .is_err()
+    );
+    assert_eq!(s.still_open().await, Some(true));
+    assert_eq!(scalar(tx, &count).await, "1");
+    // A failed conversion ends the transaction on the server, and the tab can tell.
+    assert!(
+        apply_in_tx(tx, s.engine, false, vec![ins("nope")])
+            .await
+            .is_err()
+    );
+    assert_eq!(s.still_open().await, Some(false));
+    assert_eq!(scalar(tx, &count).await, "0");
     ok(&*d, &format!("DROP TABLE {table}")).await;
 }
 

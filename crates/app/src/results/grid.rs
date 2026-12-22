@@ -58,6 +58,8 @@ pub struct EditTarget {
     pub quoted_table: String,
     /// Quoted table column name of each result column (empty for other tables' columns).
     pub quoted_columns: Vec<String>,
+    /// The INSERT for a new row with no cell filled in (empty on a join: it takes no new rows).
+    pub insert_defaults: String,
 }
 
 /// Edits waiting for Apply. Rows are source rows (arrival order), so sorting
@@ -537,7 +539,7 @@ impl ResultGrid {
                 }
             }
             let sql = if cols.is_empty() {
-                format!("INSERT INTO {} () VALUES ()", t.quoted_table)
+                t.insert_defaults.clone()
             } else {
                 let q = vec!["?"; cols.len()].join(", ");
                 format!(
@@ -864,6 +866,7 @@ mod join_tests {
             key_names: vec!["id".into()],
             quoted_table: format!("`shop`.`{table}`"),
             quoted_columns,
+            insert_defaults: String::new(),
         }
     }
 
@@ -1025,6 +1028,7 @@ mod join_tests {
             key_names: vec!["id".into()],
             quoted_table: "`s`.`t`".into(),
             quoted_columns: vec!["`id`".into(), "`name`".into()],
+            insert_defaults: "INSERT INTO `s`.`t` () VALUES ()".into(),
         }];
         g.writable = true;
         assert!(g.rows_editable());

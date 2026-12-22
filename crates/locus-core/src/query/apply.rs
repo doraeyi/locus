@@ -4,6 +4,8 @@
 //! rolls the whole transaction back and the edits stay staged.
 
 use crate::connection::driver::DriverHandle;
+use crate::connection::store::DbKind;
+use crate::query::txn;
 use db_core::{DbError, Driver, Outcome, Param, QueryEvent, QueryOptions};
 use rust_i18n::t;
 use std::sync::Arc;
@@ -18,6 +20,19 @@ pub struct Statement {
     /// For UPDATE: a `SELECT COUNT(*)` on the same key, run when the UPDATE
     /// reports 0 changed rows (the new value equals the stored one).
     pub check: Option<(String, Vec<Param>)>,
+}
+
+/// The savepoint a grid Apply runs behind in Manual mode.
+pub const SAVEPOINT: &str = "wb_apply";
+
+/// Inserts a row made only of defaults (a new row with no cell filled in). `first_column` is
+/// quoted; only Oracle needs one, it has no form without a column list.
+pub fn insert_defaults_sql(engine: DbKind, table_q: &str, first_column: &str) -> String {
+    match engine {
+        DbKind::Mysql => format!("INSERT INTO {table_q} () VALUES ()"),
+        DbKind::Oracle => format!("INSERT INTO {table_q} ({first_column}) VALUES (DEFAULT)"),
+        _ => format!("INSERT INTO {table_q} DEFAULT VALUES"),
+    }
 }
 
 /// Runs one statement and returns its affected-row count (or the first
@@ -64,7 +79,7 @@ fn describe(e: &DbError) -> String {
 pub async fn apply(driver: Arc<DriverHandle>, stmts: Vec<Statement>) -> Result<(), String> {
     let session = driver.session().await.map_err(|e| describe(&e))?;
     let s: &dyn Driver = &*session;
-    exec(s, "START TRANSACTION".into(), Vec::new())
+    exec(s, txn::begin_sql(driver.engine_kind()).into(), Vec::new())
         .await
         .map_err(|e| describe(&e))?;
     for (i, st) in stmts.into_iter().enumerate() {
@@ -131,19 +146,20 @@ pub async fn apply(driver: Arc<DriverHandle>, stmts: Vec<Statement>) -> Result<(
 /// Apply inside the tab's open Manual transaction: the edits run behind a
 /// savepoint on the pinned session, nothing is committed. A failure rolls
 /// back to the savepoint only, so earlier work in the transaction stays.
-/// `begin` sends `START TRANSACTION` first (no transaction open yet).
+/// `begin` opens the transaction first (none is open yet).
 pub async fn apply_in_tx(
     session: &dyn Driver,
+    engine: DbKind,
     begin: bool,
     stmts: Vec<Statement>,
 ) -> Result<(), String> {
     let s = session;
     if begin {
-        exec(s, crate::query::txn::BEGIN.into(), Vec::new())
+        exec(s, txn::begin_sql(engine).into(), Vec::new())
             .await
             .map_err(|e| describe(&e))?;
     }
-    exec(s, "SAVEPOINT wb_apply".into(), Vec::new())
+    exec(s, txn::savepoint_sql(engine, SAVEPOINT), Vec::new())
         .await
         .map_err(|e| describe(&e))?;
     for (i, st) in stmts.into_iter().enumerate() {
@@ -190,8 +206,15 @@ pub async fn apply_in_tx(
             ),
         };
         if let Some(msg) = fail {
-            let _ = exec(s, "ROLLBACK TO SAVEPOINT wb_apply".into(), Vec::new()).await;
-            return Err(format!("{msg} {}", t!("txn.apply_undone")));
+            let undone = exec(s, txn::rollback_to_sql(engine, SAVEPOINT), Vec::new()).await;
+            // Some SQL Server errors (a failed conversion) end the whole transaction, so there
+            // is no savepoint to go back to.
+            let note = if undone.is_err() && engine == DbKind::SqlServer {
+                t!("txn.note_server_rollback")
+            } else {
+                t!("txn.apply_undone")
+            };
+            return Err(format!("{msg} {note}"));
         }
     }
     Ok(())

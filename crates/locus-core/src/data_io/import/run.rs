@@ -188,6 +188,17 @@ impl Ctx<'_> {
             .map_err(|e| msg(&e))
     }
 
+    /// Back to a savepoint after `cause`. Some SQL Server errors end the whole transaction and
+    /// the savepoint with it: then `cause` is the error to show, not the failed rollback.
+    async fn rollback_to(&self, name: &str, cause: &str) -> Result<(), String> {
+        self.control(&txn::rollback_to_sql(self.engine, name))
+            .await
+            .map_err(|e| match self.engine {
+                DbKind::SqlServer => cause.to_string(),
+                _ => e,
+            })
+    }
+
     async fn control(&self, sql: &str) -> Result<(), String> {
         exec(self.s, sql.to_string(), Vec::new())
             .await
@@ -310,7 +321,7 @@ async fn run_inner(
             .await?;
     }
     if single {
-        cx.control(txn::BEGIN).await?;
+        cx.control(txn::begin_sql(cx.engine)).await?;
         if o.clear_first
             && let Err(e) = cx
                 .control(&sqlgen::clear_sql(job.engine, &cx.table_q, true))
@@ -428,7 +439,7 @@ async fn flush(
     inserted: &mut u64,
 ) -> Result<(), String> {
     if !single {
-        cx.control(txn::BEGIN).await?;
+        cx.control(txn::begin_sql(cx.engine)).await?;
     }
     let mut added = 0u64;
     let res = flush_rows(cx, batch, on_error, log, &mut added).await;
@@ -458,26 +469,28 @@ async fn flush_rows(
     log: &mut ErrorLog,
     added: &mut u64,
 ) -> Result<(), String> {
-    cx.control("SAVEPOINT wb_imp").await?;
-    let mut failed = false;
+    cx.control(&txn::savepoint_sql(cx.engine, "wb_imp")).await?;
+    let mut failed = None;
     for chunk in batch.chunks(cx.per_stmt) {
-        if cx.insert(chunk).await.is_err() {
-            failed = true;
+        if let Err(m) = cx.insert(chunk).await {
+            failed = Some(m);
             break;
         }
     }
-    if !failed {
+    let Some(cause) = failed else {
         *added += batch.len() as u64;
         return Ok(());
-    }
+    };
     // Back to the start of the batch, then row by row to find the bad ones.
-    cx.control("ROLLBACK TO SAVEPOINT wb_imp").await?;
+    cx.rollback_to("wb_imp", &cause).await?;
     for r in batch {
-        cx.control("SAVEPOINT wb_row").await?;
+        cx.control(&txn::savepoint_sql(cx.engine, "wb_row")).await?;
         match cx.insert(std::slice::from_ref(r)).await {
             Ok(()) => *added += 1,
             Err(m) => {
-                cx.control("ROLLBACK TO SAVEPOINT wb_row").await?;
+                if let Err(e) = cx.rollback_to("wb_row", &m).await {
+                    return Err(format!("line {}: {e}", r.line));
+                }
                 log.push(r.line, m.clone(), &r.raw);
                 if on_error == OnError::Stop {
                     return Err(format!("line {}: {m}", r.line));

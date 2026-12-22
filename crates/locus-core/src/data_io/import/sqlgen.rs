@@ -53,13 +53,15 @@ fn slot(e: DbKind, kind: TargetKind) -> &'static str {
 }
 
 /// Rows one INSERT statement may carry: the batch size, cut by the engine's
-/// limit on bound values (SQLite 32766, MySQL / PostgreSQL / Oracle 65535) and,
-/// for Oracle's INSERT ALL, 999 values.
+/// limit on bound values (SQLite 32766, MySQL / PostgreSQL / Oracle 65535, SQL Server
+/// 2100) and, for Oracle's INSERT ALL, 999 values. SQL Server also takes at most 1000
+/// rows in one VALUES.
 pub fn rows_per_statement(e: DbKind, ncols: usize, batch: usize) -> usize {
     let ncols = ncols.max(1);
     let cap = match e {
         DbKind::Sqlite => 32000 / ncols,
         DbKind::Oracle => 999 / ncols,
+        DbKind::SqlServer => (2000 / ncols).min(1000),
         _ => 65000 / ncols,
     };
     batch.clamp(1, cap.max(1))
@@ -157,6 +159,8 @@ mod tests {
         assert_eq!(rows_per_statement(DbKind::Sqlite, 100, 1000), 320);
         assert_eq!(rows_per_statement(DbKind::Oracle, 10, 1000), 99);
         assert_eq!(rows_per_statement(DbKind::Oracle, 2000, 1000), 1);
+        assert_eq!(rows_per_statement(DbKind::SqlServer, 1, 5000), 1000);
+        assert_eq!(rows_per_statement(DbKind::SqlServer, 10, 1000), 200);
         assert_eq!(rows_per_statement(DbKind::Mysql, 3, 0), 1);
     }
 

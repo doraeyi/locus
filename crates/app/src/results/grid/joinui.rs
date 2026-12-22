@@ -38,6 +38,7 @@ fn target(table: &str, cols: &[usize], key: usize, names: &[&str]) -> EditTarget
         key_names: vec!["id".into()],
         quoted_table: format!("`shop`.`{table}`"),
         quoted_columns,
+        insert_defaults: String::new(),
     }
 }
 

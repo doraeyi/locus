@@ -255,8 +255,18 @@ async fn xlsx_two_sheets(t: &Target, dir: &TmpDir) {
     assert!(rep.ok(), "{:?}", rep.fatal);
     assert_eq!(rep.inserted, 5);
     let q = t.q("sheet2");
+    // SQL Server reads a plain literal in the code page of the database.
+    let n = if t.engine == DbKind::SqlServer {
+        "N"
+    } else {
+        ""
+    };
     assert_eq!(
-        scalar(&*t.d, &format!("SELECT name FROM {q} WHERE name = '學生3'")).await,
+        scalar(
+            &*t.d,
+            &format!("SELECT name FROM {q} WHERE name = {n}'學生3'")
+        )
+        .await,
         "學生3"
     );
     assert_eq!(
@@ -542,6 +552,81 @@ async fn mariadb_import() {
     if let Err(e) = res {
         std::panic::resume_unwind(e.into_panic());
     }
+}
+
+/// `MSSQL_TEST_HOST` / `_PORT` / `_USER` / `_PASSWORD`; `None` (skipped) without a host.
+async fn mssql() -> Option<Arc<DriverHandle>> {
+    let Ok(host) = std::env::var("MSSQL_TEST_HOST") else {
+        eprintln!("SKIPPED: MSSQL_TEST_HOST is not set; the SQL Server test did not run");
+        return None;
+    };
+    let port = std::env::var("MSSQL_TEST_PORT").map_or(1433, |p| p.parse().unwrap());
+    let user = std::env::var("MSSQL_TEST_USER").expect("MSSQL_TEST_USER");
+    let pw = std::env::var("MSSQL_TEST_PASSWORD").expect("MSSQL_TEST_PASSWORD");
+    let mut c = conn(DbKind::SqlServer, &host, port, &user, Some("tempdb".into()));
+    c.tls = Tls::Unverified;
+    let rt = tokio::runtime::Handle::current();
+    Some(Arc::new(
+        DriverHandle::connect(&rt, &c, pw, Default::default())
+            .await
+            .expect("SQL Server: see MSSQL_TEST_*"),
+    ))
+}
+
+/// Everything goes into a schema of its own in `tempdb`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mssql_import() {
+    let Some(d) = mssql().await else { return };
+    let schema = format!("wbimport_{}", std::process::id());
+    sql(&*d, &format!("CREATE SCHEMA {schema}")).await;
+    let t = Target {
+        d: d.clone(),
+        engine: DbKind::SqlServer,
+        schema: Some(schema.clone()),
+    };
+    let res = tokio::spawn(async move {
+        lost_transaction(&t, &TmpDir::new("mssql-lost")).await;
+        suite(t, TmpDir::new("mssql")).await;
+    })
+    .await;
+    let drop_all = format!(
+        "DECLARE @s nvarchar(max) = N''; \
+         SELECT @s += N'DROP TABLE {schema}.' + QUOTENAME(name) + N';' FROM sys.tables \
+         WHERE schema_id = SCHEMA_ID('{schema}'); EXEC(@s); DROP SCHEMA {schema}"
+    );
+    sql(&*d, &drop_all).await;
+    if let Err(e) = res {
+        std::panic::resume_unwind(e.into_panic());
+    }
+}
+
+/// A value SQL Server cannot convert ends the whole transaction there. Skip mode cannot go on
+/// after that: the import stops with the real error and leaves the table as it was.
+async fn lost_transaction(t: &Target, dir: &TmpDir) {
+    let q = t.q("lost");
+    sql(&*t.d, &format!("CREATE TABLE {q} (g UNIQUEIDENTIFIER)")).await;
+    let p = dir.file("lost.csv");
+    std::fs::write(&p, "g,x\n6F9619FF-8B86-D011-B42D-00C04FC964FF,1\nnope,2\n").unwrap();
+    let job = ImportJob {
+        source: csv_spec(&p),
+        engine: t.engine,
+        schema: t.schema.clone(),
+        table: "lost".into(),
+        create: None,
+        maps: vec![ColumnMap {
+            source: 0,
+            target: "g".into(),
+            kind: TargetKind::Text,
+        }],
+        options: ImportOptions {
+            on_error: OnError::Skip,
+            ..ImportOptions::default()
+        },
+    };
+    let rep = go(t, job).await;
+    let msg = rep.fatal.as_deref().unwrap_or_default();
+    assert!(msg.contains("uniqueidentifier"), "{rep:?}");
+    assert_eq!(t.count("lost").await, 0);
 }
 
 #[test]

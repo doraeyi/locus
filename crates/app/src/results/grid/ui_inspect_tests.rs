@@ -393,6 +393,7 @@ fn make_editable(cx: &mut TestAppContext, table: &Table, cols: usize) {
                 key: vec![0],
                 key_names: vec!["column_0".into()],
                 quoted_table: "\"t\"".into(),
+                insert_defaults: String::new(),
                 quoted_columns: (0..cols).map(|c| format!("\"column_{c}\"")).collect(),
             }];
             g.writable = true;
@@ -742,6 +743,7 @@ fn ui_inspect_joined_result_edits_only_the_columns_with_a_key(cx: &mut TestAppCo
                 key: vec![0],
                 key_names: vec!["column_0".into()],
                 quoted_table: "\"t\"".into(),
+                insert_defaults: String::new(),
                 quoted_columns: vec!["\"column_0\"".into(), "\"column_1\"".into(), String::new()],
             }];
             g.writable = true;

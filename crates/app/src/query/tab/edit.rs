@@ -211,9 +211,12 @@ impl QueryTab {
                     };
                     match session {
                         Ok(s) => {
-                            let res =
-                                locus_core::query::apply::apply_in_tx(&*s.driver, begin, stmts)
-                                    .await;
+                            let res = locus_core::query::apply::apply_in_tx(
+                                &*s.driver, s.engine, begin, stmts,
+                            )
+                            .await;
+                            // A failed statement can end the transaction on SQL Server.
+                            let ended = res.is_err() && s.still_open().await == Some(false);
                             let _ = this.update(cx, |t, cx| {
                                 t.txn.pin(s, epoch);
                                 if begin {
@@ -223,6 +226,9 @@ impl QueryTab {
                                 }
                                 if res.is_ok() {
                                     t.tx.applied(n, Instant::now());
+                                }
+                                if ended {
+                                    t.note_server_rollback(cx);
                                 }
                                 cx.notify();
                             });
@@ -258,7 +264,8 @@ impl QueryTab {
             return;
         };
         let stmts = table.read(cx).delegate().statements();
-        let text = preview_text(&stmts, self.tx.manual());
+        let engine = self.driver.as_ref().map(|d| d.engine_kind());
+        let text = preview_text(&stmts, engine.unwrap_or_default(), self.tx.manual());
         let state = cx.new(|cx| {
             gpui_kit::component::input::TextareaState::new(window, cx)
                 .rows(14)
@@ -514,18 +521,25 @@ fn set_edit_target(
     match key_plan(info, names, d.is_sqlite(), &o.table, false) {
         Err(why) => g.read_only_reason = Some(why),
         Ok(key) => {
+            let quoted_table = format!(
+                "{}.{}",
+                d.quote_identifier(&o.schema),
+                d.quote_identifier(&o.table)
+            );
+            let quoted_columns: Vec<String> = names.iter().map(|n| d.quote_identifier(n)).collect();
             g.targets = vec![EditTarget {
                 schema: o.schema.clone(),
                 table: o.table.clone(),
                 cols: (0..names.len()).collect(),
                 key_names: key.iter().map(|&k| names[k].clone()).collect(),
-                key,
-                quoted_table: format!(
-                    "{}.{}",
-                    d.quote_identifier(&o.schema),
-                    d.quote_identifier(&o.table)
+                insert_defaults: locus_core::query::apply::insert_defaults_sql(
+                    d.engine_kind(),
+                    &quoted_table,
+                    &quoted_columns[key[0]],
                 ),
-                quoted_columns: names.iter().map(|n| d.quote_identifier(n)).collect(),
+                key,
+                quoted_table,
+                quoted_columns,
             }];
             g.writable = true;
             g.read_only_reason = None;

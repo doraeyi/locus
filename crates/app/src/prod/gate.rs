@@ -234,7 +234,7 @@ impl Locus {
             return go(self, window, cx);
         };
         let classified: Vec<Classified> = stmts.iter().map(|s| classify(&s.sql)).collect();
-        let preview = crate::query::tab::preview_text(&stmts, tab.read(cx).tx.manual());
+        let preview = crate::query::tab::preview_text(&stmts, conn.kind, tab.read(cx).tx.manual());
         self.gate(
             Gated {
                 tab: Some(tab),
