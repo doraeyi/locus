@@ -218,6 +218,7 @@ error:
   auth: 伺服器拒絕了使用者名稱或密碼
   tls: 無法建立加密（TLS）連線
   query: 伺服器無法執行這個陳述式
+  stored_invalid: "已儲存，但程式碼有編譯錯誤，狀態為 INVALID"
   timeout: 查詢執行過久，已被停止
   internal: Locus 內部發生錯誤
   no_connection: 請先為這個分頁選擇連線。
@@ -306,6 +307,17 @@ objects:
   ddl_error: "無法讀取 DDL：%{msg}"
   principals: 使用者與角色
   server_info: 伺服器資訊與儲存
+  searching: 正在伺服器上搜尋…
+  search_failed: "伺服器搜尋失敗，只列出已載入的名稱：%{msg}"
+  refresh_folder: 重新整理
+  copy_name: 複製名稱
+  new:
+    procedure: 新增預存程序…
+    function: 新增函式…
+    package: 新增套件…
+    trigger: 新增觸發程序…
+    type: 新增型別…
+    event: 新增事件…
   kinds:
     tables: 資料表
     views: 檢視表
@@ -892,16 +904,22 @@ routines:
   open_error: "無法讀取原始碼：%{msg}"
   empty: "沒有可儲存的內容：編輯器是空的。"
   no_errors: "沒有編譯錯誤。編譯會把整段文字當成一個 CREATE OR REPLACE 送出。"
+  invalid_hint: "這個物件在伺服器上的狀態是 INVALID。按「編譯」可查看錯誤。"
   save_hint: "儲存到資料庫會把整段文字當成一個陳述式送出。"
   errors_title: "%{n} 則編譯訊息（點一下跳到該行）"
   compiled_ok: "已編譯：VALID"
   compiled_errors: "編譯有錯誤：INVALID"
   saved_ok: "已儲存到資料庫"
   save_failed: "未儲存：%{msg}"
+  save_restored: "未儲存：%{msg}。已在伺服器上重新建立原本的定義；你的文字仍留在編輯器中。"
+  save_lost: "未儲存：%{msg}。原本的定義也無法重新建立（%{err}），伺服器上可能已沒有 %{name}。你的文字仍留在編輯器中；原本的定義已在分頁「%{tab}」中開啟。"
+  save_not_restorable: "未儲存，也沒有變更任何內容：若你的版本失敗，伺服器不會接受重新建立原本的定義（%{msg}）。"
+  save_unreadable: "未儲存，也沒有變更任何內容：無法讀取目前的定義（%{msg}），若你的版本失敗就無法還原。"
+  original_tab: "%{name}（原本的定義）"
   conflict_title: "伺服器上已被修改"
   conflict_body: "自從你開啟後，有人在伺服器上修改了這個物件。重新載入會失去你的修改；覆寫會用你的版本取代對方的版本。"
   drop_create_title: "以 DROP + CREATE 儲存？"
-  drop_create_body: "MySQL 無法直接取代常式：會先刪除舊的，再建立你的版本。這不是原子操作：若 CREATE 失敗，物件就會消失（你的文字仍留在編輯器中）。"
+  drop_create_body: "MySQL 無法直接取代這個物件：會先刪除舊的，再建立你的版本。若伺服器拒絕你的版本，Locus 會重新建立原本的定義。期間物件會短暫不存在，且只授予這個常式的 EXECUTE 權限會遺失。"
 
 # Grid selection statistics and foreign-key navigation
 selstats:

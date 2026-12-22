@@ -564,6 +564,9 @@ impl Locus {
                 window,
                 cx,
             ),
+            crate::connections::objects::ObjectsEvent::NewObject { conn_id, sql } => {
+                this.open_sql_draft(conn_id.clone(), sql.clone(), window, cx)
+            }
             crate::connections::objects::ObjectsEvent::ShowStructure {
                 conn_id,
                 schema,
@@ -764,6 +767,7 @@ impl Locus {
                 TabEvent::Finished(e) => {
                     let e = e.clone();
                     this.after_run(&e.conn_id, cx);
+                    this.tree_after_run(tab, &e, cx);
                     this.auto_plan(&e, cx);
                     this.history.update(cx, |h, cx| h.add(e, cx));
                 }

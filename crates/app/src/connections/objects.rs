@@ -6,9 +6,16 @@
 
 mod catalog;
 mod load;
+mod menus;
+mod nodes;
 mod render;
 mod render_extra;
 mod selection;
+mod templates;
+#[cfg(test)]
+mod tests;
+
+use nodes::Node;
 
 use locus_core::connection::db::{
     ColumnInfo, DbObjectKind, Driver as _, InfoItem, ObjectEntry, ObjectKind, Principal,
@@ -46,7 +53,8 @@ enum Load<T> {
     Failed(String),
 }
 
-/// What a double-click on a table asks the shell for.
+/// What the tree asks the shell for.
+#[derive(Clone)]
 pub enum ObjectsEvent {
     /// Open a table as a table view (grid, WHERE field and sort; no editor).
     OpenTable {
@@ -105,6 +113,8 @@ pub enum ObjectsEvent {
         kind: DbObjectKind,
         name: String,
     },
+    /// "New …" on a folder of stored code: a query tab with this CREATE template (not run).
+    NewObject { conn_id: String, sql: String },
     /// "Structure" on a table or view (context menu, hover button).
     ShowStructure {
         conn_id: String,
@@ -132,13 +142,23 @@ pub struct RenameReq {
     pub new: String,
 }
 
-/// The table or view row that is selected (kept by name, so it survives a rebuild).
-#[derive(Clone, PartialEq, Eq)]
+/// The object row that is selected (kept by name, so it survives a rebuild).
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Sel {
     conn: String,
     schema: String,
     name: String,
-    kind: ObjectKind,
+    kind: DbObjectKind,
+    /// Table of an index or trigger: their names are only unique per table.
+    parent: Option<String>,
+}
+
+fn db_kind(k: ObjectKind) -> DbObjectKind {
+    match k {
+        ObjectKind::Table => DbObjectKind::Table,
+        ObjectKind::View => DbObjectKind::View,
+        ObjectKind::Synonym => DbObjectKind::Synonym,
+    }
 }
 
 /// A row's name being edited in place.
@@ -206,6 +226,8 @@ enum Row {
     Loading,
     Error(String),
     Note(String),
+    /// The server is still searching a truncated folder (`None`), or could not (`Some`).
+    Search(Option<String>),
 }
 
 pub struct ObjectTree {
@@ -233,7 +255,16 @@ pub struct ObjectTree {
     reveal: bool,
     /// (connection id, schema) picked with "Set as comparison base", for "Compare structure with …".
     compare_base: Option<(String, String)>,
-    _tasks: Vec<Task<()>>,
+    /// The row that needs the most room: it sets how far the tree scrolls sideways.
+    widest: Option<usize>,
+    /// Newest read of each node on its way; the answer of an older one is dropped.
+    tickets: HashMap<Node, u64>,
+    seq: u64,
+    /// Refreshes waiting for a run of DDL to settle, per connection.
+    ddl_timers: HashMap<String, Task<()>>,
+    /// (tab id, connection id) of tabs whose DDL is not committed yet: other sessions,
+    /// the tree's included, see it only when the transaction ends.
+    pub(crate) pending_ddl: Vec<(String, String)>,
 }
 
 impl EventEmitter<ObjectsEvent> for ObjectTree {}
@@ -280,26 +311,20 @@ pub fn kind_label(kind: DbObjectKind) -> String {
 /// Tree node icon size and the gap between a row's icon and its text (every row kind).
 const NODE_ICON: f32 = 14.0;
 const ROW_GAP: f32 = 4.0;
+/// Extra left padding per tree level.
+const INDENT: f32 = 14.0;
+/// Room kept free at the right and bottom edge for the scrollbars, which are drawn over the list.
+const BAR_ROOM: f32 = 12.0;
+/// Longest name (a function's argument list) and detail (an index's columns) a row makes the
+/// tree scroll for; the tooltip has the rest.
+const NAME_MAX: f32 = 560.0;
+const DETAIL_MAX: f32 = 360.0;
 
 const TREE_CAP: u32 = 1000;
 /// Rows a folder can grow to with "load more"; beyond that the filter finds the rest.
 const MAX_CAP: u32 = 50_000;
 /// Rows a server-side name search returns.
 const FILTER_CAP: u32 = 200;
-
-/// Kinds that open in a Source tab (the shell falls back to View DDL
-/// when the engine cannot save that kind).
-fn is_routine(kind: DbObjectKind) -> bool {
-    matches!(
-        kind,
-        DbObjectKind::Package
-            | DbObjectKind::Procedure
-            | DbObjectKind::Function
-            | DbObjectKind::Trigger
-            | DbObjectKind::Type
-            | DbObjectKind::Event
-    )
-}
 
 // ---- Schema panel support (v3 shell) ------------------------------------------------
 
@@ -324,31 +349,130 @@ fn row_label(r: &Row) -> Option<String> {
     })
 }
 
-/// Keeps rows whose label contains `q`, with every ancestor of a kept row.
+fn matches(label: &str, q: &str) -> bool {
+    label.to_lowercase().contains(q)
+}
+
+/// Keeps rows whose label contains `q`, with every ancestor of a kept row and everything
+/// below it (a schema found by name can be browsed). A folder that is only an ancestor
+/// counts the objects still listed.
 fn filter_rows(rows: Vec<(usize, Row)>, q: &str) -> Vec<(usize, Row)> {
+    struct Parent {
+        depth: usize,
+        row: Row,
+        /// It matches, or is below a row that does: its children all stay.
+        open: bool,
+        /// Its place in the result, once it is there.
+        at: Option<usize>,
+    }
+    fn emit(out: &mut Vec<(usize, Row)>, parents: &mut [Parent], p: &mut Parent) {
+        if p.at.is_some() {
+            return;
+        }
+        let mut row = p.row.clone();
+        if let Row::Folder { count, of, .. } = &mut row
+            && !p.open
+        {
+            (*count, *of) = (Some(0), None);
+        }
+        if matches!(row, Row::Object { .. } | Row::Entry { .. })
+            && let Some(f) = parents.last().filter(|f| !f.open).and_then(|f| f.at)
+            && let Row::Folder { count: Some(n), .. } = &mut out[f].1
+        {
+            *n += 1;
+        }
+        p.at = Some(out.len());
+        out.push((p.depth, row));
+    }
+    let loading = rows.iter().any(|(_, r)| matches!(r, Row::Loading));
     let mut out = Vec::new();
-    // Ancestors not emitted yet: (depth, row).
-    let mut stack: Vec<(usize, Row, bool)> = Vec::new();
-    for (d, r) in rows {
-        while stack.last().is_some_and(|(sd, _, _)| *sd >= d) {
+    let mut stack: Vec<Parent> = Vec::new();
+    for (depth, row) in rows {
+        while stack.last().is_some_and(|p| p.depth >= depth) {
             stack.pop();
         }
-        let hit = row_label(&r).is_some_and(|l| l.to_lowercase().contains(q));
-        if hit {
-            for (sd, sr, done) in &mut stack {
-                if !*done {
-                    out.push((*sd, sr.clone()));
-                    *done = true;
-                }
+        let hit = matches!(row, Row::Search(_)) || row_label(&row).is_some_and(|l| matches(&l, q));
+        let open = hit || stack.last().is_some_and(|p| p.open);
+        stack.push(Parent {
+            depth,
+            row,
+            open,
+            at: None,
+        });
+        if open {
+            for i in 0..stack.len() {
+                let (above, rest) = stack.split_at_mut(i);
+                emit(&mut out, above, &mut rest[0]);
             }
-            out.push((d, r.clone()));
         }
-        stack.push((d, r, hit));
     }
     if out.is_empty() {
-        out.push((0, Row::Note(t!("shell.no_match").into_owned())));
+        // "No match" would be a guess while something is still being read.
+        out.push((
+            0,
+            if loading {
+                Row::Loading
+            } else {
+                Row::Note(t!("shell.no_match").into_owned())
+            },
+        ));
     }
     out
+}
+
+impl ObjectTree {
+    /// The filter names the connection or the schema itself.
+    fn container_hit(&self, conn: &str, schema: &str) -> bool {
+        !self.filter.is_empty()
+            && (matches(schema, &self.filter)
+                || self
+                    .conns
+                    .iter()
+                    .any(|c| c.0 == conn && matches(&c.1, &self.filter)))
+    }
+}
+
+/// `name (table)` of an index or trigger, else the name.
+fn entry_label(e: &ObjectEntry) -> String {
+    match &e.parent {
+        Some(p) => format!("{} ({p})", e.name),
+        None => e.name.clone(),
+    }
+}
+
+/// The row whose text is the longest. Widths are estimates (shaping every row would be slow):
+/// the list then measures this one row.
+fn widest_row(rows: &[(usize, Row)]) -> Option<usize> {
+    let w = |s: &str, em: usize| -> usize {
+        s.chars()
+            .map(|c| if c as u32 >= 0x2E80 { em * 2 } else { em })
+            .sum()
+    };
+    let est = |(depth, row): &(usize, Row)| {
+        depth * INDENT as usize
+            + match row {
+                Row::Conn { name, .. } => w(name, 7),
+                Row::Schema { schema, .. } => w(schema, 7),
+                Row::Object { obj, .. } => w(&obj.name, 7),
+                Row::Entry { entry, .. } => {
+                    (w(&entry_label(entry), 7)).min(NAME_MAX as usize)
+                        + entry
+                            .detail
+                            .as_deref()
+                            .map_or(0, |d| w(d, 6).min(DETAIL_MAX as usize))
+                }
+                Row::Column(c) => w(&c.name, 7) + w(&c.type_name, 6) + 12,
+                Row::Principal(p) => w(&p.name, 7) + w(&p.kind, 6),
+                Row::Info(i) => {
+                    w(&i.group, 6) + w(&i.name, 6) + w(&i.value, 6).min(DETAIL_MAX as usize)
+                }
+                _ => 0,
+            }
+    };
+    rows.iter()
+        .enumerate()
+        .max_by_key(|(_, r)| est(r))
+        .map(|(i, _)| i)
 }
 
 // ---- selection and rename in place (F2) ---------------------------------------------

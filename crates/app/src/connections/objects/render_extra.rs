@@ -1,28 +1,7 @@
+use super::render::{detail_cell, name_cell, row_actions};
 use super::*;
 
 impl ObjectTree {
-    pub(super) fn ddl_button(
-        id: (&'static str, usize),
-        conn: String,
-        schema: String,
-        kind: DbObjectKind,
-        name: String,
-        cx: &mut Context<Self>,
-    ) -> crate::shell::btn::Btn {
-        crate::shell::btn::icon(id, IconName::FileText)
-            .compact()
-            .tooltip(t!("objects.view_ddl").to_string())
-            .on_click(cx.listener(move |_, _, _, cx| {
-                cx.stop_propagation();
-                cx.emit(ObjectsEvent::ShowDdl {
-                    conn_id: conn.clone(),
-                    schema: schema.clone(),
-                    kind,
-                    name: name.clone(),
-                });
-            }))
-    }
-
     /// Rows added by the category folders.
     pub(super) fn render_extra(
         &self,
@@ -42,11 +21,12 @@ impl ObjectTree {
         };
         Some(match &self.rows[ix].1 {
             Row::Folder {
+                conn,
+                schema,
                 kind,
                 open,
                 count,
                 of,
-                ..
             } => base
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.background.opacity(0.5)))
@@ -76,12 +56,14 @@ impl ObjectTree {
                     )
                 })
                 .on_click(cx.listener(move |t, _, _, cx| {
-                    t.toggle_extra(ix, cx);
+                    t.toggle(ix, cx);
                 }))
+                .test_support()
+                .context_menu(self.folder_menu(conn, schema, *kind, cx.entity().downgrade()))
                 .into_any_element(),
             Row::More { .. } => self.render_more_row(ix, base, cx),
             Row::Entry { .. } => self.render_entry_row(ix, base, cx),
-            Row::ConnFolder { info, open, .. } => base
+            Row::ConnFolder { conn, info, open } => base
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.background.opacity(0.5)))
                 .child(chevron(*open))
@@ -102,8 +84,10 @@ impl ObjectTree {
                     ),
                 )
                 .on_click(cx.listener(move |t, _, _, cx| {
-                    t.toggle_extra(ix, cx);
+                    t.toggle(ix, cx);
                 }))
+                .test_support()
+                .context_menu(Self::conn_folder_menu(conn, *info, cx.entity().downgrade()))
                 .into_any_element(),
             Row::Principal(p) => base
                 .child(div().w(px(12.)).flex_none())
@@ -113,42 +97,36 @@ impl ObjectTree {
                         .flex_none()
                         .text_color(theme.muted_foreground),
                 )
+                .child(name_cell(("user-name", ix), p.name.clone()).test_support())
                 .child(
-                    div()
-                        .flex_shrink_0()
-                        .max_w(px(160.))
-                        .truncate()
-                        .child(p.name.clone()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(p.kind.clone()),
+                    detail_cell(("user-kind", ix), p.kind.clone())
+                        .text_color(theme.muted_foreground),
                 )
                 .into_any_element(),
             Row::Info(i) => base
                 .child(div().w(px(12.)).flex_none())
                 .child(
-                    div()
-                        .flex_shrink_0()
-                        .max_w(px(140.))
-                        .truncate()
+                    name_cell(("info-name", ix), format!("{} · {}", i.group, i.name))
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child(format!("{} · {}", i.group, i.name)),
+                        .test_support(),
                 )
+                .child(detail_cell(("info-value", ix), i.value.clone()))
+                .tooltip(crate::shell::style::tip(format!("{}: {}", i.name, i.value)))
+                .into_any_element(),
+            Row::Search(None) => base
+                .text_color(theme.muted_foreground)
+                .child(crate::shell::style::spinner(theme.muted_foreground))
+                .child(t!("objects.searching").to_string())
+                .into_any_element(),
+            Row::Search(Some(e)) => base
+                .text_color(theme.danger)
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
                         .truncate()
-                        .text_xs()
-                        .child(i.value.clone()),
+                        .child(t!("objects.search_failed", msg = e.clone()).to_string()),
                 )
+                .tooltip(crate::shell::style::tip(e.clone()))
                 .into_any_element(),
             _ => return None,
         })
@@ -212,6 +190,7 @@ impl ObjectTree {
             .into_any_element()
     }
 
+    /// Row of an object that is not a table or view: its name, its status, and the buttons on hover.
     fn render_entry_row(
         &self,
         ix: usize,
@@ -219,27 +198,41 @@ impl ObjectTree {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = cx.theme().clone();
-        let Row::Entry {
-            conn,
-            schema,
-            kind,
-            entry,
-        } = &self.rows[ix].1
-        else {
+        let row = &self.rows[ix].1;
+        let (Row::Entry { kind, entry, .. }, Some(sel)) = (row, selection::row_sel(row)) else {
             return div().into_any_element();
         };
-        let label = match &entry.parent {
-            Some(p) => format!("{} ({p})", entry.name),
-            None => entry.name.clone(),
+        let label = entry_label(entry);
+        let tip = match &entry.detail {
+            Some(d) => format!("{label} · {d}"),
+            None => label.clone(),
         };
-        let (c, s, k, n) = (conn.clone(), schema.clone(), *kind, entry.name.clone());
-        let routine = is_routine(k);
         let invalid = entry.detail.as_deref() == Some("INVALID");
-        let (c2, s2, n2) = (c.clone(), s.clone(), n.clone());
-        base.w_full()
-            .overflow_hidden()
+        let selected = self.selected.as_ref() == Some(&sel);
+        let menu = self.entry_menu(&sel, cx.entity().downgrade());
+        let mut actions = Vec::new();
+        if self.has_source(&sel.conn, *kind) {
+            actions.push(Self::event_button(
+                crate::shell::btn::icon(("entry-src", ix), crate::shell::icons::icon("script"))
+                    .tooltip(t!("routines.edit_source").to_string()),
+                sel.source_event(),
+                cx,
+            ));
+        }
+        if *kind != DbObjectKind::Index {
+            actions.push(Self::event_button(
+                crate::shell::btn::icon(("entry-ddl", ix), IconName::FileText)
+                    .tooltip(t!("objects.view_ddl").to_string()),
+                sel.ddl_event(),
+                cx,
+            ));
+        }
+        base.group(SharedString::from(format!("obj-row-{ix}")))
             .cursor_pointer()
-            .hover(|st| st.bg(theme.background.opacity(0.5)))
+            .when(selected, |r| r.bg(crate::shell::theme::tokens(cx).sel))
+            .when(!selected, |r| {
+                r.hover(|s| s.bg(theme.background.opacity(0.5)))
+            })
             .child(div().w(px(12.)).flex_none())
             .child(
                 crate::shell::icons::object_icon(*kind)
@@ -247,13 +240,7 @@ impl ObjectTree {
                     .flex_none()
                     .text_color(theme.muted_foreground),
             )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .max_w(px(160.))
-                    .truncate()
-                    .child(label),
-            )
+            .child(name_cell(("entry-name", ix), label).test_support())
             .when(invalid, |r| {
                 r.child(
                     Icon::new(IconName::CircleX)
@@ -264,62 +251,26 @@ impl ObjectTree {
             })
             .when_some(entry.detail.clone(), |r, d| {
                 r.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_xs()
+                    detail_cell(("entry-detail", ix), d)
                         .text_color(if invalid {
                             theme.danger
                         } else {
                             theme.muted_foreground
                         })
-                        .child(d),
+                        .test_support(),
                 )
             })
-            .when(routine, |r| {
-                r.child(
-                    crate::shell::btn::icon(("entry-src", ix), crate::shell::icons::icon("script"))
-                        .compact()
-                        .tooltip(t!("routines.edit_source").to_string())
-                        .flex_none()
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.stop_propagation();
-                            cx.emit(ObjectsEvent::OpenSource {
-                                conn_id: c2.clone(),
-                                schema: s2.clone(),
-                                kind: k,
-                                name: n2.clone(),
-                            });
-                        })),
-                )
+            .when(!actions.is_empty(), |r| {
+                r.child(row_actions(ix, actions, cx))
             })
-            .when(k != DbObjectKind::Index, |r| {
-                r.child(
-                    Self::ddl_button(("entry-ddl", ix), c.clone(), s.clone(), k, n.clone(), cx)
-                        .flex_none(),
-                )
-            })
-            .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
-                if e.click_count() >= 2 {
-                    let (conn_id, schema, name) = (c.clone(), s.clone(), n.clone());
-                    cx.emit(if routine {
-                        ObjectsEvent::OpenSource {
-                            conn_id,
-                            schema,
-                            kind: k,
-                            name,
-                        }
-                    } else {
-                        ObjectsEvent::ShowDdl {
-                            conn_id,
-                            schema,
-                            kind: k,
-                            name,
-                        }
-                    });
+            .tooltip(crate::shell::style::tip(tip))
+            .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
+                if t.select_row(ix, window, cx) && e.click_count() >= 2 {
+                    t.open_row(ix, cx);
                 }
             }))
+            .test_support()
+            .context_menu(menu)
             .into_any_element()
     }
 }

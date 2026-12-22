@@ -288,7 +288,8 @@ impl DbObjectKind {
     }
 }
 
-/// One listed object. `parent` is the table an index or trigger belongs to;
+/// One listed object. `parent` is the table an index or trigger belongs to
+/// (`None` for a PostgreSQL trigger, whose name is `trigger ON table`);
 /// `detail` is a short second column: index columns / uniqueness, trigger
 /// timing and event, event status, object status (VALID / INVALID).
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -221,11 +221,11 @@ impl QueryTab {
                     let title = if *n > 0 {
                         format!(
                             "{} · {}",
-                            error_title(e.kind),
+                            statement_error_title(e),
                             t!("msg.rows_kept", n = fmt::rows(*n))
                         )
                     } else {
-                        error_title(e.kind)
+                        statement_error_title(e)
                     };
                     (IconName::CircleX, theme.danger, title, Some(detail))
                 }

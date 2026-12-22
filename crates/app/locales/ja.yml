@@ -218,6 +218,7 @@ error:
   auth: サーバーがユーザー名またはパスワードを拒否しました
   tls: 暗号化 (TLS) 接続を確立できませんでした
   query: サーバーが文を実行できませんでした
+  stored_invalid: "保存されましたが、コンパイルエラーのため INVALID です"
   timeout: クエリに時間がかかりすぎたため停止されました
   internal: Locus の内部で問題が発生しました
   no_connection: 先にこのタブの接続を選択してください。
@@ -306,6 +307,17 @@ objects:
   ddl_error: "DDL を読み取れませんでした：%{msg}"
   principals: ユーザーとロール
   server_info: サーバー情報とストレージ
+  searching: サーバーで検索中…
+  search_failed: "サーバーでの検索に失敗しました。読み込み済みの名前だけを表示しています：%{msg}"
+  refresh_folder: 再読み込み
+  copy_name: 名前をコピー
+  new:
+    procedure: 新しいプロシージャ…
+    function: 新しい関数…
+    package: 新しいパッケージ…
+    trigger: 新しいトリガー…
+    type: 新しい型…
+    event: 新しいイベント…
   kinds:
     tables: テーブル
     views: ビュー
@@ -891,16 +903,22 @@ routines:
   open_error: "ソースを読み取れませんでした：%{msg}"
   empty: "保存するものがありません：エディターが空です。"
   no_errors: "コンパイルエラーはありません。コンパイルは、テキスト全体を 1 つの CREATE OR REPLACE として送信します。"
+  invalid_hint: "このオブジェクトはサーバー上で INVALID です。コンパイルするとエラーが表示されます。"
   save_hint: "データベースに保存は、テキスト全体を 1 つの文として送信します。"
   errors_title: "コンパイルメッセージ %{n} 件（クリックで該当行へ移動）"
   compiled_ok: "コンパイル完了：VALID"
   compiled_errors: "エラーありでコンパイル：INVALID"
   saved_ok: "データベースに保存しました"
   save_failed: "保存されませんでした：%{msg}"
+  save_restored: "保存されませんでした：%{msg}。元の定義はサーバー上に作成し直しました。あなたのテキストはこのエディターに残っています。"
+  save_lost: "保存されませんでした：%{msg}。元の定義を作成し直せなかったため（%{err}）、%{name} はサーバー上に存在しない可能性があります。あなたのテキストはこのエディターに残っています。元の定義はタブ「%{tab}」で開いています。"
+  save_not_restorable: "保存されませんでした。何も変更していません：あなたのバージョンが失敗した場合、サーバーは元の定義を受け付けません（%{msg}）。"
+  save_unreadable: "保存されませんでした。何も変更していません：現在の定義を読み取れないため（%{msg}）、あなたのバージョンが失敗しても元に戻せません。"
+  original_tab: "%{name}（元の定義）"
   conflict_title: "サーバー上で変更されています"
   conflict_body: "開いた後に、誰かがサーバー上でこのオブジェクトを変更しました。再読み込みするとあなたの編集は失われ、上書きすると相手のバージョンがあなたのものに置き換わります。"
   drop_create_title: "DROP + CREATE で保存しますか？"
-  drop_create_body: "MySQL ではルーチンをその場で置き換えられません。古いものを削除してから、あなたのものを作成します。これはアトミックではありません。CREATE が失敗するとオブジェクトは失われます（テキストはエディターに残ります）。"
+  drop_create_body: "MySQL ではこのオブジェクトをその場で置き換えられません。古いものを削除してから、あなたのものを作成します。サーバーに拒否された場合、Locus が元の定義を作成し直します。その間オブジェクトは一時的に存在せず、このルーチンだけに付与された EXECUTE 権限は失われます。"
 
 # Grid selection statistics and foreign-key navigation
 selstats:

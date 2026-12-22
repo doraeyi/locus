@@ -5,7 +5,7 @@
 //! runs the statements through the normal query path (no protocol changes).
 
 use crate::dictionary::{Dialect, Row, Stmt};
-use crate::{DbObjectKind, Param};
+use crate::{DbError, DbObjectKind, ErrorKind, Param};
 
 /// Which half of an Oracle package / type is shown. Other objects have only `Spec`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -153,24 +153,7 @@ pub fn oracle_unit_part(kind: DbObjectKind, text: &str) -> Option<Part> {
         return None;
     }
     let body = strip_client_syntax(text);
-    let mut i = skip_blank(&body, 0);
-    if let Some(r) = strip_prefix_ci(&body[i..], "CREATE") {
-        i = body.len() - r.len();
-        loop {
-            let j = skip_blank(&body, i);
-            let r = &body[j..];
-            let w_end = r.find(|c: char| !is_ident(c)).unwrap_or(r.len());
-            if matches!(
-                r[..w_end].to_ascii_uppercase().as_str(),
-                "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE"
-            ) {
-                i = j + w_end;
-            } else {
-                i = j;
-                break;
-            }
-        }
-    }
+    let (_, i) = skip_create(&body);
     let (a, b) = unit_keyword(&body[i..])?;
     let kw = body[i + a..i + b].to_ascii_uppercase();
     Some(if kw.ends_with("BODY") {
@@ -178,6 +161,27 @@ pub fn oracle_unit_part(kind: DbObjectKind, text: &str) -> Option<Part> {
     } else {
         Part::Spec
     })
+}
+
+/// Index of the first word after `CREATE [OR REPLACE] [EDITIONABLE |
+/// NONEDITIONABLE]` (blanks and comments skipped), and whether `CREATE` was there.
+fn skip_create(s: &str) -> (bool, usize) {
+    let mut i = skip_blank(s, 0);
+    let Some(r) = strip_prefix_ci(&s[i..], "CREATE").filter(|r| !r.starts_with(is_ident)) else {
+        return (false, i);
+    };
+    i = s.len() - r.len();
+    loop {
+        let j = skip_blank(s, i);
+        let end = word_end(s, j);
+        if !matches!(
+            s[j..end].to_ascii_uppercase().as_str(),
+            "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE"
+        ) {
+            return (true, j);
+        }
+        i = end;
+    }
 }
 
 /// Byte range of `PACKAGE [BODY] | PROCEDURE | FUNCTION | TRIGGER | TYPE [BODY]`
@@ -206,6 +210,7 @@ fn unit_keyword(s: &str) -> Option<(usize, usize)> {
                 j = after;
             }
             if s.len() >= j + part.len()
+                && s.is_char_boundary(j + part.len())
                 && s[j..j + part.len()].eq_ignore_ascii_case(part)
                 && !s[j + part.len()..].starts_with(is_ident)
             {
@@ -245,28 +250,26 @@ fn skip_blank(s: &str, mut i: usize) -> usize {
 
 /// `rest` starts after the unit keyword: when its name has no owner yet,
 /// writes `owner.` in front of it. `owner` is already quoted.
+///
+/// Oracle keeps the length of the header it stores: `"OWNER".` comes back as
+/// that many blanks in front of the name. They become one blank again, or every
+/// save and reload would push the name further right.
 fn qualify_name(rest: &str, owner: &str) -> String {
     let i = skip_blank(rest, 0);
-    let (name_end, quoted) = if rest[i..].starts_with('"') {
-        (
-            rest[i + 1..]
-                .find('"')
-                .map_or(rest.len(), |p| i + 1 + p + 1),
-            true,
-        )
+    let name_end = if rest[i..].starts_with('"') {
+        rest[i + 1..]
+            .find('"')
+            .map_or(rest.len(), |p| i + 1 + p + 1)
     } else {
-        (
-            rest[i..]
-                .find(|c: char| !is_ident(c))
-                .map_or(rest.len(), |p| i + p),
-            false,
-        )
+        word_end(rest, i)
     };
-    let _ = quoted;
     if name_end == i || rest[name_end..].trim_start().starts_with('.') {
         return rest.to_string();
     }
-    format!("{}{owner}.{}", &rest[..i], &rest[i..])
+    let gap = &rest[..i];
+    let kept = gap.trim_end_matches([' ', '\t']);
+    let blank = if kept.len() < gap.len() { " " } else { "" };
+    format!("{kept}{blank}{owner}.{}", &rest[i..])
 }
 
 /// MySQL `SHOW CREATE ...` writes the bare name: put the schema in front so
@@ -286,8 +289,10 @@ pub fn mysql_qualify(ddl: &str, schema: &str, kind: DbObjectKind) -> String {
     let rest = &ddl[after..];
     let i = rest.len() - rest.trim_start().len();
     let r = &rest[i..];
-    let name_end = if let Some(stripped) = r.strip_prefix('`') {
-        stripped.find('`').map_or(r.len(), |p| p + 2)
+    // `"name"`: SHOW CREATE of an object made with sql_mode ANSI_QUOTES.
+    let quote = r.chars().next().filter(|c| matches!(c, '`' | '"'));
+    let name_end = if let Some(q) = quote {
+        r[1..].find(q).map_or(r.len(), |p| p + 2)
     } else {
         r.find(|c: char| !is_ident(c)).unwrap_or(r.len())
     };
@@ -497,31 +502,191 @@ pub fn parse_errors(rows: &[Row]) -> Vec<CompileError> {
         .collect()
 }
 
-/// Oracle numbers error lines from the unit keyword (`PACKAGE`, ...): the
-/// 0-based editor line it sits on, to add to `line - 1`.
+/// Oracle numbers error lines from the unit keyword (`PACKAGE`, ...), those of a
+/// trigger from its body: the 0-based editor line that sits on, to add to `line - 1`.
 pub fn error_line_offset(text: &str) -> u32 {
-    let start = skip_blank(text, 0);
-    let mut i = start;
-    if let Some(r) = strip_prefix_ci(&text[i..], "CREATE") {
-        i = text.len() - r.len();
-        loop {
-            let j = skip_blank(text, i);
-            let r = &text[j..];
-            let w_end = r.find(|c: char| !is_ident(c)).unwrap_or(r.len());
-            let w = r[..w_end].to_ascii_uppercase();
+    text[..error_base(text)].matches('\n').count() as u32
+}
+
+/// Where Oracle starts to count the lines of `ALL_ERRORS`: the unit keyword, but
+/// for a trigger its body (`DECLARE`, `BEGIN`, `COMPOUND TRIGGER` or `CALL`).
+fn error_base(text: &str) -> usize {
+    let (_, start) = skip_create(text);
+    match unit_keyword(&text[start..]) {
+        Some((a, b)) if text[start + a..start + b].eq_ignore_ascii_case("TRIGGER") => {
+            trigger_body(text, start + b).unwrap_or(start)
+        }
+        _ => start,
+    }
+}
+
+/// The first word of a trigger's body, looking from `i` past names, strings and comments.
+fn trigger_body(s: &str, mut i: usize) -> Option<usize> {
+    loop {
+        i = skip_blank(s, i);
+        let c = s[i..].chars().next()?;
+        if c == '"' || c == '\'' {
+            i += 1 + s[i + 1..].find(c)? + 1;
+        } else if is_ident(c) {
+            let end = word_end(s, i);
             if matches!(
-                w.as_str(),
-                "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE"
+                s[i..end].to_ascii_uppercase().as_str(),
+                "DECLARE" | "BEGIN" | "COMPOUND" | "CALL"
             ) {
-                i = j + w_end;
-            } else {
-                i = j;
-                break;
+                return Some(i);
             }
+            i = end;
+        } else {
+            i += c.len_utf8();
         }
     }
-    text[..i.min(text.len())].matches('\n').count() as u32
 }
+
+/// Where a position Oracle reports for the stored source is in `text`, the
+/// statement that was sent (both 1-based). The lines in front of the place Oracle
+/// counts from (see `error_base`), and on that line the columns, are added.
+pub fn error_position(text: &str, line: u32, col: u32) -> (u32, u32) {
+    let head = &text[..error_base(text)];
+    let shift = match line {
+        0 | 1 => head[head.rfind('\n').map_or(0, |p| p + 1)..]
+            .chars()
+            .count() as u32,
+        _ => 0,
+    };
+    (line.max(1) + error_line_offset(text), col.max(1) + shift)
+}
+
+/// The stored program unit a `CREATE` statement makes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OracleUnit {
+    /// `None`: the session's current schema.
+    pub schema: Option<String>,
+    /// As the dictionary holds it (upper case unless quoted).
+    pub name: String,
+    pub kind: DbObjectKind,
+    pub part: Part,
+}
+
+/// The unit made by `CREATE [OR REPLACE] PACKAGE [BODY] | PROCEDURE | FUNCTION |
+/// TRIGGER | TYPE [BODY] [IF NOT EXISTS] [schema.]name ...`; `None` for any other text.
+pub fn oracle_unit(sql: &str) -> Option<OracleUnit> {
+    let (created, i) = skip_create(sql);
+    if !created {
+        return None;
+    }
+    let (a, b) = unit_keyword(&sql[i..])?;
+    let kw = sql[i + a..i + b].to_ascii_uppercase();
+    let part = if kw.ends_with("BODY") {
+        Part::Body
+    } else {
+        Part::Spec
+    };
+    let kind = if kw.starts_with("PACKAGE") {
+        DbObjectKind::Package
+    } else if kw.starts_with("TYPE") {
+        DbObjectKind::Type
+    } else if kw == "PROCEDURE" {
+        DbObjectKind::Procedure
+    } else if kw == "FUNCTION" {
+        DbObjectKind::Function
+    } else {
+        DbObjectKind::Trigger
+    };
+    let mut at = i + b;
+    let mut probe = at;
+    if ["IF", "NOT", "EXISTS"].iter().all(|w| {
+        let j = skip_blank(sql, probe);
+        let end = word_end(sql, j);
+        probe = end;
+        sql[j..end].eq_ignore_ascii_case(w)
+    }) {
+        at = probe;
+    }
+    let (first, end) = read_name(sql, skip_blank(sql, at))?;
+    let dot = skip_blank(sql, end);
+    let (schema, name) = if sql[dot..].starts_with('.') {
+        let (name, _) = read_name(sql, skip_blank(sql, dot + 1))?;
+        (Some(first), name)
+    } else {
+        (None, first)
+    };
+    Some(OracleUnit {
+        schema,
+        name,
+        kind,
+        part,
+    })
+}
+
+/// End of the identifier characters at `i`.
+fn word_end(s: &str, i: usize) -> usize {
+    s[i..]
+        .find(|c: char| !is_ident(c))
+        .map_or(s.len(), |p| i + p)
+}
+
+/// The Oracle identifier at `i` as the dictionary spells it, and its end.
+fn read_name(s: &str, i: usize) -> Option<(String, usize)> {
+    if let Some(r) = s[i..].strip_prefix('"') {
+        let p = r.find('"')?;
+        return (p > 0).then(|| (r[..p].to_string(), i + 1 + p + 1));
+    }
+    let end = word_end(s, i);
+    (end > i).then(|| (s[i..end].to_uppercase(), end))
+}
+
+impl OracleUnit {
+    /// Reads what [`oracle_errors_stmt`] reads, in the session's current schema
+    /// when the statement named none.
+    pub fn errors_stmt(&self) -> Option<Stmt> {
+        let mut s = oracle_errors_stmt(
+            self.schema.as_deref().unwrap_or_default(),
+            self.kind,
+            &self.name,
+            self.part,
+        )?;
+        if self.schema.is_none() {
+            s.sql = s.sql.replace(
+                "OWNER = ?",
+                "OWNER = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')",
+            );
+            s.params.remove(0);
+        }
+        s.optional = true;
+        Some(s)
+    }
+
+    /// `errors` of this unit, just created by `sql`, as the error the server
+    /// itself has for it (ORA-24344). `None` when there are only warnings.
+    pub fn compile_error(&self, sql: &str, errors: &[CompileError]) -> Option<DbError> {
+        const SHOWN: usize = 50;
+        let bad: Vec<&CompileError> = errors.iter().filter(|e| !e.warning).collect();
+        if bad.is_empty() {
+            return None;
+        }
+        let ty = oracle_type(self.kind, self.part).unwrap_or_default();
+        let owner = self
+            .schema
+            .as_ref()
+            .map(|s| format!("{s}."))
+            .unwrap_or_default();
+        let mut m = format!(
+            "ORA-{ORA_COMPILE_ERRORS}: success with compilation error\n{ty} {owner}{}: INVALID",
+            self.name
+        );
+        for e in bad.iter().take(SHOWN) {
+            let (line, col) = error_position(sql, e.line, e.col);
+            m.push_str(&format!("\n{line}:{col} {}", e.text));
+        }
+        if bad.len() > SHOWN {
+            m.push_str(&format!("\n(+{})", bad.len() - SHOWN));
+        }
+        Some(DbError::new(ErrorKind::Query, m).with_code(ORA_COMPILE_ERRORS))
+    }
+}
+
+/// `ORA-24344: success with compilation error`.
+const ORA_COMPILE_ERRORS: i64 = 24344;
 
 /// The server rejected the CREATE only because the code has errors: the
 /// object is stored (INVALID) and `ALL_ERRORS` says why.
@@ -634,8 +799,113 @@ mod tests {
             "APPS",
         );
         assert!(
-            padded.starts_with("CREATE OR REPLACE PACKAGE BODY        \"APPS\".WB_TEST_PKG AS\n"),
+            padded.starts_with("CREATE OR REPLACE PACKAGE BODY \"APPS\".WB_TEST_PKG AS\n"),
             "{padded}"
+        );
+    }
+
+    /// What Oracle stores of a saved statement: the text from the unit keyword
+    /// on, with the owner prefix blanked out.
+    fn stored(text: &str, owner: &str) -> String {
+        let prefix = format!("\"{owner}\".");
+        text["CREATE OR REPLACE ".len()..].replacen(&prefix, &" ".repeat(prefix.len()), 1)
+    }
+
+    #[test]
+    fn saving_and_reading_again_does_not_move_the_name() {
+        for src in [
+            "PACKAGE          RT_PKG AS\nEND;\n",
+            "PACKAGE BODY RT_PKG AS\nEND;\n",
+            "TRIGGER\tt BEFORE INSERT ON x\n",
+            "PROCEDURE /* a  b */   p IS\nBEGIN NULL; END;\n",
+            "PROCEDURE/* c */p IS\nBEGIN NULL; END;\n",
+            "FUNCTION -- why\n\n    \"f\" RETURN NUMBER IS\nBEGIN RETURN 1; END;\n",
+            "TYPE\nt AS OBJECT (a NUMBER)\n",
+        ] {
+            let first = oracle_source_text(&rows(&[src]), "LTUSER");
+            assert_eq!(first.matches('\n').count(), src.matches('\n').count());
+            let mut text = first.clone();
+            for _ in 0..3 {
+                text = oracle_source_text(&rows(&[&stored(&text, "LTUSER")]), "LTUSER");
+            }
+            // `/* c */p`: the blanked prefix itself separates the words, so one blank stays.
+            let glued = src.contains("*/p") || src.contains("\nt AS");
+            if glued {
+                let again = oracle_source_text(&rows(&[&stored(&text, "LTUSER")]), "LTUSER");
+                assert_eq!(again, text);
+            } else {
+                assert_eq!(text, first);
+            }
+        }
+        let c = oracle_source_text(&rows(&["PROCEDURE /* a  b */   p IS\n"]), "X");
+        assert_eq!(c, "CREATE OR REPLACE PROCEDURE /* a  b */ \"X\".p IS\n");
+    }
+
+    #[test]
+    fn created_units_are_recognised() {
+        let u = |sql: &str| {
+            oracle_unit(sql).map(|u| (u.schema.unwrap_or_default(), u.name, u.kind, u.part))
+        };
+        let is = |s: &str, n: &str, k, p| Some((s.to_string(), n.to_string(), k, p));
+        assert_eq!(
+            u("create or replace package body Rt_Pkg as end;"),
+            is("", "RT_PKG", Package, Part::Body)
+        );
+        assert_eq!(
+            u("-- c\n/* x */ CREATE EDITIONABLE PROCEDURE hr . \"Mixed Case\"(a NUMBER) IS"),
+            is("HR", "Mixed Case", Procedure, Part::Spec)
+        );
+        assert_eq!(
+            u("CREATE FUNCTION \"low\".f$1 RETURN NUMBER IS"),
+            is("low", "F$1", Function, Part::Spec)
+        );
+        assert_eq!(u("CREATE TYPE BODY t AS"), is("", "T", Type, Part::Body));
+        assert_eq!(
+            u("CREATE TRIGGER IF NOT EXISTS s.t BEFORE INSERT ON x"),
+            is("S", "T", Trigger, Part::Spec)
+        );
+        for other in [
+            "CREATE TABLE package (a NUMBER)",
+            "CREATE OR REPLACE VIEW v AS SELECT 1 FROM dual",
+            "PACKAGE p AS END;",
+            "DROP PACKAGE p",
+            "BEGIN NULL; END;",
+            "CREATE PROCEDURE",
+            "CREATE PROCEDURÉ é",
+            "",
+        ] {
+            assert_eq!(u(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn compile_errors_become_one_failure() {
+        let unit = oracle_unit("CREATE PROCEDURE p IS").unwrap();
+        let s = unit.errors_stmt().unwrap();
+        assert!(s.sql.contains("CURRENT_SCHEMA") && s.optional);
+        assert_eq!(s.sql.matches('?').count(), s.params.len());
+        assert_eq!(s.params, [t("P"), t("PROCEDURE")]);
+        let named = oracle_unit("CREATE PROCEDURE \"a\".p IS").unwrap();
+        let s = named.errors_stmt().unwrap();
+        assert_eq!(s.params, [t("a"), t("P"), t("PROCEDURE")]);
+
+        let e = |line, col, warning| CompileError {
+            line,
+            col,
+            text: "PLS-1".into(),
+            warning,
+        };
+        let sql = "-- c\nCREATE PROCEDURE a.p IS\nBEGIN x; END;";
+        assert!(named.compile_error(sql, &[]).is_none());
+        assert!(named.compile_error(sql, &[e(1, 1, true)]).is_none());
+        let err = named
+            .compile_error(sql, &[e(1, 1, true), e(1, 11, false), e(2, 7, false)])
+            .unwrap();
+        assert_eq!(err.code, Some(24344));
+        assert!(is_compiled_with_errors(&err.message));
+        assert_eq!(
+            err.message,
+            "ORA-24344: success with compilation error\nPROCEDURE a.P: INVALID\n2:18 PLS-1\n3:7 PLS-1"
         );
     }
 
@@ -674,6 +944,15 @@ mod tests {
         assert_eq!(
             mysql_qualify(d, "wb`test", Procedure),
             "CREATE DEFINER=`root`@`%` PROCEDURE `wb``test`.`p`(IN a INT)\nBEGIN SELECT 'PROCEDURE'; END"
+        );
+        // sql_mode ANSI_QUOTES
+        assert_eq!(
+            mysql_qualify(
+                "CREATE DEFINER=\"root\"@\"%\" PROCEDURE \"p\"() SELECT 1",
+                "db",
+                Procedure
+            ),
+            "CREATE DEFINER=\"root\"@\"%\" PROCEDURE `db`.\"p\"() SELECT 1"
         );
         let already = "CREATE FUNCTION `s`.`f`() RETURNS int RETURN 1";
         assert_eq!(mysql_qualify(already, "x", Function), already);
@@ -826,6 +1105,13 @@ mod tests {
             3
         );
         assert_eq!(error_line_offset("\n\nPACKAGE p AS"), 2);
+        // A trigger's lines count from its body (seen on Oracle Free).
+        let trg = "CREATE TRIGGER \"begin\" -- begin\nBEFORE INSERT ON t\nFOR EACH ROW WHEN (new.a = 'begin')\n  BEGIN\n  nope;\nEND;";
+        assert_eq!(error_line_offset(trg), 3);
+        assert_eq!(error_position(trg, 2, 3), (5, 3));
+        assert_eq!(error_position(trg, 1, 7), (4, 9));
+        assert_eq!(error_line_offset("CREATE TRIGGER t\nBEFORE INSERT"), 0);
+        assert_eq!(error_position("CREATE TYPE t AS", 0, 0), (1, 8));
         assert!(is_compiled_with_errors(
             "ORA-24344: success with compilation error"
         ));

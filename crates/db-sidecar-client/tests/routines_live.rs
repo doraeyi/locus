@@ -125,6 +125,10 @@ async fn oracle_package_compile_errors_and_cleanup() {
             assert!(src.starts_with(&format!("CREATE OR REPLACE PACKAGE BODY \"{owner}\".WB_TEST_PKG AS")), "{src}");
             // ...which compiles as is (session schema = owner here, qualified anyway).
             ddl(&d, &routine::save_plan(db_core::dictionary::Dialect::Oracle, false, &owner, DbObjectKind::Package, NAME, &src).statements[0]).await.expect("round trip compiles");
+            // Oracle blanks the owner out of the stored header: reading again must not move the name.
+            let s = routine::oracle_source_stmt(&owner, DbObjectKind::Package, NAME, Part::Body).unwrap();
+            let again = routine::oracle_source_text(&rows(&d, &s.sql, s.params).await, &owner);
+            assert_eq!(again, src);
 
             // Invalid version: stored with errors, ALL_ERRORS says where.
             let plan = routine::save_plan(db_core::dictionary::Dialect::Oracle, false, &owner, DbObjectKind::Package, NAME, body_bad);

@@ -70,6 +70,42 @@ pub struct ObjRef {
     /// `DbObjectKind` by its debug name (`Package`, `Procedure`, ...); `Table` for Structure.
     pub kind: String,
     pub name: String,
+    /// Source tab: which part is shown and its unsaved edits. Missing in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SourceData>,
+}
+
+/// State of a Source tab. The text of the part shown is the tab's `sql`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceData {
+    /// Part shown, of an object with two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<SourcePart>,
+    /// The part shown has no unsaved edits.
+    #[serde(default)]
+    pub clean: bool,
+    /// The server's text the part shown started from, when it is not the tab's `sql`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The other part, when it has unsaved edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<HiddenPart>,
+}
+
+/// Unsaved edits of the part that is not shown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HiddenPart {
+    pub sql: String,
+    /// The server's text it started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourcePart {
+    Spec,
+    Body,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +284,15 @@ mod tests {
                         schema: "APPS".into(),
                         kind: "Package".into(),
                         name: "P".into(),
+                        source: Some(SourceData {
+                            part: Some(SourcePart::Body),
+                            clean: false,
+                            base: Some("old body".into()),
+                            hidden: Some(HiddenPart {
+                                sql: "edited spec".into(),
+                                base: None,
+                            }),
+                        }),
                     }),
                     table_view: Some({
                         let mut v = crate::query::table_view::TableView::new("public", "users");
@@ -284,15 +329,11 @@ mod tests {
         let old: TabData = serde_json::from_str(r#"{"id":"x"}"#).unwrap();
         assert_eq!(old.limit, Some(DEFAULT_ROW_LIMIT));
         // A Source tab keeps its object through the file; older files without it still load.
-        assert_eq!(
-            back.spaces[0].tabs[0].obj,
-            Some(ObjRef {
-                tab: ObjTab::Source,
-                schema: "APPS".into(),
-                kind: "Package".into(),
-                name: "P".into()
-            })
-        );
+        assert_eq!(back.spaces[0].tabs[0].obj, f.spaces[0].tabs[0].obj);
+        let old_obj: ObjRef =
+            serde_json::from_str(r#"{"tab":"source","schema":"APPS","kind":"Package","name":"P"}"#)
+                .unwrap();
+        assert_eq!(old_obj.source, None);
         assert!(s.contains(r#""obj":{"tab":"source""#));
         assert_eq!(old.obj, None);
         // A table view keeps schema, table, filter and sort; older files load without it.

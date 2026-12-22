@@ -218,6 +218,7 @@ error:
   auth: The server rejected the user name or password
   tls: Could not set up an encrypted (TLS) connection
   query: The server could not run the statement
+  stored_invalid: "Stored, but INVALID: the code has compile errors"
   timeout: The query took too long and was stopped
   internal: Something went wrong inside Locus
   no_connection: Choose a connection for this tab first.
@@ -306,6 +307,17 @@ objects:
   ddl_error: "Could not read the DDL: %{msg}"
   principals: Users and roles
   server_info: Server info and storage
+  searching: Searching the server…
+  search_failed: "The server search failed, only loaded names are listed: %{msg}"
+  refresh_folder: Refresh
+  copy_name: Copy name
+  new:
+    procedure: New procedure…
+    function: New function…
+    package: New package…
+    trigger: New trigger…
+    type: New type…
+    event: New event…
   kinds:
     tables: Tables
     views: Views
@@ -891,16 +903,22 @@ routines:
   open_error: "Could not read the source: %{msg}"
   empty: "Nothing to save: the editor is empty."
   no_errors: "No compile errors. Compile sends the whole text as one CREATE OR REPLACE."
+  invalid_hint: "This object is INVALID on the server. Compile it to see the errors."
   save_hint: "Save to database sends the whole text as one statement."
   errors_title: "%{n} compile messages (click one to go to its line)"
   compiled_ok: "Compiled: VALID"
   compiled_errors: "Compiled with errors: INVALID"
   saved_ok: "Saved to the database"
   save_failed: "Not saved: %{msg}"
+  save_restored: "Not saved: %{msg}. The original was created again on the server; your text stays in this editor."
+  save_lost: "Not saved: %{msg}. The original could not be created again (%{err}), so %{name} may now be missing on the server. Your text stays in this editor; the original is open in the tab “%{tab}”."
+  save_not_restorable: "Not saved, nothing was changed: if your version failed, the server would not accept the original again (%{msg})."
+  save_unreadable: "Not saved, nothing was changed: the current definition could not be read (%{msg}), so it could not be restored if your version failed."
+  original_tab: "%{name} (original)"
   conflict_title: "Changed on the server"
   conflict_body: "Someone changed this object on the server since you opened it. Reload loses your edits; Overwrite replaces their version with yours."
   drop_create_title: "Save with DROP + CREATE?"
-  drop_create_body: "MySQL cannot replace a routine in place: the old one is dropped, then yours is created. This is not atomic: if the CREATE fails, the object is gone (your text stays in the editor)."
+  drop_create_body: "MySQL cannot replace this object in place: the old one is dropped, then yours is created. If the server rejects yours, Locus creates the original again. For a moment the object does not exist, and EXECUTE privileges granted on this routine alone are lost."
 
 # Grid selection statistics and foreign-key navigation
 selstats:

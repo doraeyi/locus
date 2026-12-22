@@ -21,7 +21,11 @@ impl ObjectTree {
             rows: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             filter: String::new(),
-            _tasks: Vec::new(),
+            widest: None,
+            tickets: HashMap::new(),
+            seq: 0,
+            ddl_timers: HashMap::new(),
+            pending_ddl: Vec::new(),
         }
     }
 
@@ -32,10 +36,14 @@ impl ObjectTree {
         cx: &mut Context<Self>,
     ) {
         let same = conns.len() == self.conns.len()
-            && conns
-                .iter()
-                .zip(&self.conns)
-                .all(|(a, b)| a.0 == b.0 && a.1 == b.1 && a.2.is_some() == b.2.is_some());
+            && conns.iter().zip(&self.conns).all(|(a, b)| {
+                // A reconnect hands out another driver: the old one is dead.
+                let driver = match (&a.2, &b.2) {
+                    (Some(x), Some(y)) => Arc::ptr_eq(x, y),
+                    (x, y) => x.is_none() && y.is_none(),
+                };
+                a.0 == b.0 && a.1 == b.1 && driver
+            });
         if !same {
             self.conns = conns;
             // A connection that was expanded while connecting: load it now.
@@ -50,7 +58,7 @@ impl ObjectTree {
                 .map(|c| c.0.clone())
                 .collect();
             for c in ready {
-                self.load_schemas(&c, cx);
+                self.load(Node::Schemas(c), cx);
             }
             self.rebuild();
             cx.notify();
@@ -64,205 +72,45 @@ impl ObjectTree {
             .and_then(|c| c.2.clone())
     }
 
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        crate::diagram::meta::invalidate_all();
-        self.schemas.clear();
-        self.objects.clear();
-        self.columns.clear();
-        self.lists.clear();
-        self.pages.clear();
-        self.found.clear();
-        self.principals.clear();
-        self.infos.clear();
-        // Re-load what is open.
-        let open: Vec<String> = self.expanded.iter().cloned().collect();
-        for k in open {
-            let p: Vec<&str> = k.split('\u{1f}').collect();
-            match p.len() {
-                1 => self.load_schemas(p[0], cx),
-                2 => self.load_objects(p[0], p[1], cx),
-                // A category folder ("#Package"): its list, or the table list.
-                3 if p[2].starts_with('#') => {
-                    if let Some(kind) = self
-                        .kinds(p[0])
-                        .into_iter()
-                        .find(|kind| folder_key(p[0], p[1], *kind) == k)
-                        && !self.is_table_list(p[0], kind)
-                    {
-                        self.load_list(p[0], p[1], kind, cx);
-                    }
-                }
-                3 => self.load_columns(p[0], p[1], p[2], cx),
-                _ => {}
-            }
-        }
-        self.rebuild();
-        cx.notify();
-    }
-
-    fn load_schemas(&mut self, conn: &str, cx: &mut Context<Self>) {
-        let Some(d) = self.driver(conn) else { return };
-        let Some(fut) = d.catalog().map(|c| c.schemas()) else {
-            return;
-        };
-        self.schemas.insert(conn.to_string(), Load::Loading);
-        let c = conn.to_string();
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            let _t = locus_log::time!(LOG => "load schemas").warn_if_gt(Duration::from_secs(5));
-            let r = fut.await;
-            if let Err(ref e) = r {
-                locus_log::warn!(
-                    LOG => "load schemas failed conn={} kind={:?} code={:?}",
-                    c,
-                    e.kind,
-                    e.code
-                );
-            }
-            let _ = this.update(cx, |t, cx| {
-                t.schemas.insert(
-                    c,
-                    r.map(Load::Loaded)
-                        .unwrap_or_else(|e| Load::Failed(e.message)),
-                );
-                t.rebuild();
-                cx.notify();
-            });
-        }));
-    }
-
-    pub(super) fn load_objects(&mut self, conn: &str, schema: &str, cx: &mut Context<Self>) {
-        let Some(d) = self.driver(conn) else { return };
-        let Some(fut) = d.catalog().map(|c| c.objects(schema)) else {
-            return;
-        };
-        let k = (conn.to_string(), schema.to_string());
-        self.objects.insert(k.clone(), Load::Loading);
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            let _t = locus_log::time!(LOG => "load objects").warn_if_gt(Duration::from_secs(5));
-            let r = fut.await;
-            if let Err(ref e) = r {
-                locus_log::warn!(
-                    LOG => "load objects failed conn={} schema={} kind={:?} code={:?}",
-                    k.0,
-                    k.1,
-                    e.kind,
-                    e.code
-                );
-            }
-            let _ = this.update(cx, |t, cx| {
-                t.objects.insert(
-                    k,
-                    r.map(Load::Loaded)
-                        .unwrap_or_else(|e| Load::Failed(e.message)),
-                );
-                t.rebuild();
-                cx.notify();
-            });
-        }));
-    }
-
-    pub(super) fn load_columns(
-        &mut self,
-        conn: &str,
-        schema: &str,
-        obj: &str,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(d) = self.driver(conn) else { return };
-        let Some(fut) = d.catalog().map(|c| c.columns(schema, obj)) else {
-            return;
-        };
-        let k = (conn.to_string(), schema.to_string(), obj.to_string());
-        self.columns.insert(k.clone(), Load::Loading);
-        self._tasks.push(cx.spawn(async move |this, cx| {
-            let _t = locus_log::time!(LOG => "load columns").warn_if_gt(Duration::from_secs(5));
-            let r = fut.await;
-            if let Err(ref e) = r {
-                locus_log::warn!(
-                    LOG => "load columns failed conn={} schema={} table={} kind={:?} code={:?}",
-                    k.0,
-                    k.1,
-                    k.2,
-                    e.kind,
-                    e.code
-                );
-            }
-            let _ = this.update(cx, |t, cx| {
-                t.columns.insert(
-                    k,
-                    r.map(Load::Loaded)
-                        .unwrap_or_else(|e| Load::Failed(e.message)),
-                );
-                t.rebuild();
-                cx.notify();
-            });
-        }));
-    }
-
+    /// Opens or closes a connection, schema, folder or table row.
     pub(super) fn toggle(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let Some((_, row)) = self.rows.get(ix).cloned() else {
+        let Some((_, row)) = self.rows.get(ix) else {
             return;
         };
-        let (k, load): (String, Box<dyn FnOnce(&mut Self, &mut Context<Self>)>) = match row {
-            Row::Conn {
-                id,
-                connected: true,
-                ..
-            } => {
-                let c = id.clone();
-                (
-                    key(&[&id]),
-                    Box::new(move |t, cx| {
-                        if !t.schemas.contains_key(&c) {
-                            t.load_schemas(&c, cx)
-                        }
-                    }),
-                )
-            }
-            Row::Schema { conn, schema, .. } => {
-                let (c, s) = (conn.clone(), schema.clone());
-                (
-                    key(&[&conn, &schema]),
-                    Box::new(move |t, cx| {
-                        if !t.paged(&c) && !t.objects.contains_key(&(c.clone(), s.clone())) {
-                            t.load_objects(&c, &s, cx)
-                        }
-                    }),
-                )
-            }
+        let k = match row {
+            Row::Conn { id, .. } => key(&[id]),
+            Row::Schema { conn, schema, .. } => key(&[conn, schema]),
             Row::Object {
                 conn, schema, obj, ..
-            } => {
-                let (c, s, o) = (conn.clone(), schema.clone(), obj.name.clone());
-                (
-                    key(&[&conn, &schema, &obj.name]),
-                    Box::new(move |t, cx| {
-                        if !t.columns.contains_key(&(c.clone(), s.clone(), o.clone())) {
-                            t.load_columns(&c, &s, &o, cx)
-                        }
-                    }),
-                )
+            } => key(&[conn, schema, &obj.name]),
+            Row::Folder {
+                conn, schema, kind, ..
+            } => folder_key(conn, schema, *kind),
+            Row::ConnFolder { conn, info, .. } => {
+                key(&[conn, if *info { "#info" } else { "#principals" }])
             }
+            _ => return,
+        };
+        let closed_conn = match row {
             Row::Conn {
                 id,
                 connected: false,
                 ..
-            } => {
-                let k = key(&[&id]);
-                if !self.expanded.remove(&k) {
-                    self.expanded.insert(k);
-                    self.schemas.insert(id.clone(), Load::Loading);
-                    cx.emit(ObjectsEvent::Connect(id));
-                }
-                self.rebuild();
-                cx.notify();
-                return;
-            }
-            _ => return,
+            } => Some(id.clone()),
+            _ => None,
         };
         if !self.expanded.remove(&k) {
             self.expanded.insert(k);
-            load(self, cx);
+            match closed_conn {
+                Some(id) => {
+                    self.schemas.insert(id.clone(), Load::Loading);
+                    cx.emit(ObjectsEvent::Connect(id));
+                }
+                None => {
+                    self.load_missing(cx);
+                    self.search_server(cx);
+                }
+            }
         }
         self.rebuild();
         cx.notify();
@@ -342,6 +190,7 @@ impl ObjectTree {
         if !self.filter.is_empty() {
             rows = filter_rows(rows, &self.filter);
         }
+        self.widest = widest_row(&rows);
         self.rows = rows;
         if self.reveal
             && let Some(ix) = self.selected_ix()
@@ -386,6 +235,8 @@ impl ObjectTree {
         let lk: LKey = (id.clone(), s.clone(), kind);
         let table_like = self.is_table_list(id, kind);
         let of = self.pages.get(&lk).and_then(|p| p.total);
+        // Below a connection or schema that matches, a folder is browsed, not searched.
+        let searching = !self.filter.is_empty() && !self.container_hit(id, s);
         let count = if table_like {
             match ol {
                 Some(Load::Loaded(objs)) => {
@@ -449,8 +300,13 @@ impl ObjectTree {
             }
             if let Some(Load::Loaded(v)) = l {
                 // A name filter on a truncated folder: what the server found.
-                let v = match self.found.get(&lk) {
-                    Some((q, Load::Loaded(f))) if *q == self.filter => f,
+                let found = self
+                    .found
+                    .get(&lk)
+                    .filter(|(q, _)| searching && *q == self.filter)
+                    .map(|(_, l)| l);
+                let v = match found {
+                    Some(Load::Loaded(f)) => f,
                     _ => v,
                 };
                 if v.is_empty() {
@@ -497,7 +353,13 @@ impl ObjectTree {
                         ));
                     }
                 }
-                if self.filter.is_empty() && self.truncated(&lk) {
+                // Until the server answered, only the rows loaded so far were searched: say so.
+                match found {
+                    Some(Load::Loading) => rows.push((3, Row::Search(None))),
+                    Some(Load::Failed(e)) => rows.push((3, Row::Search(Some(e.clone())))),
+                    _ => {}
+                }
+                if !searching && self.truncated(&lk) {
                     let p = self.pages.get(&lk);
                     rows.push((
                         3,

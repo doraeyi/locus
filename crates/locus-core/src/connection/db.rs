@@ -10,7 +10,7 @@ pub use db_core::{
 };
 // Re-exported for driver stubs in app tests.
 pub use db_core::{
-    Catalog, ColumnInfo, DbObjectKind, ForeignKey, InfoItem, ObjectEntry, ObjectKind, Principal,
-    SchemaColumns, SchemaObject, read_schema_columns,
+    Catalog, CatalogFuture, ColumnInfo, DbObjectKind, ForeignKey, InfoItem, ObjectEntry,
+    ObjectKind, ObjectPage, Principal, SchemaColumns, SchemaObject, read_schema_columns,
 };
 pub use db_core::{channel, finished};

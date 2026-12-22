@@ -80,11 +80,16 @@ impl QueryTab {
             locus_log::truncate_for_log(&sql, 500)
         );
         self.txn.run = None;
-        let parts = if has_delimiter(&sql) && !self.trace.stmts.is_empty() && bound.is_empty() {
-            self.trace.stmts.clone()
-        } else {
-            vec![sql]
-        };
+        // The sidecar takes an Oracle script with a PL/SQL unit for one statement: units
+        // separated by `/` lines would all be stored in the first one.
+        let units = conn.kind == locus_core::connection::store::DbKind::Oracle
+            && has_oracle_units(&self.trace.stmts);
+        let parts =
+            if (has_delimiter(&sql) || units) && !self.trace.stmts.is_empty() && bound.is_empty() {
+                self.trace.stmts.clone()
+            } else {
+                vec![sql]
+            };
         let task = cx.spawn_in(window, async move |this, cx| {
             // Connect (or reuse the shared driver) while holding the slot, so
             // two tabs starting together open one connection.
@@ -108,10 +113,21 @@ impl QueryTab {
             };
             let _ = limit;
             // Manual mode: every statement runs on the tab's pinned session.
-            let runner = if tx_manual {
+            let runner: Arc<dyn locus_core::connection::db::Driver> = if tx_manual {
                 match manual_runner(&this, cx, &driver, tx_sess, &tx_conn, tx_begin, tx_classes).await {
                     Some(runner) => runner,
                     None => return,
+                }
+            } else if units && parts.len() > 1 {
+                // One session for the script, as when it is sent whole (ALTER SESSION, ...).
+                match driver.session().await {
+                    Ok(s) => Arc::from(s),
+                    Err(e) => {
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.finish(Outcome::Failed(e), window, cx)
+                        });
+                        return;
+                    }
                 }
             } else {
                 driver.clone()
@@ -136,13 +152,29 @@ impl QueryTab {
                         pool::invalidate_with_conn_id(&slot, &driver, &tx_conn, "connection lost")
                             .await;
                     }
-                    // A DELIMITER script runs statement by statement: only the
-                    // last statement's Done (or any failure) ends the run.
-                    let step_done = more && matches!(ev, QueryEvent::Finished(Outcome::Done { .. }));
-                    if step_done {
+                    // A script sent statement by statement: only the last
+                    // statement's Done (or any failure) ends the run. A unit
+                    // stored with compile errors does not: a later statement
+                    // may create what it needs.
+                    let step = match &ev {
+                        QueryEvent::Finished(Outcome::Done { .. }) if more => Some(None),
+                        QueryEvent::Finished(Outcome::Failed(e))
+                            if more && locus_core::query::types::routine::is_compiled_with_errors(&e.message) =>
+                        {
+                            Some(Some(e.clone()))
+                        }
+                        _ => None,
+                    };
+                    if let Some(invalid) = step {
                         let stop = this
                             .update(cx, |this, cx| {
-                                this.close_open(MsgKind::Rows);
+                                match invalid {
+                                    Some(e) => {
+                                        this.push_message(MsgKind::Error(e.clone(), 0));
+                                        this.trace.invalid.get_or_insert(e);
+                                    }
+                                    None => this.close_open(MsgKind::Rows),
+                                }
                                 this.out.truncated.is_some() || this.status.read(cx).phase == Phase::Cancelling
                             })
                             .unwrap_or(true);
@@ -205,6 +237,7 @@ impl QueryTab {
         self.out.active = 0;
         self.trace.stmts = stmts;
         self.trace.open_stmt = None;
+        self.trace.invalid = None;
         self.out.rows_total = 0;
         self.out.truncated = None;
         self.last_sql = sql.to_string();
@@ -304,6 +337,19 @@ impl QueryTab {
             });
             self.trace.mark_stmt();
         }
+    }
+
+    /// The message of a statement that ended without a result, and its log line.
+    fn push_message(&mut self, kind: MsgKind) {
+        let index = self.next_index();
+        let elapsed = self.trace.stmt_mark.elapsed();
+        self.log_stmt_end(index, &kind, self.trace.active_elapsed());
+        self.out.messages.push(Message {
+            index,
+            sql: self.stmt_text(index),
+            kind,
+            elapsed,
+        });
     }
 
     fn log_stmt_end(&self, index: usize, kind: &MsgKind, elapsed: Duration) {
@@ -426,16 +472,7 @@ impl QueryTab {
             QueryEvent::Batch(b) => self.on_batch(b, cx),
             QueryEvent::Affected { rows } => {
                 self.close_open(MsgKind::Rows);
-                let i = self.next_index();
-                let elapsed = self.trace.stmt_mark.elapsed();
-                let msg_kind = MsgKind::Affected(rows);
-                self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
-                self.out.messages.push(Message {
-                    index: i,
-                    sql: self.stmt_text(i),
-                    kind: msg_kind,
-                    elapsed,
-                });
+                self.push_message(MsgKind::Affected(rows));
                 self.trace.mark_stmt();
                 cx.notify();
             }
@@ -612,13 +649,19 @@ impl QueryTab {
         cx: &mut Context<Self>,
     ) {
         self.tx_after_run(&outcome, cx);
+        // The script ran to its end, but a unit in it is INVALID: the run counts as failed.
+        let failed = match &outcome {
+            Outcome::Failed(e) => Some(e.clone()),
+            Outcome::Done { .. } => self.trace.invalid.take(),
+            Outcome::Cancelled => None,
+        };
         if let Some(conn_id) = self.conn_id.clone() {
-            let error = match &outcome {
-                Outcome::Failed(e) => Some(match e.code {
+            let error = match (&outcome, &failed) {
+                (_, Some(e)) => Some(match e.code {
                     Some(c) => format!("[{c}] {}", e.message),
                     None => e.message.clone(),
                 }),
-                Outcome::Cancelled if self.out.truncated.is_none() => {
+                (Outcome::Cancelled, _) if self.out.truncated.is_none() => {
                     Some(t!("state.cancelled").into_owned())
                 }
                 _ => None,
@@ -648,9 +691,9 @@ impl QueryTab {
         }
         let truncated = self.out.truncated;
         let mut phase = match &outcome {
-            Outcome::Done { .. } => Phase::Done,
+            _ if failed.is_some() => Phase::Failed,
             Outcome::Cancelled => Phase::Cancelled,
-            Outcome::Failed(_) => Phase::Failed,
+            _ => Phase::Done,
         };
         if let (Some(n), Phase::Cancelled | Phase::Done) = (truncated, phase) {
             phase = Phase::Done;
@@ -670,16 +713,7 @@ impl QueryTab {
                     let had_open = self.trace.open_stmt.is_some();
                     self.close_open(MsgKind::Cancelled);
                     if !had_open {
-                        let i = self.next_index();
-                        let elapsed = self.trace.stmt_mark.elapsed();
-                        let msg_kind = MsgKind::Cancelled(0);
-                        self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
-                        self.out.messages.push(Message {
-                            index: i,
-                            sql: self.stmt_text(i),
-                            kind: msg_kind,
-                            elapsed,
-                        });
+                        self.push_message(MsgKind::Cancelled(0));
                     }
                 }
             }
@@ -691,16 +725,7 @@ impl QueryTab {
                 let e2 = e.clone();
                 self.close_open(|rows| MsgKind::Error(e2, rows));
                 if !had_open {
-                    let i = self.next_index();
-                    let elapsed = self.trace.stmt_mark.elapsed();
-                    let msg_kind = MsgKind::Error(e.clone(), 0);
-                    self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
-                    self.out.messages.push(Message {
-                        index: i,
-                        sql: self.stmt_text(i),
-                        kind: msg_kind,
-                        elapsed,
-                    });
+                    self.push_message(MsgKind::Error(e.clone(), 0));
                 }
             }
         }
@@ -728,8 +753,8 @@ impl QueryTab {
         self.sync_status(cx);
         self.ui.timing.end = self.ui.timing.exec_start.map(|t| t.elapsed());
         self.status.update(cx, |s, cx| {
-            if let Outcome::Failed(e) = &outcome {
-                s.error = Some(e.clone());
+            if failed.is_some() {
+                s.error = failed.clone();
             }
             s.set_phase(phase, cx);
         });
@@ -742,8 +767,7 @@ impl QueryTab {
         }
         // An error with nothing to show goes straight to Messages.
         if self.out.results.is_empty()
-            || (matches!(outcome, Outcome::Failed(_))
-                && self.out.results.iter().all(|r| r.rows == 0))
+            || (failed.is_some() && self.out.results.iter().all(|r| r.rows == 0))
         {
             self.out.active = self.out.results.len();
         }

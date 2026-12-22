@@ -559,6 +559,34 @@ impl Core {
             }
         }
         let _ = last;
+        // PostgreSQL trigger names are unique per table only and listed as
+        // `trigger ON table`: a bare name works while one table has it.
+        if c.kind == DbKind::Postgres {
+            let fut = cat.list_page(&schema, DbObjectKind::Trigger, Some(&name), LIST_CAP);
+            let page = or_cancel(call.ct, tokio::time::timeout(CATALOG_TIMEOUT, fut)).await?;
+            let found = match page {
+                Ok(Ok(p)) => triggers_named(&name, p.entries.into_iter().map(|e| e.name)),
+                _ => Vec::new(),
+            };
+            match found.as_slice() {
+                [] => {}
+                [one] => {
+                    let fut = cat.ddl(&schema, DbObjectKind::Trigger, one);
+                    return match or_cancel(call.ct, tokio::time::timeout(CATALOG_TIMEOUT, fut))
+                        .await?
+                    {
+                        Ok(r) => r.map_err(|e| exec::db_error(&e)),
+                        Err(_) => Err(format!("timed out after {} s", CATALOG_TIMEOUT.as_secs())),
+                    };
+                }
+                many => {
+                    return Err(format!(
+                        "several triggers are named '{name}'; pass one of: {}",
+                        many.join(", ")
+                    ));
+                }
+            }
+        }
         Err(format!(
             "no table, view or routine '{name}' in schema '{schema}' (list_objects lists them)"
         ))
@@ -713,6 +741,15 @@ impl Drop for Busy {
 }
 
 /// Columns as TSV, then PK / indexes / FKs one per line.
+/// The listed PostgreSQL triggers (`trigger ON table`) whose own name is `name`.
+fn triggers_named(name: &str, listed: impl Iterator<Item = String>) -> Vec<String> {
+    let bare = format!("{name} ON ");
+    let quoted = format!("\"{}\" ON ", name.replace('"', "\"\""));
+    listed
+        .filter(|l| l.starts_with(&bare) || l.starts_with(&quoted))
+        .collect()
+}
+
 pub fn render_structure(
     schema: &str,
     table: &str,
@@ -916,5 +953,25 @@ mod tests {
             render_plan(&p),
             "total cost 12.50\nNested loop [100%]\n  Full scan t [62%]"
         );
+    }
+}
+
+#[cfg(test)]
+mod trigger_name_tests {
+    use super::triggers_named;
+
+    #[test]
+    fn bare_trigger_names_find_every_table() {
+        let listed = || {
+            ["trg ON a", "trg ON \"B\"", "trg2 ON a", "\"My T\" ON a"]
+                .into_iter()
+                .map(String::from)
+        };
+        assert_eq!(
+            triggers_named("trg", listed()),
+            ["trg ON a", "trg ON \"B\""]
+        );
+        assert_eq!(triggers_named("My T", listed()), ["\"My T\" ON a"]);
+        assert!(triggers_named("tr", listed()).is_empty());
     }
 }

@@ -218,6 +218,7 @@ error:
   auth: 服务器拒绝了用户名或密码
   tls: 无法建立加密（TLS）连接
   query: 服务器无法执行这条语句
+  stored_invalid: "已保存，但代码有编译错误，状态为 INVALID"
   timeout: 查询执行过久，已被终止
   internal: Locus 内部发生错误
   no_connection: 请先为这个标签页选择连接。
@@ -306,6 +307,17 @@ objects:
   ddl_error: "无法读取 DDL：%{msg}"
   principals: 用户与角色
   server_info: 服务器信息与存储
+  searching: 正在服务器上搜索…
+  search_failed: "服务器搜索失败，只列出已加载的名称：%{msg}"
+  refresh_folder: 刷新
+  copy_name: 复制名称
+  new:
+    procedure: 新建存储过程…
+    function: 新建函数…
+    package: 新建包…
+    trigger: 新建触发器…
+    type: 新建类型…
+    event: 新建事件…
   kinds:
     tables: 表
     views: 视图
@@ -892,16 +904,22 @@ routines:
   open_error: "无法读取源码：%{msg}"
   empty: "没有可保存的内容：编辑器是空的。"
   no_errors: "没有编译错误。编译会把整段文字当作一条 CREATE OR REPLACE 发送。"
+  invalid_hint: "此对象在服务器上的状态为 INVALID。编译后可查看错误。"
   save_hint: "保存到数据库会把整段文字当作一条语句发送。"
   errors_title: "%{n} 条编译消息（点一下跳到该行）"
   compiled_ok: "已编译：VALID"
   compiled_errors: "编译有错误：INVALID"
   saved_ok: "已保存到数据库"
   save_failed: "未保存：%{msg}"
+  save_restored: "未保存：%{msg}。已在服务器上重新创建原来的定义；你的文字仍留在编辑器中。"
+  save_lost: "未保存：%{msg}。原来的定义也无法重新创建（%{err}），服务器上可能已没有 %{name}。你的文字仍留在编辑器中；原来的定义已在标签页“%{tab}”中打开。"
+  save_not_restorable: "未保存，也没有更改任何内容：若你的版本失败，服务器不会接受重新创建原来的定义（%{msg}）。"
+  save_unreadable: "未保存，也没有更改任何内容：无法读取当前的定义（%{msg}），若你的版本失败就无法恢复。"
+  original_tab: "%{name}（原定义）"
   conflict_title: "服务器上已被修改"
   conflict_body: "自从你打开后，有人在服务器上修改了这个对象。重新加载会丢失你的修改；覆盖会用你的版本替换对方的版本。"
   drop_create_title: "以 DROP + CREATE 保存？"
-  drop_create_body: "MySQL 无法直接替换例程：会先删除旧的，再创建你的版本。这不是原子操作：若 CREATE 失败，对象就会消失（你的文字仍留在编辑器中）。"
+  drop_create_body: "MySQL 无法直接替换这个对象：会先删除旧的，再创建你的版本。若服务器拒绝你的版本，Locus 会重新创建原来的定义。期间对象会短暂不存在，且只授予这个例程的 EXECUTE 权限会丢失。"
 
 # Grid selection statistics and foreign-key navigation
 selstats:

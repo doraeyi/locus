@@ -11,8 +11,7 @@ use er_diagram::{DiagramModel, Relation};
 use locus_core::connection::db::{ColumnInfo, DbError, ErrorKind, ForeignKey};
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 const LOG: locus_log::Logger = locus_log::scoped!("diagram");
@@ -28,44 +27,63 @@ pub struct SchemaMeta {
 
 type Key = (String, String);
 
-static CACHE: Mutex<Option<HashMap<Key, Arc<SchemaMeta>>>> = Mutex::new(None);
-/// Bumped by every invalidation; a read that started before one is not stored.
-static GENERATION: AtomicU64 = AtomicU64::new(0);
+/// What was read, per connection and schema.
+#[derive(Default)]
+struct Cache {
+    metas: HashMap<Key, Arc<SchemaMeta>>,
+    /// Bumped by every invalidation; a read that started before one is not stored.
+    generation: u64,
+}
+
+impl Cache {
+    fn cached(&self, conn: &str, schema: &str) -> Option<Arc<SchemaMeta>> {
+        self.metas
+            .get(&(conn.to_string(), schema.to_string()))
+            .cloned()
+    }
+
+    fn store(&mut self, conn: &str, schema: &str, meta: Arc<SchemaMeta>, generation: u64) {
+        if self.generation == generation {
+            self.metas
+                .insert((conn.to_string(), schema.to_string()), meta);
+        }
+    }
+
+    fn invalidate(&mut self, conn: &str, schema: Option<&str>) {
+        self.generation += 1;
+        self.metas
+            .retain(|(c, s), _| !(c == conn && schema.is_none_or(|x| x == s)));
+    }
+
+    fn invalidate_all(&mut self) {
+        self.generation += 1;
+        self.metas.clear();
+    }
+}
+
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
 
 pub fn generation() -> u64 {
-    GENERATION.load(Ordering::SeqCst)
+    CACHE.lock().generation
 }
 
 pub fn cached(conn: &str, schema: &str) -> Option<Arc<SchemaMeta>> {
-    CACHE
-        .lock()
-        .as_ref()
-        .and_then(|m| m.get(&(conn.to_string(), schema.to_string())).cloned())
+    CACHE.lock().cached(conn, schema)
 }
 
 /// Keeps `meta` unless the cache was invalidated since `generation` was taken.
 pub fn store(conn: &str, schema: &str, meta: Arc<SchemaMeta>, generation: u64) {
-    let mut g = CACHE.lock();
-    if GENERATION.load(Ordering::SeqCst) == generation {
-        g.get_or_insert_with(HashMap::new)
-            .insert((conn.to_string(), schema.to_string()), meta);
-    }
+    CACHE.lock().store(conn, schema, meta, generation);
 }
 
 /// Forgets one schema of a connection (`Some`) or all of its schemas (`None`).
 pub fn invalidate(conn: &str, schema: Option<&str>) {
-    let mut g = CACHE.lock();
-    GENERATION.fetch_add(1, Ordering::SeqCst);
-    if let Some(m) = g.as_mut() {
-        m.retain(|(c, s), _| !(c == conn && schema.is_none_or(|x| x == s)));
-    }
+    CACHE.lock().invalidate(conn, schema);
 }
 
 /// Forgets everything (the tree's "refresh all").
 pub fn invalidate_all() {
-    let mut g = CACHE.lock();
-    GENERATION.fetch_add(1, Ordering::SeqCst);
-    *g = None;
+    CACHE.lock().invalidate_all();
 }
 
 /// Relations guessed from names (`customer_id` -> `customers.id`) that the
@@ -248,27 +266,29 @@ mod tests {
 
     #[test]
     fn cache_is_per_connection_and_schema_and_invalidation_wins_over_a_late_store() {
-        let (c, s) = ("test-conn-cache", "s");
-        let g = generation();
+        // Its own cache: other tests refresh the shared one.
+        let mut cache = Cache::default();
+        let (c, s) = ("c", "s");
+        let g = cache.generation;
         let meta = Arc::new(schema());
-        store(c, s, meta.clone(), g);
-        assert!(cached(c, s).is_some());
-        assert!(cached(c, "other").is_none());
-        assert!(cached("other-conn", s).is_none());
+        cache.store(c, s, meta.clone(), g);
+        assert!(cache.cached(c, s).is_some());
+        assert!(cache.cached(c, "other").is_none());
+        assert!(cache.cached("other-conn", s).is_none());
 
         // the tree's refresh of this schema
-        invalidate(c, Some(s));
-        assert!(cached(c, s).is_none());
+        cache.invalidate(c, Some(s));
+        assert!(cache.cached(c, s).is_none());
         // a read that started before the refresh finishes afterwards: dropped
-        store(c, s, meta.clone(), g);
-        assert!(cached(c, s).is_none());
+        cache.store(c, s, meta.clone(), g);
+        assert!(cache.cached(c, s).is_none());
 
         // a read started after it is kept; refreshing another schema keeps it
-        store(c, s, meta, generation());
-        invalidate(c, Some("other"));
-        assert!(cached(c, s).is_some());
+        cache.store(c, s, meta, cache.generation);
+        cache.invalidate(c, Some("other"));
+        assert!(cache.cached(c, s).is_some());
         // all schemas of the connection
-        invalidate(c, None);
-        assert!(cached(c, s).is_none());
+        cache.invalidate(c, None);
+        assert!(cache.cached(c, s).is_none());
     }
 }

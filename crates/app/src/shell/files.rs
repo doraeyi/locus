@@ -134,14 +134,7 @@ impl Locus {
             return;
         }
         let existing = tab.read(cx).doc.path.clone().filter(|_| !save_as);
-        let text = tab
-            .read(cx)
-            .editor
-            .read(cx)
-            .state
-            .read(cx)
-            .value()
-            .to_string();
+        let text = tab.read(cx).file_text(cx);
         // A new file defaults to the folder bound to the Space (save dialog default).
         let folder = self
             .space()

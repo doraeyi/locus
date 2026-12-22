@@ -36,6 +36,15 @@ impl Phase {
     }
 }
 
+/// Title of a statement's error: a program unit that was stored with compile
+/// errors did run, so it gets its own words.
+pub fn statement_error_title(e: &db_core::DbError) -> String {
+    if db_core::routine::is_compiled_with_errors(&e.message) {
+        return t!("error.stored_invalid").into_owned();
+    }
+    error_title(e.kind)
+}
+
 pub fn error_title(kind: ErrorKind) -> String {
     match kind {
         ErrorKind::Connect => t!("error.connect"),

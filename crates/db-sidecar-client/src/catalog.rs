@@ -59,40 +59,7 @@ fn fetch(
     let inner = inner.clone();
     let rt = inner.rt.clone();
     let task = rt.spawn(async move {
-        let mut h = inner.run_statement(0, None, sql, params, QueryOptions::default());
-        let mut cols = 0;
-        let mut rows: Rows = Vec::new();
-        while let Some(ev) = h.next().await {
-            match ev {
-                QueryEvent::Columns(c) => cols = c.len(),
-                QueryEvent::Batch(b) => {
-                    for r in 0..b.rows() {
-                        rows.push(
-                            (0..cols)
-                                .map(|c| match b.cell(r, c) {
-                                    Cell::Null => None,
-                                    Cell::Text(s) => Some(s.to_string()),
-                                    Cell::Bytes(x) => Some(String::from_utf8_lossy(x).into_owned()),
-                                })
-                                .collect(),
-                        );
-                    }
-                }
-                QueryEvent::Finished(Outcome::Done { .. }) => return Ok(rows),
-                QueryEvent::Finished(Outcome::Failed(e)) => return Err(e),
-                QueryEvent::Finished(Outcome::Cancelled) => {
-                    return Err(DbError::new(
-                        ErrorKind::Internal,
-                        "the catalog read was cancelled",
-                    ));
-                }
-                _ => {}
-            }
-        }
-        Err(DbError::new(
-            ErrorKind::Internal,
-            "the catalog read ended without a result",
-        ))
+        rows_of(inner.run_statement(0, None, sql, params, QueryOptions::default())).await
     });
     // Dropping the future (a closed tab, a new scope, a timeout) ends the task;
     // the query handle in it then cancels the statement on the server.
@@ -106,6 +73,43 @@ fn fetch(
             ))
         })
     }
+}
+
+/// Reads a query to its end; every cell as text.
+pub(crate) async fn rows_of(mut h: db_core::QueryHandle) -> Result<Rows, DbError> {
+    let mut cols = 0;
+    let mut rows: Rows = Vec::new();
+    while let Some(ev) = h.next().await {
+        match ev {
+            QueryEvent::Columns(c) => cols = c.len(),
+            QueryEvent::Batch(b) => {
+                for r in 0..b.rows() {
+                    rows.push(
+                        (0..cols)
+                            .map(|c| match b.cell(r, c) {
+                                Cell::Null => None,
+                                Cell::Text(s) => Some(s.to_string()),
+                                Cell::Bytes(x) => Some(String::from_utf8_lossy(x).into_owned()),
+                            })
+                            .collect(),
+                    );
+                }
+            }
+            QueryEvent::Finished(Outcome::Done { .. }) => return Ok(rows),
+            QueryEvent::Finished(Outcome::Failed(e)) => return Err(e),
+            QueryEvent::Finished(Outcome::Cancelled) => {
+                return Err(DbError::new(
+                    ErrorKind::Internal,
+                    "the catalog read was cancelled",
+                ));
+            }
+            _ => {}
+        }
+    }
+    Err(DbError::new(
+        ErrorKind::Internal,
+        "the catalog read ended without a result",
+    ))
 }
 
 struct AbortOnDrop(tokio::task::AbortHandle);

@@ -1,3 +1,4 @@
+use super::mysql_save::{Failed, Kept};
 use super::*;
 use crate::ui::input;
 
@@ -58,27 +59,14 @@ impl Locus {
                 ),
                 Ok(o) => {
                     let mut data = this.blank_tab(Some(r.conn_id.clone()), cx);
-                    data.sql = o.spec.clone();
+                    data.sql = o.parts.get(&Part::Spec).cloned().unwrap_or_default();
                     data.title = Some(r.name.clone());
                     let tab = this.make_tab(&data, window, cx);
-                    let mut opened = HashMap::from([(Part::Spec, o.spec)]);
-                    let mut hidden = HashMap::new();
-                    if let Some(b) = o.body {
-                        opened.insert(Part::Body, b.clone());
-                        hidden.insert(Part::Body, b);
-                    }
+                    let owner = cx.entity().downgrade();
                     tab.update(cx, |t, _| {
-                        t.routine = Some(Source {
-                            r,
-                            part: Part::Spec,
-                            hidden,
-                            opened,
-                            status: o.status,
-                            errors: Vec::new(),
-                            err_offset: 0,
-                            busy: false,
-                            note: None,
-                        });
+                        let mut src = Source::new(r, Part::Spec, owner);
+                        src.set_server(o);
+                        t.routine = Some(src);
                     });
                     let s = this.space_mut();
                     s.add_tab(tab, cx);
@@ -118,17 +106,7 @@ impl Locus {
                         return;
                     };
                     let part = src.part;
-                    src.opened = HashMap::from([(Part::Spec, o.spec.clone())]);
-                    src.hidden.clear();
-                    if let Some(b) = o.body {
-                        src.opened.insert(Part::Body, b);
-                    }
-                    for (p, text) in src.opened.clone() {
-                        if p != part {
-                            src.hidden.insert(p, text);
-                        }
-                    }
-                    src.status = o.status;
+                    src.set_server(o);
                     src.errors.clear();
                     src.note = None;
                     let text = src.opened.get(&part).cloned().unwrap_or_default();
@@ -170,7 +148,7 @@ impl Locus {
             (
                 src.r.clone(),
                 src.part,
-                src.opened.get(&src.part).cloned().unwrap_or_default(),
+                src.opened.get(&src.part).cloned(),
                 t.editor.read(cx).state.read(cx).value().to_string(),
             )
         };
@@ -210,7 +188,7 @@ impl Locus {
             let _ = this.update_in(cx, |this, window, cx| {
                 set_busy(&tab, false, cx);
                 match fresh {
-                    Some(f) if !opened.trim().is_empty() && !routine::same_source(&f, &opened) => {
+                    Some(f) if opened.is_some_and(|o| !routine::same_source(&f, &o)) => {
                         this.open_conflict(tab, f, window, cx)
                     }
                     _ => this.confirm_save(tab, window, cx),
@@ -505,35 +483,26 @@ impl Locus {
             crate::shell::toast::show(t!("error.no_connection").to_string(), cx);
             return;
         };
-        let offset = routine::error_line_offset(&text);
         set_busy(&tab, true, cx);
         let conn_id = r.conn_id.clone();
         let oracle = r.dialect == Dialect::Oracle;
         cx.spawn_in(window, async move |this, cx| {
-            let res = save(driver, r, part, plan.statements).await;
+            let res = save(driver, r, part, plan).await;
+            let mut lost = None;
             tab.update(cx, |t, cx| {
                 let Some(src) = t.routine.as_mut() else {
                     return;
                 };
                 src.busy = false;
                 match res {
-                    Err(e) => {
+                    Err(f) => {
                         src.errors.clear();
-                        src.note = Some((
-                            false,
-                            t!("routines.save_failed", msg = e.message).into_owned(),
-                        ));
+                        src.note = Some((false, failure_text(&src.r, &f)));
+                        if let Kept::Lost { text, .. } = f.kept {
+                            lost = Some(text);
+                        }
                     }
                     Ok(s) => {
-                        src.err_offset = offset;
-                        src.errors = s.errors;
-                        if !s.status.is_empty() {
-                            src.status = s.status;
-                        }
-                        for (p, f) in s.fresh {
-                            // The hidden part's unsaved text stays; only its baseline moves.
-                            src.opened.insert(p, f);
-                        }
                         src.note = Some(if s.with_errors {
                             (false, t!("routines.compiled_errors").into_owned())
                         } else if oracle {
@@ -541,19 +510,81 @@ impl Locus {
                         } else {
                             (true, t!("routines.saved_ok").into_owned())
                         });
-                        t.doc.baseline = text;
-                        t.doc.modified = false;
+                        if src.part == part {
+                            src.errors = s.errors;
+                            for e in &mut src.errors {
+                                (e.line, e.col) = routine::error_position(&text, e.line, e.col);
+                            }
+                        }
+                        if !s.status.is_empty() {
+                            src.status = s.status;
+                        }
+                        t.after_save(part, text, s.fresh, cx);
                     }
                 }
                 cx.notify();
             });
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Some(text) = lost {
+                    this.keep_lost_original(&tab, text, window, cx);
+                }
+                this.schedule_save(cx);
                 this.after_run(&conn_id, cx);
                 this.objects.update(cx, |o, cx| o.refresh(cx));
             });
         })
         .detach();
     }
+
+    /// The dropped original as an unsaved query tab next to the Source tab: the
+    /// only copy left, kept over a restart like every tab.
+    pub(super) fn keep_lost_original(
+        &mut self,
+        tab: &Entity<QueryTab>,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(r) = tab.read(cx).routine.as_ref().map(|s| s.r.clone()) else {
+            return;
+        };
+        let mut data = self.blank_tab(Some(r.conn_id.clone()), cx);
+        data.sql = text;
+        data.title = Some(original_title(&r));
+        data.modified = true;
+        let kept = self.make_tab(&data, window, cx);
+        let ix = self
+            .spaces
+            .iter()
+            .position(|s| s.tabs.contains(tab))
+            .unwrap_or(self.active_space);
+        self.spaces[ix].add_tab(kept, cx);
+        self.sync_space_conns(ix, cx);
+        cx.notify();
+    }
+}
+
+fn original_title(r: &SourceRef) -> String {
+    t!("routines.original_tab", name = r.name.clone()).into_owned()
+}
+
+/// Why a save failed and what that did to the object.
+pub(super) fn failure_text(r: &SourceRef, f: &Failed) -> String {
+    let msg = f.err.message.clone();
+    match &f.kept {
+        Kept::Untouched => t!("routines.save_failed", msg = msg),
+        Kept::Unreadable => t!("routines.save_unreadable", msg = msg),
+        Kept::NotRestorable => t!("routines.save_not_restorable", msg = msg),
+        Kept::Restored => t!("routines.save_restored", msg = msg),
+        Kept::Lost { why, .. } => t!(
+            "routines.save_lost",
+            msg = msg,
+            name = format!("{}.{}", r.schema, r.name),
+            err = why.clone(),
+            tab = original_title(r)
+        ),
+    }
+    .into_owned()
 }
 
 fn set_busy(tab: &Entity<QueryTab>, busy: bool, cx: &mut App) {

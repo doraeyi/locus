@@ -131,7 +131,12 @@ pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
             }
             c if is_word_start(c) && (i == 0 || !is_word_byte(b[i - 1])) => {
                 let mut j = i;
-                while j < n && is_word_byte(b[j]) {
+                // `END$$`: `$` may be part of a name, but the delimiter in force wins.
+                let glued = !delim_first.is_ascii_alphanumeric();
+                while j < n
+                    && is_word_byte(b[j])
+                    && !(glued && b[j] == delim_first && b[j..].starts_with(delim.as_bytes()))
+                {
                     j += 1;
                 }
                 if !has_code && delim == ";" {
@@ -1004,6 +1009,24 @@ mod tests {
             ["select 1; select 2", "select 3"]
         );
         assert_eq!(parts("-- c\r\nselect 1;"), ["-- c\r\nselect 1"]);
+    }
+
+    #[test]
+    fn delimiter_right_after_a_word_ends_the_statement() {
+        assert_eq!(
+            parts(
+                "DELIMITER $$\nCREATE PROCEDURE p()\nBEGIN\n  select a$b;\nEND$$\nCREATE PROCEDURE q()\nBEGIN\n  select 1;\nEND $$\nDELIMITER ;\nselect v$x;"
+            ),
+            [
+                "CREATE PROCEDURE p()\nBEGIN\n  select a$b;\nEND",
+                "CREATE PROCEDURE q()\nBEGIN\n  select 1;\nEND",
+                "select v$x"
+            ]
+        );
+        assert_eq!(
+            parts("DELIMITER __\nselect a_b; select c__\nselect 2__"),
+            ["select a_b; select c", "select 2"]
+        );
     }
 
     #[test]

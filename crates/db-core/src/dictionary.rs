@@ -129,6 +129,11 @@ fn capped(inner: &str, mut params: Vec<Param>, cap: u32) -> Stmt {
 const PG_ROUTINE_SIG: &str =
     "quote_ident(p.proname) || '(' || pg_get_function_identity_arguments(p.oid) || ')'";
 
+/// How a PostgreSQL trigger is named in the object tree: `trigger ON table`, each
+/// quoted when it has to be. Trigger names are unique per table only, so the bare
+/// name could open (and saving replace) another table's trigger.
+const PG_TRIGGER_NAME: &str = "quote_ident(t.tgname) || ' ON ' || quote_ident(c.relname)";
+
 /// Subquery (two `?`: schema, tree name) giving the oid of that routine. The tree
 /// name is matched against the same expression the listing builds it with, so every
 /// overload and argument spelling resolves exactly and nothing is parsed.
@@ -362,7 +367,7 @@ impl Dialect {
                     Trigger => {
                         let f = tbl("c.relname", &mut p);
                         format!(
-                            "SELECT t.tgname, c.relname, \
+                            "SELECT {PG_TRIGGER_NAME}, NULL, \
                                     CASE WHEN t.tgtype & 2 = 2 THEN 'BEFORE' WHEN t.tgtype & 64 = 64 THEN 'INSTEAD OF' ELSE 'AFTER' END || ' ' || \
                                     concat_ws(' OR ', CASE WHEN t.tgtype & 4 = 4 THEN 'INSERT' END, CASE WHEN t.tgtype & 8 = 8 THEN 'DELETE' END, \
                                               CASE WHEN t.tgtype & 16 = 16 THEN 'UPDATE' END, CASE WHEN t.tgtype & 32 = 32 THEN 'TRUNCATE' END) \
@@ -507,6 +512,14 @@ impl Dialect {
                     let sql = format!("SELECT pg_get_functiondef({})", pg_routine_oid(kind));
                     return Some((stmt(sql, vec![t(schema), t(name)]), 0));
                 }
+                if kind == Trigger {
+                    let sql = format!(
+                        "SELECT pg_get_triggerdef(t.oid, true) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid \
+                         JOIN pg_namespace n ON n.oid = c.relnamespace \
+                         WHERE n.nspname = ? AND NOT t.tgisinternal AND {PG_TRIGGER_NAME} = ?"
+                    );
+                    return Some((stmt(sql, vec![t(schema), t(name)]), 0));
+                }
                 let sql = match kind {
                     Table => {
                         r"SELECT 'CREATE TABLE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' (\n' ||
@@ -537,11 +550,6 @@ impl Dialect {
                     Index => {
                         r"SELECT pg_get_indexdef(i.indexrelid) || ';' FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid
                         JOIN pg_namespace n ON n.oid = ci.relnamespace WHERE n.nspname = ? AND ci.relname = ?"
-                    }
-                    Trigger => {
-                        r"SELECT pg_get_triggerdef(t.oid, true) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-                        JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND t.tgname = ? AND NOT t.tgisinternal
-                        ORDER BY c.relname LIMIT 1"
                     }
                     Type => {
                         r"SELECT 'CREATE TYPE ' || quote_ident(n.nspname) || '.' || quote_ident(t.typname) || ' AS ENUM (' ||
@@ -636,6 +644,7 @@ impl Dialect {
     }
 
     /// Groups of (name, value) rows: version, charset, session variables, storage.
+    /// MySQL's `SHOW VARIABLES` takes no limit: [`server_info`] cuts every group at `cap`.
     pub fn server_info(self, cap: u32) -> Vec<(&'static str, Stmt)> {
         match self {
             Dialect::Mysql => vec![
@@ -649,21 +658,15 @@ impl Dialect {
                 (
                     "charset",
                     stmt(
-                        "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.GLOBAL_VARIABLES WHERE VARIABLE_NAME IN \
-                     ('CHARACTER_SET_SERVER', 'CHARACTER_SET_DATABASE', 'CHARACTER_SET_CLIENT', 'CHARACTER_SET_CONNECTION', \
-                      'CHARACTER_SET_RESULTS', 'COLLATION_SERVER', 'COLLATION_DATABASE', 'COLLATION_CONNECTION') ORDER BY VARIABLE_NAME",
+                        // MySQL 8 has no information_schema.GLOBAL_VARIABLES, MariaDB no
+                        // performance_schema.global_variables: SHOW works on both.
+                        "SHOW GLOBAL VARIABLES WHERE Variable_name IN \
+                     ('character_set_server', 'character_set_database', 'character_set_client', 'character_set_connection', \
+                      'character_set_results', 'collation_server', 'collation_database', 'collation_connection')",
                         vec![],
                     ),
                 ),
-                (
-                    "session variable",
-                    stmt(
-                        format!(
-                            "SELECT VARIABLE_NAME, VARIABLE_VALUE FROM information_schema.SESSION_VARIABLES ORDER BY VARIABLE_NAME LIMIT {cap}"
-                        ),
-                        vec![],
-                    ),
-                ),
+                ("session variable", stmt("SHOW SESSION VARIABLES", vec![])),
                 (
                     "storage",
                     opt(stmt(
@@ -908,7 +911,7 @@ pub fn server_info(d: Dialect, fetch: Fetch, cap: u32) -> CatalogFuture<Vec<Info
     Box::pin(async move {
         let mut out = Vec::new();
         for (group, s) in list {
-            for r in run(&fetch, s).await? {
+            for r in run(&fetch, s).await?.into_iter().take(cap as usize) {
                 out.push(InfoItem {
                     group: group.to_string(),
                     name: cell(&r, 0).unwrap_or_default(),
@@ -1075,6 +1078,67 @@ mod tests {
             );
             assert!(p.params.contains(&Param::Text(name.into())));
         }
+    }
+
+    /// Two tables of a schema may have triggers of the same name: the listed
+    /// name holds the table, and the DDL is matched against that same expression.
+    #[test]
+    fn postgres_triggers_resolve_by_listed_name() {
+        let p = Dialect::Postgres;
+        for s in [
+            p.list_objects("s", Trigger, 10).unwrap(),
+            p.children("s", "a", Trigger, 10).unwrap(),
+        ] {
+            assert!(
+                s.sql
+                    .starts_with(&format!("SELECT {PG_TRIGGER_NAME}, NULL, ")),
+                "{}",
+                s.sql
+            );
+        }
+        let f = p.list_filtered("s", Trigger, Some("x"), 10, false).unwrap();
+        assert!(f.sql.contains("LOWER(t.tgname) LIKE ?"), "{}", f.sql);
+
+        let (s, col) = p.ddl("s", Trigger, "rt_trg ON \"B\"").unwrap();
+        assert_eq!(col, 0);
+        assert!(
+            s.sql.ends_with(&format!("{PG_TRIGGER_NAME} = ?")) && !s.sql.contains("LIMIT"),
+            "{}",
+            s.sql
+        );
+        assert_eq!(
+            s.params,
+            vec![
+                Param::Text("s".into()),
+                Param::Text("rt_trg ON \"B\"".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn mysql_server_info_works_without_the_variable_tables() {
+        for (_, s) in Dialect::Mysql.server_info(10) {
+            assert!(
+                !s.sql.contains("_VARIABLES") && !s.sql.contains("performance_schema"),
+                "{}",
+                s.sql
+            );
+        }
+        let fetch: Fetch = Arc::new(|s: Stmt| {
+            let n = if s.sql.starts_with("SHOW SESSION") {
+                5
+            } else {
+                1
+            };
+            Box::pin(async move { Ok(vec![vec![Some("a".into()), Some("b".into())]; n]) })
+        });
+        let mut f = server_info(Dialect::Mysql, fetch, 3);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let std::task::Poll::Ready(Ok(items)) = f.as_mut().poll(&mut cx) else {
+            panic!("the fake fetch never waits");
+        };
+        let vars = items.iter().filter(|i| i.group == "session variable");
+        assert_eq!(vars.count(), 3);
     }
 
     #[test]

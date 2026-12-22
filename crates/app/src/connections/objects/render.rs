@@ -1,7 +1,67 @@
 use super::*;
 use crate::ui::input;
 
+/// A row's name: shortened when the panel is narrow, whole once the tree is scrolled sideways.
+pub(super) fn name_cell(id: (&'static str, usize), text: String) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_initial()
+        .min_w(px(60.))
+        .max_w(px(NAME_MAX))
+        .truncate()
+        .child(text)
+}
+
+/// The small second column. A status word or two is never cut; longer text gives way first.
+pub(super) fn detail_cell(id: (&'static str, usize), text: String) -> Stateful<Div> {
+    let short = text.chars().count() <= 16;
+    let mut d = div()
+        .id(id)
+        .max_w(px(DETAIL_MAX))
+        .whitespace_nowrap()
+        .text_xs();
+    if short {
+        d.flex_none().child(text)
+    } else {
+        d.style().flex_shrink = Some(3.);
+        d.min_w(px(40.)).truncate().child(text)
+    }
+}
+
+/// Buttons shown over the right end of a hovered row (group `obj-row-{ix}`), so they take no
+/// room from its text. Hover only: visibility changes, never display (gpui-fast panics on that).
+pub(super) fn row_actions(ix: usize, buttons: Vec<AnyElement>, cx: &App) -> AnyElement {
+    h_flex()
+        .id(("obj-actions", ix))
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .right_0()
+        .pl(px(ROW_GAP))
+        .rounded_md()
+        .bg(crate::shell::theme::tokens(cx).panel)
+        .invisible()
+        .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
+        .children(buttons)
+        .test_support()
+        .into_any_element()
+}
+
 impl ObjectTree {
+    /// A compact row button that asks the shell for `ev`.
+    pub(super) fn event_button(
+        btn: crate::shell::btn::Btn,
+        ev: ObjectsEvent,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        btn.compact()
+            .on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(ev.clone());
+            }))
+            .into_any_element()
+    }
+
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let (depth, row) = &self.rows[ix];
@@ -9,8 +69,8 @@ impl ObjectTree {
             .id(("obj", ix))
             .w_full()
             .h(px(24.))
-            .pl(px(4. + *depth as f32 * 14.))
-            .pr(px(14.))
+            .pl(px(4. + *depth as f32 * INDENT))
+            .pr(px(4.))
             .gap(px(ROW_GAP))
             .items_center()
             .text_sm()
@@ -23,6 +83,7 @@ impl ObjectTree {
                 | Row::ConnFolder { .. }
                 | Row::Principal(_)
                 | Row::Info(_)
+                | Row::Search(_)
         ) {
             return self
                 .render_extra(ix, base, cx)
@@ -47,25 +108,13 @@ impl ObjectTree {
                             div().into_any_element()
                         }),
                 )
+                .child(name_cell(("col-name", ix), c.name.clone()))
                 .child(
-                    div()
-                        .flex_shrink_0()
-                        .max_w(px(120.))
-                        .truncate()
-                        .child(c.name.clone()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(format!(
-                            "{}{}",
-                            c.type_name,
-                            if c.nullable { " ?" } else { "" }
-                        )),
+                    detail_cell(
+                        ("col-type", ix),
+                        format!("{}{}", c.type_name, if c.nullable { " ?" } else { "" }),
+                    )
+                    .text_color(theme.muted_foreground),
                 )
                 .into_any_element(),
             Row::Loading => base
@@ -80,6 +129,7 @@ impl ObjectTree {
                         .truncate()
                         .child(t!("objects.error", msg = e.clone()).to_string()),
                 )
+                .tooltip(crate::shell::style::tip(e.clone()))
                 .into_any_element(),
             Row::Note(n) => base
                 .text_xs()
@@ -155,6 +205,7 @@ impl ObjectTree {
                 )
             })
             .on_click(cx.listener(move |t, _, _, cx| t.toggle(ix, cx)))
+            .test_support()
             .into_any_element()
     }
 
@@ -209,6 +260,7 @@ impl ObjectTree {
                     })),
             )
             .on_click(cx.listener(move |t, _, _, cx| t.toggle(ix, cx)))
+            .test_support()
             .context_menu({
                 let me = cx.entity().downgrade();
                 let (c, s) = (conn_of_schema.clone(), schema.clone());
@@ -315,16 +367,46 @@ impl ObjectTree {
         else {
             return div().into_any_element();
         };
-        let sel = Sel {
-            conn: conn.clone(),
-            schema: schema.clone(),
-            name: obj.name.clone(),
-            kind: obj.kind,
+        let Some(sel) = selection::row_sel(&self.rows[ix].1) else {
+            return div().into_any_element();
         };
         let selected = self.selected.as_ref() == Some(&sel);
         let editing = self.edit.as_ref().filter(|e| e.sel == sel);
         let tk = crate::shell::theme::tokens(cx);
         let can_rename = self.can_rename(conn, obj.kind);
+        let menu = Self::table_menu(&sel, can_rename, cx.entity().downgrade());
+        let mut actions = vec![Self::event_button(
+            crate::shell::btn::icon(
+                ("structure", ix),
+                crate::shell::icons::icon("table-properties"),
+            )
+            .tooltip(t!("structure.open").to_string()),
+            ObjectsEvent::ShowStructure {
+                conn_id: conn.clone(),
+                schema: schema.clone(),
+                table: obj.name.clone(),
+            },
+            cx,
+        )];
+        // A view has no foreign keys: the diagram would not show it.
+        if obj.kind != ObjectKind::View {
+            actions.push(Self::event_button(
+                crate::shell::btn::icon(("relations", ix), IconName::Network)
+                    .tooltip(t!("diagram.relations").to_string()),
+                ObjectsEvent::ShowRelations {
+                    conn_id: conn.clone(),
+                    schema: schema.clone(),
+                    table: obj.name.clone(),
+                },
+                cx,
+            ));
+        }
+        actions.push(Self::event_button(
+            crate::shell::btn::icon(("obj-ddl", ix), IconName::FileText)
+                .tooltip(t!("objects.view_ddl").to_string()),
+            sel.ddl_event(),
+            cx,
+        ));
         base.group(SharedString::from(format!("obj-row-{ix}")))
             .cursor_pointer()
             .when(selected, |r| r.bg(tk.sel))
@@ -371,75 +453,7 @@ impl ObjectTree {
                     ),
                 None => div().flex_1().min_w_0().truncate().child(obj.name.clone()),
             })
-            .child(
-                div()
-                    .flex_none()
-                    .invisible()
-                    .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
-                    .child(
-                        crate::shell::btn::icon(
-                            ("structure", ix),
-                            crate::shell::icons::icon("table-properties"),
-                        )
-                        .compact()
-                        .tooltip(t!("structure.open").to_string())
-                        .on_click(cx.listener(move |t, _, _, cx| {
-                            cx.stop_propagation();
-                            if let Some((
-                                _,
-                                Row::Object {
-                                    conn, schema, obj, ..
-                                },
-                            )) = t.rows.get(ix).cloned()
-                            {
-                                cx.emit(ObjectsEvent::ShowStructure {
-                                    conn_id: conn,
-                                    schema,
-                                    table: obj.name,
-                                });
-                            }
-                        })),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .invisible()
-                    .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
-                    .child(
-                        crate::shell::btn::icon(("relations", ix), IconName::Network)
-                            .compact()
-                            .tooltip(t!("diagram.relations").to_string())
-                            .on_click(cx.listener(move |t, _, _, cx| {
-                                cx.stop_propagation();
-                                if let Some((
-                                    _,
-                                    Row::Object {
-                                        conn, schema, obj, ..
-                                    },
-                                )) = t.rows.get(ix).cloned()
-                                {
-                                    cx.emit(ObjectsEvent::ShowRelations {
-                                        conn_id: conn,
-                                        schema,
-                                        table: obj.name,
-                                    });
-                                }
-                            })),
-                    ),
-            )
-            .child(Self::ddl_button(
-                ("obj-ddl", ix),
-                conn.clone(),
-                schema.clone(),
-                if obj.kind == ObjectKind::View {
-                    DbObjectKind::View
-                } else {
-                    DbObjectKind::Table
-                },
-                obj.name.clone(),
-                cx,
-            ))
+            .child(row_actions(ix, actions, cx))
             .tooltip(crate::shell::style::tip(
                 t!("objects.open_hint").into_owned(),
             ))
@@ -455,169 +469,21 @@ impl ObjectTree {
                     t.open_table(ix, cx)
                 }
             }))
-            .context_menu(Self::table_menu(cx.entity().downgrade(), sel, can_rename))
+            .test_support()
+            .context_menu(menu)
             .into_any_element()
-    }
-
-    /// Right-click menu of a table or view row.
-    fn table_menu(
-        me: WeakEntity<Self>,
-        sel: Sel,
-        can_rename: bool,
-    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
-        let (c, s, o) = (sel.conn.clone(), sel.schema.clone(), sel.name.clone());
-        move |menu: PopupMenu, _, _| {
-            let (me6, sel6) = (me.clone(), sel.clone());
-            let (me7, me8) = (me.clone(), me.clone());
-            let (c7, s7, o7) = (c.clone(), s.clone(), o.clone());
-            let (c8, s8, o8) = (c.clone(), s.clone(), o.clone());
-            let (me1, me2, me3, me4, me5) =
-                (me.clone(), me.clone(), me.clone(), me.clone(), me.clone());
-            let (c5, s5, o5) = (c.clone(), s.clone(), o.clone());
-            let (c4, s4, o4) = (c.clone(), s.clone(), o.clone());
-            let (c1, s1, o1) = (c.clone(), s.clone(), o.clone());
-            let (c2, s2, o2) = (c.clone(), s.clone(), o.clone());
-            let (c3, s3, o3) = (c.clone(), s.clone(), o.clone());
-            menu.item(crate::ui::menu::item(
-                t!("shell.pop_out").to_string(),
-                Some("external-link"),
-                move |_, cx| {
-                    let _ = me7.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::OpenTableWindow {
-                            conn_id: c7.clone(),
-                            schema: s7.clone(),
-                            table: o7.clone(),
-                        })
-                    });
-                },
-            ))
-            .item(crate::ui::menu::item(
-                t!("structure.open").to_string(),
-                Some("table"),
-                move |_, cx| {
-                    let _ = me1.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::ShowStructure {
-                            conn_id: c1.clone(),
-                            schema: s1.clone(),
-                            table: o1.clone(),
-                        })
-                    });
-                },
-            ))
-            .item(crate::ui::menu::item(
-                t!("diagram.relations").to_string(),
-                Some("schema"),
-                move |_, cx| {
-                    let _ = me2.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::ShowRelations {
-                            conn_id: c2.clone(),
-                            schema: s2.clone(),
-                            table: o2.clone(),
-                        })
-                    });
-                },
-            ))
-            .item(crate::ui::menu::item(
-                t!("diagram.relations_window").to_string(),
-                Some("external-link"),
-                move |_, cx| {
-                    let _ = me8.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::ShowRelationsWindow {
-                            conn_id: c8.clone(),
-                            schema: s8.clone(),
-                            table: o8.clone(),
-                        })
-                    });
-                },
-            ))
-            .item(crate::ui::menu::item(
-                t!("objects.view_ddl").to_string(),
-                Some("script"),
-                move |_, cx| {
-                    let _ = me3.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::ShowDdl {
-                            conn_id: c3.clone(),
-                            schema: s3.clone(),
-                            kind: DbObjectKind::Table,
-                            name: o3.clone(),
-                        })
-                    });
-                },
-            ))
-            .item(crate::ui::menu::item(
-                t!("imp.menu_into").to_string(),
-                Some("table"),
-                move |_, cx| {
-                    let _ = me4.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::ImportInto {
-                            conn_id: c4.clone(),
-                            schema: s4.clone(),
-                            table: Some(o4.clone()),
-                        })
-                    });
-                },
-            ))
-            .item(crate::ui::menu::item(
-                t!("exp2.export_table").to_string(),
-                Some("download"),
-                move |_, cx| {
-                    let _ = me5.update(cx, |_, cx| {
-                        cx.emit(ObjectsEvent::ExportTable {
-                            conn_id: c5.clone(),
-                            schema: s5.clone(),
-                            table: o5.clone(),
-                        })
-                    });
-                },
-            ))
-            .when(can_rename, |menu| {
-                menu.separator().item(crate::ui::menu::row(
-                    t!("rename.menu").to_string(),
-                    Some("pencil"),
-                    Some("F2"),
-                    false,
-                    move |window, cx| {
-                        let _ = me6.update(cx, |t, cx| {
-                            t.selected = Some(sel6.clone());
-                            t.begin_rename(window, cx);
-                        });
-                    },
-                ))
-            })
-        }
     }
 }
 
 impl Render for ObjectTree {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let n = self.rows.len();
-        // The widest row (by text length + indent) sets the content width, so long names scroll
-        // sideways instead of being cut off.
-        let widest = self
-            .rows
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, (depth, row))| {
-                let chars = match row {
-                    Row::Conn { name, .. } => name.chars().count(),
-                    Row::Schema { schema, .. } => schema.chars().count(),
-                    Row::Object { obj, .. } => obj.name.chars().count(),
-                    Row::Entry { entry, .. } => {
-                        entry.name.chars().count()
-                            + entry.detail.as_ref().map_or(0, |d| d.chars().count())
-                    }
-                    Row::Column(c) => c.name.chars().count() + c.type_name.chars().count() + 3,
-                    _ => 0,
-                };
-                chars * 7 + depth * 14
-            })
-            .map(|(i, _)| i);
         v_flex()
             .size_full()
             .key_context("ObjectTree")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|t, e: &KeyDownEvent, _, cx| {
-                // Up / Down move the selection (F2 is the `locus::RenameObject` binding).
+                // Up / Down move the selection, Enter opens it (F2 is the `locus::RenameObject` binding).
                 let m = &e.keystroke.modifiers;
                 if t.edit.is_some() || m.control || m.alt || m.shift || m.platform {
                     return;
@@ -625,6 +491,10 @@ impl Render for ObjectTree {
                 match e.keystroke.key.as_str() {
                     "down" => t.move_selection(true, cx),
                     "up" => t.move_selection(false, cx),
+                    "enter" => match t.selected_ix() {
+                        Some(ix) => t.open_row(ix, cx),
+                        None => return,
+                    },
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -645,8 +515,13 @@ impl Render for ObjectTree {
                         .with_horizontal_sizing_behavior(
                             gpui_kit::ListHorizontalSizingBehavior::Unconstrained,
                         )
-                        .with_width_from_item(widest)
+                        // Long names scroll sideways: the widest row sets the content width. A
+                        // row is always as wide as what is visible of it, so what sits at its
+                        // right edge stays in reach.
+                        .with_width_from_item(self.widest)
                         .track_scroll(&self.scroll)
+                        .pr(px(BAR_ROOM))
+                        .pb(px(BAR_ROOM))
                         .size_full(),
                     )
                     .vertical_scrollbar(&self.scroll)

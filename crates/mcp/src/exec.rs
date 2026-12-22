@@ -3,6 +3,7 @@
 //! cancels the query on the server (KILL / interrupt).
 
 use crate::format::{self, Table};
+use db_core::routine::is_compiled_with_errors;
 use db_core::{Driver, Outcome, QueryEvent, QueryOptions};
 use std::time::Duration;
 
@@ -118,7 +119,8 @@ pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
 }
 
 /// Runs a script statement by statement on `d` and stops at the first
-/// failure. `read_only`: the (begin, end) statements of the engine's
+/// failure (an Oracle unit stored with compile errors does not stop it: a later
+/// statement may create what it needs). `read_only`: the (begin, end) statements of the engine's
 /// read-only transaction, wrapped around the script.
 pub async fn run_script(
     d: &dyn Driver,
@@ -136,7 +138,7 @@ pub async fn run_script(
     let mut out = Vec::new();
     for s in stmts {
         let r = run_one(d, s, cap).await;
-        let failed = matches!(r, StmtOut::Failed(_));
+        let failed = matches!(&r, StmtOut::Failed(m) if !is_compiled_with_errors(m));
         out.push(r);
         if failed {
             break;

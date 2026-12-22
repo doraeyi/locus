@@ -33,6 +33,15 @@ impl QueryTab {
                 }
                 Effect::None
             }
+            // The CREATE ran (and committed); only its code has errors.
+            locus_core::connection::db::Outcome::Failed(e)
+                if locus_core::query::types::routine::is_compiled_with_errors(&e.message) =>
+            {
+                for c in &classes {
+                    self.tx.statement_done(engine, c, now);
+                }
+                Effect::None
+            }
             locus_core::connection::db::Outcome::Failed(e) => {
                 for c in &classes[..k] {
                     self.tx.statement_done(engine, c, now);

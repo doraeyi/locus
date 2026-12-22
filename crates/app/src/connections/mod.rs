@@ -10,3 +10,4 @@ pub mod ops;
 pub mod rename;
 pub mod ssh;
 pub mod transfer;
+mod tree_hooks;

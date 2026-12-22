@@ -21,7 +21,7 @@ impl ObjectTree {
     }
 }
 
-fn row_sel(r: &Row) -> Option<Sel> {
+pub(super) fn row_sel(r: &Row) -> Option<Sel> {
     match r {
         Row::Object {
             conn, schema, obj, ..
@@ -29,9 +29,51 @@ fn row_sel(r: &Row) -> Option<Sel> {
             conn: conn.clone(),
             schema: schema.clone(),
             name: obj.name.clone(),
-            kind: obj.kind,
+            kind: db_kind(obj.kind),
+            parent: None,
+        }),
+        Row::Entry {
+            conn,
+            schema,
+            kind,
+            entry,
+        } => Some(Sel {
+            conn: conn.clone(),
+            schema: schema.clone(),
+            name: entry.name.clone(),
+            kind: *kind,
+            parent: entry.parent.clone(),
         }),
         _ => None,
+    }
+}
+
+impl Sel {
+    /// The kind as F2 knows it: only tables and views are renamed.
+    fn table_kind(&self) -> Option<ObjectKind> {
+        match self.kind {
+            DbObjectKind::Table => Some(ObjectKind::Table),
+            DbObjectKind::View => Some(ObjectKind::View),
+            _ => None,
+        }
+    }
+
+    pub(super) fn ddl_event(&self) -> ObjectsEvent {
+        ObjectsEvent::ShowDdl {
+            conn_id: self.conn.clone(),
+            schema: self.schema.clone(),
+            kind: self.kind,
+            name: self.name.clone(),
+        }
+    }
+
+    pub(super) fn source_event(&self) -> ObjectsEvent {
+        ObjectsEvent::OpenSource {
+            conn_id: self.conn.clone(),
+            schema: self.schema.clone(),
+            kind: self.kind,
+            name: self.name.clone(),
+        }
     }
 }
 
@@ -50,7 +92,24 @@ impl ObjectTree {
             .position(|(_, r)| row_sel(r).as_ref() == Some(sel))
     }
 
-    /// A click on a table or view row: selects it and takes the keyboard.
+    /// Enter or a double click: the rows of a table or view, the source or DDL of the rest.
+    pub(super) fn open_row(&mut self, ix: usize, cx: &mut Context<Self>) {
+        match self.rows.get(ix).map(|(_, r)| r) {
+            Some(Row::Object { .. }) => self.open_table(ix, cx),
+            Some(r @ Row::Entry { .. }) => {
+                if let Some(sel) = row_sel(r) {
+                    cx.emit(if self.has_source(&sel.conn, sel.kind) {
+                        sel.source_event()
+                    } else {
+                        sel.ddl_event()
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A click on an object's row: selects it and takes the keyboard.
     /// Returns false when the click landed in the row's own rename field.
     pub(super) fn select_row(
         &mut self,
@@ -73,7 +132,7 @@ impl ObjectTree {
         true
     }
 
-    /// Up / Down: the previous / next table or view row.
+    /// Up / Down: the previous / next object row.
     pub(super) fn move_selection(&mut self, down: bool, cx: &mut Context<Self>) {
         let cur = self.selected_ix();
         let ix = if down {
@@ -92,7 +151,10 @@ impl ObjectTree {
 
     /// Whether a table or view is selected (and still listed).
     pub fn has_selection(&self) -> bool {
-        self.selected_ix().is_some()
+        self.selected
+            .as_ref()
+            .is_some_and(|s| s.table_kind().is_some())
+            && self.selected_ix().is_some()
     }
 
     /// F2 / "Rename…": the selected row's name becomes a text field with the whole name
@@ -107,7 +169,10 @@ impl ObjectTree {
         let Some(sel) = self.selected.clone() else {
             return false;
         };
-        if !self.can_rename(&sel.conn, sel.kind) {
+        let Some(kind) = sel.table_kind() else {
+            return false;
+        };
+        if !self.can_rename(&sel.conn, kind) {
             crate::shell::toast::show(t!("rename.unsupported").to_string(), cx);
             return true;
         }
@@ -146,10 +211,13 @@ impl ObjectTree {
         let Some(new) = locus_core::query::rename::new_name(&e.sel.name, &typed) else {
             return self.drop_edit(window, cx);
         };
+        let Some(kind) = e.sel.table_kind() else {
+            return;
+        };
         let req = RenameReq {
             conn_id: e.sel.conn.clone(),
             schema: e.sel.schema.clone(),
-            kind: e.sel.kind,
+            kind,
             old: e.sel.name.clone(),
             new,
         };
@@ -235,59 +303,34 @@ impl ObjectTree {
             conn: req.conn_id.clone(),
             schema: req.schema.clone(),
             name: req.new.clone(),
-            kind: req.kind,
+            kind: db_kind(req.kind),
+            parent: None,
         });
         self.reveal = true;
-        self.refresh_schema(&req.conn_id, &req.schema, cx);
+        self.show_renamed(req);
+        self.reload(Some(&req.conn_id), Some(&req.schema), cx);
         self.focus.focus(window, cx);
     }
 
-    /// Reads one schema's objects again (its open folders and columns), nothing else.
-    fn refresh_schema(&mut self, conn: &str, schema: &str, cx: &mut Context<Self>) {
-        crate::diagram::meta::invalidate(conn, Some(schema));
-        self.objects.remove(&(conn.to_string(), schema.to_string()));
-        self.columns.retain(|k, _| !(k.0 == conn && k.1 == schema));
-        self.lists.retain(|k, _| !(k.0 == conn && k.1 == schema));
-        self.pages.retain(|k, _| !(k.0 == conn && k.1 == schema));
-        self.found.retain(|k, _| !(k.0 == conn && k.1 == schema));
-        let open: Vec<String> = self
-            .expanded
-            .iter()
-            .filter(|k| {
-                let mut p = k.split('\u{1f}');
-                p.next() == Some(conn) && p.next() == Some(schema)
-            })
-            .cloned()
-            .collect();
-        for k in open {
-            let p: Vec<&str> = k.split('\u{1f}').collect();
-            match p.len() {
-                2 => {
-                    if !self.paged(conn) {
-                        self.load_objects(conn, schema, cx);
-                    }
-                }
-                3 if p[2].starts_with('#') => {
-                    if let Some(kind) = self
-                        .kinds(conn)
-                        .into_iter()
-                        .find(|kind| folder_key(conn, schema, *kind) == k)
-                    {
-                        if !self.is_table_list(conn, kind) {
-                            self.load_list(conn, schema, kind, cx);
-                        } else if !self
-                            .objects
-                            .contains_key(&(conn.to_string(), schema.to_string()))
-                        {
-                            self.load_objects(conn, schema, cx);
-                        }
-                    }
-                }
-                3 => self.load_columns(conn, schema, p[2], cx),
-                _ => {}
-            }
+    /// The rows on screen take the new name at once, while the schema is read again.
+    fn show_renamed(&mut self, req: &RenameReq) {
+        let (c, s) = (req.conn_id.clone(), req.schema.clone());
+        if let Some(Load::Loaded(v)) = self.objects.get_mut(&(c.clone(), s.clone()))
+            && let Some(o) = v.iter_mut().find(|o| o.name == req.old)
+        {
+            o.name = req.new.clone();
         }
-        self.rebuild();
-        cx.notify();
+        let lk = (c.clone(), s.clone(), db_kind(req.kind));
+        if let Some(Load::Loaded(v)) = self.lists.get_mut(&lk)
+            && let Some(e) = v.iter_mut().find(|e| e.name == req.old)
+        {
+            e.name = req.new.clone();
+        }
+        if let Some(cols) = self
+            .columns
+            .remove(&(c.clone(), s.clone(), req.old.clone()))
+        {
+            self.columns.insert((c, s, req.new.clone()), cols);
+        }
     }
 }

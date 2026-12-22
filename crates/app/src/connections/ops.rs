@@ -309,6 +309,7 @@ impl Locus {
             .map(|c| (c.id.clone(), c.name.clone(), self.pool.open_driver(&c.id)))
             .collect();
         self.objects.update(cx, |o, cx| o.set_conns(list, cx));
+        self.flush_pending_ddl(cx);
     }
 }
 
