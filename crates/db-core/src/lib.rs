@@ -20,6 +20,7 @@ pub mod classify;
 pub mod complete;
 mod error;
 pub mod format;
+mod mssql_dict;
 pub mod sql;
 mod stream;
 pub mod struct_sql;

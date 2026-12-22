@@ -131,16 +131,16 @@ pub async fn read_source(
                 &r.schema,
             ))
         }
-        Dialect::Mysql | Dialect::Postgres => {
+        Dialect::Mysql | Dialect::Postgres | Dialect::Mssql => {
             let fut = driver.catalog().map(|c| c.ddl(&r.schema, r.kind, &r.name));
             let ddl = match fut {
                 Some(f) => f.await?,
                 None => return Err(DbError::new(ErrorKind::Internal, "no catalog")),
             };
-            Ok(if r.dialect == Dialect::Mysql {
-                routine::mysql_qualify(&ddl, &r.schema, r.kind)
-            } else {
-                routine::postgres_source(&ddl, r.kind)
+            Ok(match r.dialect {
+                Dialect::Mysql => routine::mysql_qualify(&ddl, &r.schema, r.kind),
+                Dialect::Mssql => routine::mssql_source(&ddl, &r.schema, &r.name),
+                _ => routine::postgres_source(&ddl, r.kind),
             })
         }
     }

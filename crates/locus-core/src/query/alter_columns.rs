@@ -1568,6 +1568,10 @@ fn plan_oracle(
     stmts
 }
 
+fn mssql_literal(s: &str) -> String {
+    format!("N{}", ac::literal(s))
+}
+
 fn plan_sql_server(
     schema: &str,
     table: &str,
@@ -1581,7 +1585,19 @@ fn plan_sql_server(
     unsupported: &mut Vec<Unsupported>,
 ) -> Vec<String> {
     let mut stmts = Vec::new();
-    for d in drops {
+    for (i, d) in drops.iter().enumerate() {
+        if d.default.is_some() {
+            // The default is a constraint of its own, often with a generated name, and
+            // the column cannot be dropped while it is there.
+            stmts.push(format!(
+                "DECLARE @df{i} nvarchar(max) = (SELECT {} + QUOTENAME(dc.name) FROM sys.default_constraints dc \
+                 JOIN sys.columns c ON c.default_object_id = dc.object_id \
+                 WHERE dc.parent_object_id = OBJECT_ID({}) AND c.name = {}); EXEC(@df{i})",
+                mssql_literal(&format!("ALTER TABLE {qual} DROP CONSTRAINT ")),
+                mssql_literal(qual),
+                mssql_literal(&d.name),
+            ));
+        }
         stmts.push(format!("ALTER TABLE {qual} DROP COLUMN {}", quote(&d.name)));
     }
     for step in collect_ordered_renames(Dialect::SqlServer, edited, orig_by_name, used_names) {
@@ -1606,6 +1622,18 @@ fn plan_sql_server(
         let col_name = edit.name.trim();
         let qcol = quote(col_name);
         let delta = ColumnDelta::between(Dialect::SqlServer, MysqlFlavor::Mysql, orig, edit);
+        // `extra` is the expression of a computed column.
+        if orig.extra.is_some()
+            && (delta.type_change.is_some()
+                || delta.nullable_change.is_some()
+                || delta.default_change.is_some())
+        {
+            unsupported.push(Unsupported {
+                column: col_name.to_string(),
+                reason: UnsupportedReason::GeneratedColumn,
+            });
+            continue;
+        }
         if delta.type_change.is_some() || delta.nullable_change.is_some() {
             let null_kw = if edit.nullable { "NULL" } else { "NOT NULL" };
             stmts.push(format!(
@@ -3127,6 +3155,34 @@ mod tests {
                 "ALTER TABLE [dbo].[items] ADD [added] uniqueidentifier",
             ]
         );
+    }
+
+    #[test]
+    fn sql_server_drops_the_default_with_its_column_and_keeps_computed_ones() {
+        let mut old = orig("it's", "int");
+        old.default = Some("0".into());
+        let mut sum = orig("sum", "int");
+        sum.extra = Some("AS ([a]+[b])".into());
+        let cols = vec![old, sum];
+        let run = |e: &[EditColumn]| {
+            let flavor = MysqlFlavor::Mysql;
+            plan(Dialect::SqlServer, flavor, "dbo", "t", &cols, e, &bracket).unwrap()
+        };
+        let mut e = from_original(Dialect::SqlServer, MysqlFlavor::Mysql, &cols);
+        e[0].deleted = true;
+        e[1].name = "total".into();
+        let p = run(&e);
+        assert!(p.unsupported.is_empty());
+        assert_eq!(p.statements.len(), 3, "{:#?}", p.statements);
+        assert!(p.statements[0].contains("N'ALTER TABLE [dbo].[t] DROP CONSTRAINT '"));
+        assert!(p.statements[0].contains("c.name = N'it''s'"));
+        assert_eq!(p.statements[1], "ALTER TABLE [dbo].[t] DROP COLUMN [it's]");
+
+        let mut e = from_original(Dialect::SqlServer, MysqlFlavor::Mysql, &cols);
+        e[1].type_sql = "bigint".into();
+        let p = run(&e);
+        assert!(p.statements.is_empty());
+        assert_eq!(p.unsupported[0].reason, UnsupportedReason::GeneratedColumn);
     }
 
     #[test]

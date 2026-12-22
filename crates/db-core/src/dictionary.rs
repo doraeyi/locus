@@ -11,6 +11,7 @@
 //! filtered by `OWNER` and wrapped in `ROWNUM <= cap`, so they also run on 11g.
 //! Everything is a SELECT.
 
+use crate::mssql_dict;
 use crate::{
     CatalogFuture, DbError, DbObjectKind, ErrorKind, InfoItem, ObjectEntry, ObjectPage, Param,
     Principal, RoutineParam,
@@ -22,6 +23,8 @@ pub enum Dialect {
     Mysql,
     Oracle,
     Postgres,
+    /// SQL Server; its SQL is in `mssql_dict`.
+    Mssql,
 }
 
 impl Dialect {
@@ -31,6 +34,7 @@ impl Dialect {
             "mysql" => Some(Dialect::Mysql),
             "oracle" => Some(Dialect::Oracle),
             "postgres" => Some(Dialect::Postgres),
+            "mssql" => Some(Dialect::Mssql),
             _ => None,
         }
     }
@@ -50,7 +54,7 @@ pub type Row = Vec<Option<String>>;
 /// Runs one statement and returns its rows as text (`None` = NULL).
 pub type Fetch = Arc<dyn Fn(Stmt) -> CatalogFuture<Vec<Row>> + Send + Sync>;
 
-fn stmt(sql: impl Into<String>, params: Vec<Param>) -> Stmt {
+pub(crate) fn stmt(sql: impl Into<String>, params: Vec<Param>) -> Stmt {
     Stmt {
         sql: sql.into(),
         params,
@@ -202,6 +206,9 @@ impl Dialect {
                 Type,
                 Extension,
             ],
+            Dialect::Mssql => vec![
+                Table, View, Index, Sequence, Procedure, Function, Trigger, Type, Synonym,
+            ],
         }
     }
 
@@ -231,6 +238,8 @@ impl Dialect {
                 Trigger => "TRIGGER_NAME",
                 _ => "OBJECT_NAME",
             },
+            // Comes with the statement (see `mssql_dict::list`).
+            Dialect::Mssql => return None,
         })
     }
 
@@ -434,6 +443,21 @@ impl Dialect {
                 }
                 s
             }
+            Dialect::Mssql => {
+                let (mut sql, p, name) = mssql_dict::list(schema, table, kind, cap)?;
+                if count {
+                    // A derived table takes no ORDER BY.
+                    sql.truncate(sql.rfind(" ORDER BY ").unwrap_or(sql.len()));
+                }
+                let mut s = finish(sql, p, name, filter, count);
+                if let (Some(_), Some(Param::Text(like))) =
+                    (filter.filter(|q| !q.is_empty()), s.params.last_mut())
+                {
+                    // `[a-z]` is a pattern here.
+                    *like = like.replace('[', "![");
+                }
+                s
+            }
         })
     }
 
@@ -481,6 +505,7 @@ impl Dialect {
                 vec![t(schema), t(name)],
                 cap,
             ),
+            Dialect::Mssql => return mssql_dict::routine_params(schema, kind, name, cap),
         })
     }
 
@@ -489,6 +514,7 @@ impl Dialect {
     pub fn ddl(self, schema: &str, kind: DbObjectKind, name: &str) -> Option<(Stmt, usize)> {
         use DbObjectKind::*;
         match self {
+            Dialect::Mssql => mssql_dict::ddl(schema, kind, name).map(|s| (s, 0)),
             Dialect::Mysql => {
                 let (what, col) = match kind {
                     Table | View => ("TABLE", 1),
@@ -582,6 +608,7 @@ impl Dialect {
     /// Users first, then roles (columns: name, detail); roles are optional.
     pub fn principals(self, cap: u32) -> Vec<(&'static str, Stmt)> {
         match self {
+            Dialect::Mssql => mssql_dict::principals(cap),
             Dialect::Mysql => vec![
                 (
                     "user",
@@ -647,6 +674,7 @@ impl Dialect {
     /// MySQL's `SHOW VARIABLES` takes no limit: [`server_info`] cuts every group at `cap`.
     pub fn server_info(self, cap: u32) -> Vec<(&'static str, Stmt)> {
         match self {
+            Dialect::Mssql => mssql_dict::server_info(cap),
             Dialect::Mysql => vec![
                 (
                     "server",
@@ -883,9 +911,15 @@ pub fn ddl(
     Box::pin(async move {
         let (s, col) = s.ok_or_else(unsupported)?;
         let rows = run(&fetch, s).await?;
-        rows.first()
-            .and_then(|r| cell(r, col))
-            .ok_or_else(|| DbError::new(ErrorKind::Query, "the server returned no DDL"))
+        rows.first().and_then(|r| cell(r, col)).ok_or_else(|| {
+            let why = if d == Dialect::Mssql {
+                "the server returned no definition: the object is encrypted, is a CLR object, \
+                     or the account has no VIEW DEFINITION permission on it"
+            } else {
+                "the server returned no DDL"
+            };
+            DbError::new(ErrorKind::Query, why)
+        })
     })
 }
 
@@ -930,7 +964,7 @@ mod tests {
 
     #[test]
     fn every_statement_binds_names_and_filters_by_owner() {
-        for d in [Dialect::Mysql, Dialect::Oracle] {
+        for d in [Dialect::Mysql, Dialect::Oracle, Dialect::Mssql] {
             for kind in d.supported_kinds() {
                 let s = d
                     .list_objects("S'; DROP", kind, 500)
@@ -940,7 +974,12 @@ mod tests {
                     "{}",
                     s.sql
                 );
-                assert!(s.sql.contains("= ?"), "{}", s.sql);
+                let by_schema = if d == Dialect::Mssql {
+                    "= SCHEMA_ID(?)"
+                } else {
+                    "= ?"
+                };
+                assert!(s.sql.contains(by_schema), "{}", s.sql);
                 if d == Dialect::Oracle {
                     assert!(
                         s.sql.contains("ROWNUM <= TO_NUMBER(?)") && s.sql.contains("OWNER = ?"),
@@ -948,6 +987,8 @@ mod tests {
                         s.sql
                     );
                     assert_eq!(s.params.last(), Some(&Param::Text("500".into())));
+                } else if d == Dialect::Mssql {
+                    assert!(s.sql.starts_with("SELECT TOP 500 "), "{}", s.sql);
                 } else {
                     assert!(s.sql.contains("LIMIT 500"), "{}", s.sql);
                 }
@@ -967,7 +1008,12 @@ mod tests {
     #[test]
     fn paging_filter_and_count_statements() {
         assert_eq!(like_pattern("a_B%!"), "%a!_b!%!!%");
-        for d in [Dialect::Mysql, Dialect::Oracle, Dialect::Postgres] {
+        for d in [
+            Dialect::Mysql,
+            Dialect::Oracle,
+            Dialect::Postgres,
+            Dialect::Mssql,
+        ] {
             for kind in d.supported_kinds() {
                 let plain = d.list_objects("S", kind, 500).unwrap();
                 let f = d
@@ -989,6 +1035,9 @@ mod tests {
                         "{}",
                         f.sql
                     );
+                } else if d == Dialect::Mssql {
+                    assert!(f.sql.starts_with("SELECT TOP 500 "), "{}", f.sql);
+                    assert!(f.sql.contains("LIKE ? ESCAPE '!' ORDER BY"), "{}", f.sql);
                 } else {
                     assert!(f.sql.contains("LIMIT 500"), "{}", f.sql);
                 }

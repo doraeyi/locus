@@ -1,11 +1,11 @@
 //! Data-dictionary SQL and row folding for [`Catalog::structure`]
-//! (MySQL / MariaDB, PostgreSQL and Oracle read the dictionary with plain
+//! (MySQL / MariaDB, PostgreSQL, Oracle and SQL Server read the dictionary with plain
 //! SQL; SQLite has its own driver code). Same rules as `dictionary`: names
 //! are bound, everything is a SELECT, Oracle reads are bounded by `ROWNUM`.
 //!
 //! Row layouts (all text, `None` = NULL):
 //! - columns: name, type, nullable `Y`/`N`, default, primary `Y`/`N`,
-//!   auto `Y`/`N`, comment, ordinal, extra (MySQL only)
+//!   auto `Y`/`N`, comment, ordinal, extra (MySQL and SQL Server)
 //! - indexes: name, column, unique `Y`/`N`, primary `Y`/`N`, type, position
 //! - foreign keys: name, owner schema, owner table, column, ref schema,
 //!   ref table, ref column, on delete, on update, position
@@ -48,6 +48,7 @@ const PG_RULE: &str = "WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN '
 pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmts {
     let st = || vec![t(schema), t(table)];
     match d {
+        Dialect::Mssql => crate::mssql_dict::structure(schema, table, cap),
         Dialect::Mysql => {
             let fk = |filter: &str| {
                 stmt(
@@ -252,6 +253,10 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
             if d == Dialect::Mysql && nullable && default.as_deref() == Some("NULL") {
                 default = None;
             }
+            // SQL Server keeps every default in parentheses: `((0))`, `(getdate())`.
+            if d == Dialect::Mssql {
+                default = default.map(|v| bare_check(&v));
+            }
             let name = text(r, 0);
             StructColumn {
                 auto_increment: yes(r, 5) || identity.contains(&name),
@@ -261,7 +266,7 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
                 default,
                 primary_key: yes(r, 4),
                 comment: non_empty(cell(r, 6)),
-                extra: (d == Dialect::Mysql)
+                extra: matches!(d, Dialect::Mysql | Dialect::Mssql)
                     .then(|| non_empty(cell(r, 8)))
                     .flatten(),
             }
@@ -415,7 +420,12 @@ mod tests {
 
     #[test]
     fn every_statement_binds_names_and_reads_only() {
-        for d in [Dialect::Mysql, Dialect::Postgres, Dialect::Oracle] {
+        for d in [
+            Dialect::Mysql,
+            Dialect::Postgres,
+            Dialect::Oracle,
+            Dialect::Mssql,
+        ] {
             let s = statements(d, "S'; DROP", "T", 50);
             let mut all = vec![&s.columns, &s.indexes, &s.fks_out, &s.fks_in];
             all.extend(s.auto.iter());
@@ -433,6 +443,8 @@ mod tests {
                 if d == Dialect::Oracle {
                     assert!(st.sql.contains("ROWNUM <= TO_NUMBER(?)"), "{}", st.sql);
                     assert_eq!(st.params.last(), Some(&Param::Text("50".into())));
+                } else if d == Dialect::Mssql {
+                    assert!(st.sql.starts_with("SELECT TOP 50 "), "{}", st.sql);
                 } else {
                     assert!(st.sql.contains("LIMIT 50"), "{}", st.sql);
                 }

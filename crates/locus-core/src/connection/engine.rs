@@ -232,7 +232,7 @@ const SPECS: [EngineSpec; 6] = [
         quote_style: QuoteStyle::Bracket,
         statement_dialect: db_core::sql::SqlDialect::SqlServer,
         copy_dialect: crate::util::copyfmt::Dialect::SqlServer,
-        routine_dialect: None,
+        routine_dialect: Some(db_core::dictionary::Dialect::Mssql),
         mcp_read_only_transaction: None,
         supports_explain: false,
         version_query: "SELECT @@VERSION",

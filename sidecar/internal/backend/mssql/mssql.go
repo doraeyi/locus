@@ -164,6 +164,28 @@ func isTLS(err error) bool {
 	return strings.Contains(s, "tls handshake") || strings.Contains(s, "certificate")
 }
 
+// placed is a server error whose message also says where it happened.
+type placed struct{ err mssqldb.Error }
+
+func (e placed) Unwrap() error { return e.err }
+
+func (e placed) Error() string {
+	at := fmt.Sprintf("line %d", e.err.LineNo)
+	if e.err.ProcName != "" {
+		at = e.err.ProcName + ", " + at
+	}
+	return e.err.Error() + " (" + at + ")"
+}
+
+// located adds the line (counted from the start of the batch) and the
+// procedure to an error of the server. Line 1 of plain SQL says nothing.
+func located(err error) error {
+	if me, ok := err.(mssqldb.Error); ok && (me.LineNo > 1 || me.ProcName != "") {
+		return placed{me}
+	}
+	return err
+}
+
 // session is one pooled connection. Transactions are plain T-SQL
 // (BEGIN TRAN / COMMIT / ROLLBACK) on the pinned connection; database/sql
 // never sees them, so a cancelled statement cannot roll them back.
@@ -236,7 +258,7 @@ func (r *results) Close() error {
 
 func (r *results) fail(err error) bool {
 	if r.err == nil {
-		r.err = err
+		r.err = located(err)
 	}
 	return false
 }

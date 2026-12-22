@@ -22,6 +22,9 @@ use std::ops::Range;
 /// quote (`$$ .. $$`, `$tag$ .. $tag$`) is a quoted run, so there the `;`
 /// after it ends the statement as usual. A line holding only `/` is never a
 /// statement itself.
+///
+/// SQL Server: a line holding only `GO` ends a statement and is not returned, as
+/// the batch separator of SSMS and sqlcmd.
 pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
     let b = sql.as_bytes();
     let n = b.len();
@@ -52,15 +55,16 @@ pub fn split_statements(sql: &str) -> Vec<Range<usize>> {
             i += 1;
             continue;
         }
-        // A line holding only `/` ends a statement (SQL*Plus).
-        if c == b'/' && slash_line(b, i) {
+        // A line holding only `/` (SQL*Plus) or `GO` (T-SQL) ends a statement.
+        let go = c.eq_ignore_ascii_case(&b'g') && delim == ";" && go_line(b, i);
+        if go || (c == b'/' && slash_line(b, i)) {
             if has_code {
                 emit(sql, start.unwrap_or(i), i, &mut out);
             }
             start = None;
             has_code = false;
             (armed, body, dollar) = (false, false, false);
-            i += 1;
+            i += if go { 2 } else { 1 };
             continue;
         }
         // The terminator wins over everything else in normal state.
@@ -230,6 +234,18 @@ fn slash_line(b: &[u8], i: usize) -> bool {
     before && after
 }
 
+/// `GO` at `i` is alone on its line (blanks around it and a `;` after it allowed).
+fn go_line(b: &[u8], i: usize) -> bool {
+    let blank = |c: &u8| matches!(c, b' ' | b'\t' | b'\r');
+    b.len() >= i + 2
+        && b[i..i + 2].eq_ignore_ascii_case(b"go")
+        && b[..i].iter().rev().take_while(|&&c| c != b'\n').all(blank)
+        && b[i + 2..]
+            .iter()
+            .take_while(|&&c| c != b'\n')
+            .all(|c| blank(c) || *c == b';')
+}
+
 /// Length of a dollar-quote opener at `i` (`$$` = 2, `$tag$`), if it is one.
 fn dollar_tag_len(b: &[u8], i: usize) -> Option<usize> {
     let mut j = i + 1;
@@ -243,7 +259,9 @@ fn dollar_tag_len(b: &[u8], i: usize) -> Option<usize> {
 }
 
 /// The words at `i` open a PL/SQL unit: `CREATE [OR REPLACE] [EDITIONABLE |
-/// NONEDITIONABLE] PACKAGE | PROCEDURE | FUNCTION | TRIGGER | TYPE BODY`, or `DECLARE`.
+/// NONEDITIONABLE] PACKAGE | PROCEDURE | FUNCTION | TRIGGER | TYPE BODY`, or `DECLARE`;
+/// in T-SQL also `CREATE OR ALTER` and `ALTER`, and `PROC`. An `ALTER` without a body
+/// (`ALTER PROCEDURE p COMPILE`) never gets to an `AS` or `BEGIN`.
 pub fn routine_head(sql: &str, i: usize) -> bool {
     let words: Vec<String> = sql[i..]
         .split(|c: char| c.is_whitespace() || c == '(' || c == '"')
@@ -254,12 +272,12 @@ pub fn routine_head(sql: &str, i: usize) -> bool {
     let mut w = words.iter().map(String::as_str);
     match w.next() {
         Some("DECLARE") => return true,
-        Some("CREATE") => {}
+        Some("CREATE" | "ALTER") => {}
         _ => return false,
     }
     let mut next = w.next();
     if next == Some("OR") {
-        if w.next() != Some("REPLACE") {
+        if !matches!(w.next(), Some("REPLACE" | "ALTER")) {
             return false;
         }
         next = w.next();
@@ -268,7 +286,7 @@ pub fn routine_head(sql: &str, i: usize) -> bool {
         next = w.next();
     }
     match next {
-        Some("PACKAGE" | "PROCEDURE" | "FUNCTION" | "TRIGGER") => true,
+        Some("PACKAGE" | "PROCEDURE" | "PROC" | "FUNCTION" | "TRIGGER") => true,
         Some("TYPE") => w.next() == Some("BODY"),
         _ => false,
     }
@@ -830,6 +848,28 @@ mod tests {
 
     fn parts(sql: &str) -> Vec<&str> {
         split_statements(sql).into_iter().map(|r| &sql[r]).collect()
+    }
+
+    #[test]
+    fn go_lines_separate_t_sql_batches() {
+        let one = "CREATE OR ALTER PROC p @a int AS\nBEGIN\n  SELECT 1;\n  SELECT 2;\nEND";
+        let two = "ALTER FUNCTION f() RETURNS int AS BEGIN RETURN 1; END";
+        let sql = format!("{one}\n  go ; \n{two}\nGO\nEXEC p 1; SELECT 3\nGO");
+        assert_eq!(parts(&sql), [one, two, "EXEC p 1", "SELECT 3"]);
+        // A word, a string or a comment is none.
+        for s in [
+            "SELECT go FROM t",
+            "SELECT 'a\nGO\nb'",
+            "/*\nGO\n*/ SELECT 1",
+            "SELECT 1 AS\ngoal",
+        ] {
+            assert_eq!(parts(s), [s]);
+        }
+        // Oracle and MySQL: an ALTER without a body still ends at its `;`.
+        assert_eq!(
+            parts("ALTER PROCEDURE p COMPILE; SELECT 1"),
+            ["ALTER PROCEDURE p COMPILE", "SELECT 1"]
+        );
     }
 
     #[test]

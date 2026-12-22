@@ -13,6 +13,7 @@ pub(super) fn create_template(d: Dialect, kind: DbObjectKind, schema: &str) -> O
         Dialect::Mysql => mysql(kind, schema),
         Dialect::Postgres => postgres(kind, schema),
         Dialect::Oracle => oracle(kind, schema),
+        Dialect::Mssql => mssql(kind, schema),
     }
 }
 
@@ -173,6 +174,42 @@ END;
     })
 }
 
+/// Each has to be alone in its batch; `GO` ends that.
+fn mssql(kind: DbObjectKind, schema: &str) -> Option<String> {
+    let s = format!("[{}]", schema.replace(']', "]]"));
+    let body = match kind {
+        DbObjectKind::Procedure => format!(
+            "CREATE PROCEDURE {s}.[new_procedure]
+    @id int
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT @id AS id;
+END"
+        ),
+        DbObjectKind::Function => format!(
+            "CREATE FUNCTION {s}.[new_function](@value int)
+RETURNS int
+AS
+BEGIN
+    RETURN @value;
+END"
+        ),
+        DbObjectKind::Trigger => format!(
+            "CREATE TRIGGER {s}.[new_trigger]
+ON {s}.[table_name]
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT COUNT(*) FROM inserted;
+END"
+        ),
+        _ => return None,
+    };
+    Some(format!("{body}\nGO\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::create_template;
@@ -208,6 +245,7 @@ mod tests {
             (Dialect::Mysql, DbKind::Mysql),
             (Dialect::Postgres, DbKind::Postgres),
             (Dialect::Oracle, DbKind::Oracle),
+            (Dialect::Mssql, DbKind::SqlServer),
         ] {
             for kind in KINDS {
                 let sql = create_template(d, kind, "app");
@@ -248,6 +286,8 @@ mod tests {
         assert!(my.starts_with("DELIMITER $$\n") && my.ends_with("END$$\nDELIMITER ;\n"));
         let pg = create_template(Dialect::Postgres, K::Function, "a\"b").unwrap();
         assert!(pg.contains("FUNCTION \"a\"\"b\".new_function"), "{pg}");
+        let ms = create_template(Dialect::Mssql, K::Trigger, "a]b").unwrap();
+        assert!(ms.contains("ON [a]]b].[table_name]"), "{ms}");
         let ora = create_template(Dialect::Oracle, K::Package, "HR").unwrap();
         assert_eq!(ora.lines().filter(|l| *l == "/").count(), 2);
         assert!(ora.contains("PACKAGE BODY \"HR\".NEW_PACKAGE"));

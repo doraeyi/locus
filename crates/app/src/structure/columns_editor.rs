@@ -325,6 +325,9 @@ impl ColumnsEditor {
         }
 
         if is_existing && self.dialect == Dialect::SqlServer {
+            if field != ColField::Name && orig.is_some_and(|c| c.extra.is_some()) {
+                return Some(unsupported_text(&UnsupportedReason::GeneratedColumn));
+            }
             match field {
                 ColField::Default => {
                     return Some(unsupported_text(&UnsupportedReason::SqlServerDefault));

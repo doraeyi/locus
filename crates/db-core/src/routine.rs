@@ -1,6 +1,6 @@
 //! Stored code (Oracle packages, procedures, functions, triggers, types;
 //! MySQL / MariaDB routines, triggers, events; PostgreSQL functions,
-//! procedures, triggers): reading the source, turning the editor text into
+//! procedures, triggers; SQL Server procedures, functions, triggers): reading the source, turning the editor text into
 //! the statements that save it, and Oracle compile errors. Pure: the app
 //! runs the statements through the normal query path (no protocol changes).
 
@@ -20,7 +20,7 @@ pub fn editable(d: Dialect, kind: DbObjectKind) -> bool {
     match d {
         Dialect::Oracle => matches!(kind, Package | Procedure | Function | Trigger | Type),
         Dialect::Mysql => matches!(kind, Procedure | Function | Trigger | Event),
-        Dialect::Postgres => matches!(kind, Function | Procedure | Trigger),
+        Dialect::Postgres | Dialect::Mssql => matches!(kind, Function | Procedure | Trigger),
     }
 }
 
@@ -346,6 +346,134 @@ pub fn postgres_source(ddl: &str, kind: DbObjectKind) -> String {
     ddl.to_string()
 }
 
+/// The head of a T-SQL module, `CREATE [OR ALTER] | ALTER`, `PROC[EDURE] |
+/// FUNCTION | TRIGGER` and its name, as byte ranges.
+struct MssqlHead {
+    /// Only `CREATE`: running it again fails, the object exists.
+    create: bool,
+    verb: std::ops::Range<usize>,
+    keyword: std::ops::Range<usize>,
+    name: std::ops::Range<usize>,
+    /// The parts of the name without their quotes, `[schema, name]` or `[name]`.
+    parts: Vec<String>,
+}
+
+fn mssql_head(s: &str) -> Option<MssqlHead> {
+    let word = |i: usize| {
+        let a = skip_blank(s, i);
+        let b = word_end(s, a);
+        (a..b, s[a..b].to_ascii_uppercase())
+    };
+    let (mut verb, first) = word(0);
+    let (mut keyword, mut kw) = word(verb.end);
+    let mut create = first == "CREATE";
+    if create && kw == "OR" {
+        let (alter, w) = word(keyword.end);
+        if w != "ALTER" {
+            return None;
+        }
+        create = false;
+        verb.end = alter.end;
+        (keyword, kw) = word(alter.end);
+    } else if !create && first != "ALTER" {
+        return None;
+    }
+    if !matches!(kw.as_str(), "PROC" | "PROCEDURE" | "FUNCTION" | "TRIGGER") {
+        return None;
+    }
+    let start = skip_blank(s, keyword.end);
+    let (mut i, mut parts) = (start, Vec::new());
+    let end = loop {
+        let (part, end) = mssql_name(s, i)?;
+        parts.push(part);
+        let dot = skip_blank(s, end);
+        if !s[dot..].starts_with('.') {
+            break end;
+        }
+        i = skip_blank(s, dot + 1);
+    };
+    Some(MssqlHead {
+        create,
+        verb,
+        keyword,
+        name: start..end,
+        parts,
+    })
+}
+
+/// The T-SQL name at `i` (`[a]]b]`, `"a"` or a plain word) and its end.
+fn mssql_name(s: &str, i: usize) -> Option<(String, usize)> {
+    let close = match s[i..].chars().next()? {
+        '[' => ']',
+        '"' => '"',
+        _ => {
+            let end = s[i..]
+                .find(|c: char| !is_ident(c) && c != '@')
+                .map_or(s.len(), |p| i + p);
+            return (end > i).then(|| (s[i..end].to_string(), end));
+        }
+    };
+    let mut out = String::new();
+    let mut it = s[i + 1..].char_indices().peekable();
+    while let Some((p, c)) = it.next() {
+        if c == close && it.next_if(|(_, n)| *n == close).is_none() {
+            return Some((out, i + 1 + p + 1));
+        }
+        out.push(c);
+    }
+    None
+}
+
+/// The stored definition of a SQL Server module as the `ALTER` that saves it
+/// (which keeps the permissions, and works before `CREATE OR ALTER` of 2016).
+///
+/// The server keeps the text of the first CREATE: without a schema when it had
+/// none, and with the old name after `sp_rename`. Saving that would change
+/// another object, so then the name is written anew.
+pub fn mssql_source(ddl: &str, schema: &str, name: &str) -> String {
+    let Some(h) = mssql_head(ddl) else {
+        return ddl.to_string();
+    };
+    // A blank, or the comment somebody wrote there.
+    let gap = |from: usize, to: usize| match &ddl[from..to] {
+        g if g.trim().is_empty() => " ",
+        g => g,
+    };
+    let same = matches!(&h.parts[..], [s, n] if s.eq_ignore_ascii_case(schema) && n.eq_ignore_ascii_case(name));
+    let q = |s: &str| format!("[{}]", s.replace(']', "]]"));
+    let full = if same {
+        ddl[h.name.clone()].to_string()
+    } else {
+        format!("{}.{}", q(schema), q(name))
+    };
+    format!(
+        "{}ALTER{}{}{}{full}{}",
+        &ddl[..h.verb.start],
+        gap(h.verb.end, h.keyword.start),
+        &ddl[h.keyword.clone()],
+        gap(h.keyword.end, h.name.start),
+        &ddl[h.name.end..]
+    )
+}
+
+/// `text` without the `GO` lines around it: those are for the client.
+fn strip_go(text: &str) -> &str {
+    let go = |l: &str| {
+        l.trim()
+            .trim_end_matches(';')
+            .trim_end()
+            .eq_ignore_ascii_case("GO")
+    };
+    let mut s = text.trim();
+    while let Some(l) = s.lines().next_back().filter(|l| go(l)) {
+        s = s[..s.len() - l.len()].trim_end();
+    }
+    while let Some(l) = s.lines().next().filter(|l| go(l)) {
+        s = s[l.len()..].trim_start();
+    }
+    s
+}
+
 fn strip_prefix_ci<'a>(s: &'a str, p: &str) -> Option<&'a str> {
     (s.len() >= p.len() && s.is_char_boundary(p.len()) && s[..p.len()].eq_ignore_ascii_case(p))
         .then(|| &s[p.len()..])
@@ -415,8 +543,21 @@ pub fn save_plan(
     name: &str,
     text: &str,
 ) -> SavePlan {
+    if d == Dialect::Mssql {
+        // None of the other engines' endings: `//` or `$$` can be code here.
+        let s = strip_go(text);
+        let s = match mssql_head(s) {
+            Some(h) if h.create => format!("{}ALTER{}", &s[..h.verb.start], &s[h.verb.end..]),
+            _ => s.to_string(),
+        };
+        return SavePlan {
+            statements: vec![s],
+            atomic: true,
+        };
+    }
     let body = strip_client_syntax(text);
     match d {
+        Dialect::Mssql => unreachable!("returned above"),
         Dialect::Oracle => {
             let i = skip_blank(&body, 0);
             let s = if unit_keyword(&body).is_some() {
@@ -971,6 +1112,52 @@ mod tests {
         );
         let f = "CREATE OR REPLACE FUNCTION public.f()\n RETURNS integer\n LANGUAGE sql\nAS $function$select 1$function$\n";
         assert_eq!(postgres_source(f, Function), f);
+    }
+
+    #[test]
+    fn sql_server_source_alters_the_object_it_was_read_from() {
+        let src = |ddl: &str| mssql_source(ddl, "dbo", "p]x");
+        // Without a schema, and after sp_rename.
+        assert_eq!(
+            src("-- by me\r\nCREATE   PROC old @a int AS SELECT 1"),
+            "-- by me\r\nALTER PROC [dbo].[p]]x] @a int AS SELECT 1"
+        );
+        assert_eq!(
+            src("CREATE PROCEDURE [sales].[p]]x]\nAS SELECT 1"),
+            "ALTER PROCEDURE [dbo].[p]]x]\nAS SELECT 1"
+        );
+        // Its own name stays as written.
+        assert_eq!(
+            src("create or alter function DBO . [P]]X] () returns int as begin return 1 end"),
+            "ALTER function DBO . [P]]X] () returns int as begin return 1 end"
+        );
+        assert_eq!(
+            src("CREATE /* keep */ TRIGGER \"dbo\".\"p]x\" ON t AFTER INSERT AS RETURN"),
+            "ALTER /* keep */ TRIGGER \"dbo\".\"p]x\" ON t AFTER INSERT AS RETURN"
+        );
+        for other in ["CREATE VIEW v AS SELECT 1", "", "CREATE", "ALTER PROC [x"] {
+            assert_eq!(src(other), other);
+        }
+    }
+
+    #[test]
+    fn sql_server_saves_with_alter_and_without_go() {
+        let plan = |text: &str| {
+            let p = save_plan(Dialect::Mssql, false, "dbo", Procedure, "p", text);
+            assert!(p.atomic && p.statements.len() == 1);
+            p.statements[0].clone()
+        };
+        let body = "PROCEDURE dbo.p AS SELECT 1 -- $$";
+        assert_eq!(
+            plan(&format!("CREATE {body}\nGO\ngo;\n")),
+            format!("ALTER {body}")
+        );
+        assert_eq!(
+            plan(&format!("GO\n-- c\nALTER {body}")),
+            format!("-- c\nALTER {body}")
+        );
+        let both = format!("CREATE OR ALTER {body}");
+        assert_eq!(plan(&both), both);
     }
 
     #[test]
