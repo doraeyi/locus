@@ -505,13 +505,15 @@ fn has_delimiter(sql: &str) -> bool {
     })
 }
 
-/// An Oracle script of several statements that compiles a PL/SQL unit. Sent one by one,
-/// each unit's compile errors are read.
+/// An Oracle script of several statements with a PL/SQL unit or an anonymous block. Sent one
+/// by one, no `;` or `/` line inside or between them is taken for something else, and each
+/// unit's compile errors are read.
 fn has_oracle_units(stmts: &[String]) -> bool {
     stmts.len() > 1
-        && stmts
-            .iter()
-            .any(|s| !locus_core::query::types::routine::oracle_units(s).is_empty())
+        && stmts.iter().any(|s| {
+            locus_core::query::types::is_anonymous_block(s)
+                || !locus_core::query::types::routine::oracle_units(s).is_empty()
+        })
 }
 
 /// `locus_core::query::types::statement_at`.

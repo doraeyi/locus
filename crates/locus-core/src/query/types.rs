@@ -8,6 +8,7 @@ pub use db_core::format::{FormatOptions, format_sql};
 pub use db_core::routine;
 pub use db_core::routine::{CompileError, Part};
 pub use db_core::sql::{
-    SqlDialect, count_wrapper, select_body, single_table, split_statements, statement_at,
+    SqlDialect, count_wrapper, is_anonymous_block, select_body, single_table, split_statements,
+    statement_at,
 };
 pub use db_core::tabname::{dedupe, elide, result_name};

@@ -152,7 +152,8 @@ pub enum QueryEvent {
     Affected {
         rows: u64,
     },
-    /// Text the server printed (SQL Server `PRINT`). `before`: it belongs to the next
+    /// Text the server printed (SQL Server `PRINT`, PostgreSQL `RAISE NOTICE`, Oracle
+    /// `DBMS_OUTPUT`). `before`: it belongs to the next
     /// `Columns` / `Affected`, else to the last one.
     Notice {
         text: String,

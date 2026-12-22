@@ -80,8 +80,8 @@ impl QueryTab {
             locus_log::truncate_for_log(&sql, 500)
         );
         self.txn.run = None;
-        // The sidecar takes an Oracle script with a PL/SQL unit for one statement: units
-        // separated by `/` lines would all be stored in the first one.
+        // The sidecar takes an Oracle script with a PL/SQL unit or block for one statement:
+        // units separated by `/` lines would all be stored in the first one.
         let units = conn.kind == locus_core::connection::store::DbKind::Oracle
             && has_oracle_units(&self.trace.stmts);
         let parts =

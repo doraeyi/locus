@@ -113,6 +113,8 @@ pub struct Got {
     /// Rows per result set as text cells (None = NULL).
     pub sets: Vec<Vec<Vec<Option<String>>>>,
     pub affected: Vec<u64>,
+    /// What the server said: the results before it (sets + affected), `before`, the text.
+    pub notices: Vec<(usize, bool, String)>,
     pub outcome: Outcome,
     pub session: u64,
 }
@@ -122,6 +124,7 @@ pub async fn collect(h: &mut QueryHandle) -> Got {
         columns: vec![],
         sets: vec![],
         affected: vec![],
+        notices: vec![],
         outcome: Outcome::Cancelled,
         session: 0,
     };
@@ -150,7 +153,10 @@ pub async fn collect(h: &mut QueryHandle) -> Got {
                 }
             }
             Some(QueryEvent::Affected { rows }) => g.affected.push(rows),
-            Some(QueryEvent::Notice { .. }) => {}
+            Some(QueryEvent::Notice { text, before }) => {
+                let at = g.sets.len() + g.affected.len();
+                g.notices.push((at, before, text));
+            }
             Some(QueryEvent::Finished(o)) => {
                 g.outcome = o;
                 return g;

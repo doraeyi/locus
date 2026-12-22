@@ -37,6 +37,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
+use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::{IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{CancelToken, Client, Config, SimpleQueryMessage};
 
@@ -49,6 +50,10 @@ const POOL_MAX: usize = 8;
 /// Rows already read are sent after this long without a new row, so the end
 /// of a result set never waits for the next statement of a script.
 const PARTIAL_FLUSH: Duration = Duration::from_millis(50);
+
+/// Notices kept while the consumer does not read (a paused result); more are dropped, so a
+/// loop that raises without end cannot fill the memory.
+const MAX_PENDING_NOTICES: usize = 10_000;
 
 pub struct PgDriver {
     inner: Arc<Inner>,
@@ -79,6 +84,42 @@ pub(crate) struct PgConn {
     client: Client,
     pid: u32,
     cancel: CancelToken,
+    notices: Arc<Notices>,
+}
+
+/// What the server said on one connection (`RAISE NOTICE`, warnings) and no statement has
+/// taken yet. The connection task puts a notice here before it hands on what follows it, so
+/// a statement that has its end also has its notices.
+#[derive(Default)]
+struct Notices {
+    pending: Mutex<Vec<String>>,
+    wake: tokio::sync::Notify,
+}
+
+impl Notices {
+    fn push(&self, n: &tokio_postgres::error::DbError) {
+        let mut p = self.pending.lock();
+        if p.len() < MAX_PENDING_NOTICES {
+            p.push(notice_text(n));
+        }
+        drop(p);
+        self.wake.notify_one();
+    }
+
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.pending.lock())
+    }
+}
+
+/// The way psql prints it: `NOTICE:  text`, then the detail and the hint.
+fn notice_text(n: &tokio_postgres::error::DbError) -> String {
+    let mut s = format!("{}:  {}", n.severity(), n.message());
+    for (name, v) in [("DETAIL", n.detail()), ("HINT", n.hint())] {
+        if let Some(v) = v {
+            s.push_str(&format!("\n{name}:  {v}"));
+        }
+    }
+    s
 }
 
 impl PgConn {
@@ -175,13 +216,20 @@ fn make_config(opts: &ConnectOptions) -> Config {
 
 impl Inner {
     async fn connect_one(&self) -> Result<PgConn, DbError> {
-        let (client, connection) = self
+        let (client, mut connection) = self
             .cfg
             .connect(self.tls.clone())
             .await
             .map_err(|e| map_error(&e, true))?;
+        let notices = Arc::new(Notices::default());
+        let heard = notices.clone();
         self.rt.spawn(async move {
-            let _ = connection.await;
+            // Ends when the client is dropped or the connection fails.
+            while let Some(Ok(m)) = std::future::poll_fn(|cx| connection.poll_message(cx)).await {
+                if let tokio_postgres::AsyncMessage::Notice(n) = m {
+                    heard.push(&n);
+                }
+            }
         });
         let cancel = client.cancel_token();
         let pid = backend_pid(&client)
@@ -191,6 +239,7 @@ impl Inner {
             client,
             pid,
             cancel,
+            notices,
         })
     }
 
@@ -364,6 +413,35 @@ fn stop_outcome(ctl: &Ctl) -> Outcome {
     }
 }
 
+/// Sends one cancel request and waits until the server has acted on it, which it shows by
+/// closing the connection (as libpq does). `CancelToken::cancel_query` does not wait: the
+/// cancel could then hit the next statement, such as the `ROLLBACK` after it.
+async fn send_cancel(
+    token: &CancelToken,
+    cfg: &Config,
+    mut tls: MakeTlsConnector,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let Some(tokio_postgres::config::Host::Tcp(host)) = cfg.get_hosts().first() else {
+        return Err("no host".into());
+    };
+    let port = cfg.get_ports().first().copied().unwrap_or(5432);
+    let work = async {
+        let mut tcp = tokio::net::TcpStream::connect((host.as_str(), port)).await?;
+        // `cancel_query_raw` keeps its stream, so it gets one end of a pipe; the copy goes on
+        // until the server has closed too. It may close with a last TLS message nobody
+        // reads any more: an error of the copy means nothing.
+        let (near, mut far) = tokio::io::duplex(8192);
+        let tls = MakeTlsConnect::<tokio::io::DuplexStream>::make_tls_connect(&mut tls, host)?;
+        let (sent, _) = tokio::join!(
+            token.cancel_query_raw(near, tls),
+            tokio::io::copy_bidirectional(&mut far, &mut tcp),
+        );
+        sent?;
+        Ok(())
+    };
+    tokio::time::timeout(CONNECT_TIMEOUT, work).await?
+}
+
 /// Sends cancel requests until told to finish.
 struct Canceller {
     done: oneshot::Sender<()>,
@@ -371,11 +449,11 @@ struct Canceller {
 }
 
 impl Canceller {
-    fn start(token: CancelToken, tls: MakeTlsConnector) -> Self {
+    fn start(token: CancelToken, cfg: Config, tls: MakeTlsConnector) -> Self {
         let (done, mut done_rx) = oneshot::channel::<()>();
         let task = tokio::spawn(async move {
             loop {
-                let _ = token.cancel_query(tls.clone()).await;
+                let _ = send_cancel(&token, &cfg, tls.clone()).await;
                 tokio::select! {
                     _ = &mut done_rx => break,
                     _ = tokio::time::sleep(CANCEL_RETRY) => {}
@@ -526,7 +604,11 @@ async fn drive(
         tokio::select! {
             r = &mut work => break r,
             _ = stopped(&mut stop_rx), if canceller.is_none() => {
-                canceller = Some(Canceller::start(token.clone(), inner.tls.clone()));
+                canceller = Some(Canceller::start(
+                    token.clone(),
+                    inner.cfg.clone(),
+                    inner.tls.clone(),
+                ));
             }
             _ = &mut timer, if !timer_done && canceller.is_none() => {
                 timer_done = true;
@@ -678,6 +760,20 @@ impl ToSql for Bind<'_> {
     to_sql_checked!();
 }
 
+/// Passes on what the server said so far. `before`: the statement has no result yet.
+async fn send_notices(
+    conn: &PgConn,
+    before: bool,
+    sink: &db_core::EventSink,
+    ctl: &Ctl,
+    stop: &mut watch::Receiver<bool>,
+) -> Result<(), ()> {
+    for text in conn.notices.take() {
+        send(sink, ctl, stop, QueryEvent::Notice { text, before }).await?;
+    }
+    Ok(())
+}
+
 async fn one_statement(
     inner: &Arc<Inner>,
     conn: &PgConn,
@@ -689,6 +785,10 @@ async fn one_statement(
     stop: &mut watch::Receiver<bool>,
 ) -> Result<u64, StreamErr> {
     let prepared = conn.client.prepare(sql).await?;
+    if params.is_empty() || !prepared.columns().is_empty() {
+        // The statement is parsed again below, and the parser says the same again.
+        conn.notices.take();
+    }
     let columns = prepared.columns();
     let ncols = columns.len();
     let mut metas = Vec::new();
@@ -701,7 +801,11 @@ async fn one_statement(
             let n = conn
                 .client
                 .execute_raw(&prepared, params.iter().map(Bind))
-                .await?;
+                .await;
+            if send_notices(conn, true, sink, ctl, stop).await.is_err() {
+                return Err(StreamErr::Stopped);
+            }
+            let n = n?;
             return match send(sink, ctl, stop, QueryEvent::Affected { rows: n }).await {
                 Ok(()) => Ok(0),
                 Err(()) => Err(StreamErr::Stopped),
@@ -739,7 +843,7 @@ async fn one_statement(
         };
     }
     let _ = metas;
-    pump(items, ncols, &bytea, batch_rows, sink, ctl, stop).await
+    pump(conn, items, ncols, &bytea, batch_rows, sink, ctl, stop).await
 }
 
 async fn drain(mut items: Items) {
@@ -747,6 +851,7 @@ async fn drain(mut items: Items) {
 }
 
 async fn pump(
+    conn: &PgConn,
     mut items: Items,
     ncols: usize,
     bytea: &[bool],
@@ -757,24 +862,43 @@ async fn pump(
 ) -> Result<u64, StreamErr> {
     let mut builder = BatchBuilder::new(ncols);
     let mut total = 0u64;
+    // Without a result set the statement's one event comes at its end.
+    let before = ncols == 0;
     loop {
-        // Wait for the next message; a slow server flushes the partial batch.
+        // Wait for the next message; a slow server flushes the partial batch, and what it
+        // says is passed on at once (a long procedure reports its progress that way).
         let msg = loop {
-            if builder.rows() > 0 {
-                tokio::select! {
-                    m = items.next() => break m,
-                    _ = tokio::time::sleep(PARTIAL_FLUSH) => {
-                        let batch: Batch = builder.finish();
-                        if send(sink, ctl, stop, QueryEvent::Batch(batch)).await.is_err() {
-                            drain(items).await;
-                            return Err(StreamErr::Stopped);
-                        }
+            let partial = async {
+                if builder.rows() > 0 {
+                    tokio::time::sleep(PARTIAL_FLUSH).await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            };
+            tokio::select! {
+            biased;
+            m = items.next() => break m,
+            _ = conn.notices.wake.notified() => {
+                if send_notices(conn, before, sink, ctl, stop).await.is_err() {
+                    drain(items).await;
+                    return Err(StreamErr::Stopped);
+                }
+            }
+            _ = partial => {
+                    let batch: Batch = builder.finish();
+                    if send(sink, ctl, stop, QueryEvent::Batch(batch)).await.is_err() {
+                        drain(items).await;
+                        return Err(StreamErr::Stopped);
                     }
                 }
-            } else {
-                break items.next().await;
             }
         };
+        if !matches!(msg, Some(Ok(Item::Row(_))))
+            && send_notices(conn, before, sink, ctl, stop).await.is_err()
+        {
+            drain(items).await;
+            return Err(StreamErr::Stopped);
+        }
         match msg {
             None => break,
             Some(Err(e)) => {
@@ -1046,7 +1170,7 @@ impl Drop for PgSession {
         self.inner.rt.spawn(async move {
             // A statement that is still running is cancelled first, then the
             // connection is closed (rollback on the server).
-            let canceller = Canceller::start(cancel, inner.tls.clone());
+            let canceller = Canceller::start(cancel, inner.cfg.clone(), inner.tls.clone());
             let taken = conn.lock().await.take();
             canceller.finish().await;
             drop(taken);

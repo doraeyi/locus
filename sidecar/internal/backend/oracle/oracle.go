@@ -37,6 +37,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	go_ora "github.com/sijms/go-ora/v2"
 	"github.com/sijms/go-ora/v2/network"
@@ -48,6 +49,8 @@ import (
 type db struct {
 	pool    *sql.DB
 	version string
+	// noOutput: the user may not run DBMS_OUTPUT, so it is not asked again.
+	noOutput atomic.Bool
 }
 
 // URL builds the go-ora connection URL for a config. Exported for tests.
@@ -70,7 +73,7 @@ func Open(ctx context.Context, cfg backend.Config) (backend.Backend, error) {
 	if cfg.Database == "" {
 		return nil, errors.New("SIDECAR_DATABASE must hold the Oracle service name")
 	}
-	d := &db{pool: sql.OpenDB(go_ora.NewConnector(URL(cfg)))}
+	d := &db{pool: sql.OpenDB(connector{go_ora.NewConnector(URL(cfg))})}
 	var one int
 	if err := d.pool.QueryRowContext(ctx, "SELECT 1 FROM DUAL").Scan(&one); err != nil {
 		d.Close()
@@ -93,7 +96,7 @@ func (d *db) Acquire(ctx context.Context) (backend.Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &session{c: c}, nil
+	return &session{db: d, c: c}, nil
 }
 
 // KillQuery does nothing: the driver breaks the statement on context
@@ -150,8 +153,14 @@ func isTLS(err error) bool {
 // session with a transaction open discards the connection, so the server
 // rolls the transaction back.
 type session struct {
+	db *db
 	c  *sql.Conn
 	tx *sql.Tx
+	// unread: a statement ran whose DBMS_OUTPUT was not read; the next one
+	// must not show it as its own.
+	unread bool
+	// broken: reading the output failed halfway, the connection is not reused.
+	broken bool
 }
 
 // TxVerb is the transaction-control meaning of one statement: "begin",
@@ -247,7 +256,10 @@ func (s *session) Close(discard bool) {
 		discard = true // never pool a connection with an open transaction
 		s.tx = nil
 	}
-	if discard {
+	if s.unread && !discard {
+		s.output(context.Background(), nil)
+	}
+	if discard || s.broken {
 		_ = s.c.Raw(func(any) error { return driver.ErrBadConn })
 	}
 	_ = s.c.Close()
@@ -262,6 +274,8 @@ type results struct {
 	stmts    []string
 	args     []any
 	next     int
+	notice   func(before bool, text string)
+	report   bool // the running statement's output is passed on
 	cur      *sql.Rows
 	cols     []proto.Column
 	types    []string
@@ -275,6 +289,8 @@ type results struct {
 func (r *results) Columns() []proto.Column { return r.cols }
 func (r *results) Affected() uint64        { return r.affected }
 func (r *results) Err() error              { return r.err }
+
+func (r *results) OnNotice(f func(before bool, text string)) { r.notice = f }
 
 func (r *results) Close() error {
 	if r.cur != nil {
@@ -293,6 +309,7 @@ func (r *results) NextResult() bool {
 	if r.cur != nil {
 		r.cur.Close()
 		r.cur = nil
+		r.printed(false)
 	}
 	if r.next >= len(r.stmts) {
 		return false
@@ -306,11 +323,21 @@ func (r *results) NextResult() bool {
 		}
 		return true
 	}
+	prints := canPrint(stmt)
+	// With bound values only calls are read: the others are the host's own
+	// (grid edits, imports, catalog), where a second round trip each is slow.
+	r.report = prints && r.notice != nil && (len(r.args) == 0 || isCall(stmt))
+	if r.report && r.sess.unread {
+		r.sess.output(r.ctx, nil)
+	}
+	if prints {
+		r.sess.unread = true
+	}
 	conn := r.sess.runner()
 	if IsQuery(stmt) {
 		rows, err := conn.QueryContext(r.ctx, stmt, r.args...)
 		if err != nil {
-			r.err = err
+			r.failed(err, true)
 			return false
 		}
 		r.cur = rows
@@ -319,9 +346,10 @@ func (r *results) NextResult() bool {
 	}
 	res, err := conn.ExecContext(r.ctx, stmt, r.args...)
 	if err != nil {
-		r.err = err
+		r.failed(err, true)
 		return false
 	}
+	r.printed(true)
 	if n, err := res.RowsAffected(); err == nil && n > 0 {
 		r.affected = uint64(n)
 	}
@@ -363,7 +391,7 @@ func (r *results) Next() bool {
 		return true
 	}
 	if err := r.cur.Err(); err != nil {
-		r.err = err
+		r.failed(err, false)
 	}
 	return false
 }

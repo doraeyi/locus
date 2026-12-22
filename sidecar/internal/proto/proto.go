@@ -35,7 +35,7 @@ const (
 	TypeCancelled byte = 15
 	// TypeAffected: a statement without a result set finished. u64 rows.
 	TypeAffected byte = 16
-	// TypeNotice: text the server printed (SQL Server PRINT). u8 before, text.
+	// TypeNotice: text the server printed (SQL Server PRINT, Oracle DBMS_OUTPUT). u8 before, text.
 	TypeNotice byte = 17
 	TypeReady  byte = 20
 	// TypeHello is the first frame, sent before anything else (also before

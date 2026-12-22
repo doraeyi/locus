@@ -4,6 +4,8 @@ use crate::query::tab::{Message, ResultTab};
 
 /// Printed texts kept per run: a loop can print without end.
 const MAX_NOTICES: usize = 1000;
+/// Bytes kept of one printed text (Oracle's longest line is 32,767).
+const MAX_NOTICE_LEN: usize = 32 * 1024;
 
 #[derive(Default)]
 pub struct RunOutput {
@@ -24,10 +26,14 @@ pub struct RunOutput {
 impl RunOutput {
     /// `open`: a result set is still streaming, so its message is not in the list yet.
     /// `before`: the text belongs to the statement after that one.
-    pub(crate) fn push_notice(&mut self, text: String, before: bool, open: bool) {
+    pub(crate) fn push_notice(&mut self, mut text: String, before: bool, open: bool) {
         if self.notices.len() >= MAX_NOTICES {
             self.notices_dropped += 1;
             return;
+        }
+        if text.len() > MAX_NOTICE_LEN {
+            text.truncate(text.floor_char_boundary(MAX_NOTICE_LEN));
+            text.push('…');
         }
         let next = self.messages.len() + usize::from(open);
         let at = if before { next } else { next.saturating_sub(1) };

@@ -595,3 +595,69 @@ async fn join_columns_keep_their_own_table_origin() {
         vec![vec![Some("35".into()), Some("Bobby".into())]]
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn notices_arrive_with_their_statement() {
+    let d = live!();
+    let g = ok(
+        &d,
+        "DO $$ BEGIN RAISE NOTICE '學生 %', 1; RAISE WARNING 'w' USING HINT = 'h', DETAIL = 'd'; END $$; \
+         SELECT 1; DROP TABLE IF EXISTS dbw_no_such_table; ROLLBACK",
+    )
+    .await;
+    let said: Vec<_> = g.notices.iter().map(|(a, b, t)| (*a, *b, &t[..])).collect();
+    assert_eq!(
+        said,
+        [
+            (0, true, "NOTICE:  學生 1"),
+            (0, true, "WARNING:  w\nDETAIL:  d\nHINT:  h"),
+            (
+                2,
+                true,
+                "NOTICE:  table \"dbw_no_such_table\" does not exist, skipping"
+            ),
+            (3, true, "WARNING:  there is no transaction in progress"),
+        ]
+    );
+    assert_eq!((g.sets.len(), g.affected.len()), (1, 3));
+
+    // Said once, although the statement is parsed twice; and under the result it belongs to.
+    let long = "a".repeat(70);
+    let g = ok(&d, &format!("SELECT 1 AS {long}")).await;
+    assert_eq!(g.notices.len(), 1, "{:?}", g.notices);
+    assert_eq!((g.notices[0].0, g.notices[0].1), (1, false));
+
+    // Before an error, and nothing is left for the next statement.
+    let g = run(
+        &d,
+        "DO $$ BEGIN RAISE NOTICE 'so far'; RAISE EXCEPTION 'x'; END $$",
+    )
+    .await;
+    assert!(matches!(g.outcome, Outcome::Failed(_)));
+    assert_eq!(g.notices, [(0, true, "NOTICE:  so far".to_string())]);
+    assert!(ok(&d, "SELECT 1").await.notices.is_empty());
+
+    // Progress of a running statement arrives while it runs.
+    let mut h = d.query(
+        "DO $$ BEGIN RAISE NOTICE 'go'; PERFORM pg_sleep(3); END $$".into(),
+        opts(),
+    );
+    let t = std::time::Instant::now();
+    while let Some(ev) = h.next().await {
+        if matches!(ev, db_core::QueryEvent::Notice { .. }) {
+            break;
+        }
+    }
+    assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+    h.cancel();
+    drain(&mut h).await;
+
+    // A flood does not hang or run away.
+    let g = ok(
+        &d,
+        "DO $$ BEGIN FOR i IN 1..50000 LOOP RAISE NOTICE '%', i; END LOOP; END $$",
+    )
+    .await;
+    assert!(g.notices.len() >= 1000, "{}", g.notices.len());
+    assert_eq!(g.notices[999].2, "NOTICE:  1000");
+}

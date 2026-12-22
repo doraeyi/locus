@@ -132,6 +132,15 @@ fn a_valid_script_of_units_succeeds(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn anonymous_blocks_run_one_by_one(cx: &mut TestAppContext) {
+    let a = "BEGIN\n x;\n y;\nEND;";
+    let b = "DECLARE\n v NUMBER;\nBEGIN\n z;\nEND;";
+    let (sent, phase, errors) = run(cx, &format!("{a}\n/\nSELECT 1 FROM DUAL;\n{b}\n/\n"));
+    assert_eq!(sent, [a, "SELECT 1 FROM DUAL", b]);
+    assert_eq!((phase, errors), (Phase::Done, vec![false; 3]));
+}
+
+#[gpui_kit::test]
 fn plain_scripts_and_single_units_are_sent_whole(cx: &mut TestAppContext) {
     let (sent, phase, _) = run(cx, "DELETE FROM a; DELETE FROM b");
     assert_eq!(
@@ -208,6 +217,11 @@ fn printed_text_is_kept_per_statement_and_capped() {
     o.push_notice("e".into(), true, false);
     assert_eq!(o.notice_text(0).as_deref(), Some("a\nb"));
     assert_eq!(o.notice_text(1).as_deref(), Some("c\nd\ne"));
+    let mut long = RunOutput::default();
+    long.messages.push(msg(0));
+    long.push_notice("學".repeat(20_000), false, false);
+    let kept = long.notice_text(0).unwrap();
+    assert!(kept.len() < 33_000 && kept.ends_with("學…"));
     for _ in 0..2000 {
         o.push_notice("x".into(), true, false);
     }

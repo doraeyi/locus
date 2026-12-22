@@ -23,6 +23,9 @@ use std::ops::Range;
 /// after it ends the statement as usual. A line holding only `/` is never a
 /// statement itself.
 ///
+/// A block that opens with `BEGIN` (PL/SQL, T-SQL; not `BEGIN;` or `BEGIN TRANSACTION`)
+/// runs to the `;` after its own `END`, which is part of the range: Oracle wants it.
+///
 /// SQL Server: a line holding only `GO` ends a statement and is not returned, as
 /// the batch separator of SSMS and sqlcmd. `GO 5` runs the batch before it five
 /// times: the ranges of its statements are returned that many times, in order.
@@ -53,6 +56,10 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
     let mut armed = false;
     let mut body = false;
     let mut dollar = false;
+    // The chunk is a `BEGIN .. END` block; `depth` counts what its `END`s still close.
+    let mut block = false;
+    let mut depth = 0usize;
+    let mut after_end = false;
 
     fn emit(sql: &str, start: usize, end: usize, out: &mut Vec<Range<usize>>) {
         let len = sql[start..end].trim_end().len();
@@ -79,7 +86,7 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
             }
             start = None;
             has_code = false;
-            (armed, body, dollar) = (false, false, false);
+            (armed, body, dollar, block) = (false, false, false, false);
             match go {
                 Some((count, len)) => {
                     let end = out.len();
@@ -100,12 +107,18 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
                 i += 1;
                 continue;
             }
+            if block && depth > 0 {
+                i += 1;
+                after_end = false;
+                continue;
+            }
             if has_code {
-                emit(sql, start.unwrap_or(i), i, &mut out);
+                let end = if block { i + 1 } else { i };
+                emit(sql, start.unwrap_or(i), end, &mut out);
             }
             start = None;
             has_code = false;
-            (armed, body, dollar) = (false, false, false);
+            (armed, body, dollar, block) = (false, false, false, false);
             i += delim.len();
             continue;
         }
@@ -171,6 +184,24 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
                 }
                 if !has_code && delim == ";" {
                     armed = routine_head(sql, i);
+                    block = opens_block(&sql[i..]);
+                    (depth, after_end) = (0, false);
+                }
+                if block {
+                    let w = &sql[i..j];
+                    let is = |k: &str| w.eq_ignore_ascii_case(k);
+                    if (is("BEGIN") && opens_block(&sql[i..])) || (is("CASE") && !after_end) {
+                        depth += 1;
+                    }
+                    after_end = is("END");
+                    // `END IF`, `END LOOP`: what they close is not counted.
+                    if after_end
+                        && !["IF", "LOOP", "WHILE", "REPEAT", "FOR"]
+                            .iter()
+                            .any(|k| next_word(&sql[j..]).0.eq_ignore_ascii_case(k))
+                    {
+                        depth = depth.saturating_sub(1);
+                    }
                 }
                 if armed && !body {
                     let w = &sql[i..j];
@@ -194,6 +225,51 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
         emit(sql, start.unwrap_or(0), n, &mut out);
     }
     out
+}
+
+/// The word `sql` starts with, after blanks and comments, and what follows it. Empty when
+/// something else comes first.
+fn next_word(sql: &str) -> (&str, &str) {
+    let mut s = sql.trim_start();
+    loop {
+        let end = if s.starts_with("--") {
+            line_comment_end(s, 0)
+        } else if s.starts_with("/*") {
+            s.find("*/").map_or(s.len(), |p| p + 2)
+        } else {
+            break;
+        };
+        s = s[end..].trim_start();
+    }
+    let b = s.as_bytes();
+    let len = match b.first() {
+        Some(&c) if is_word_start(c) => b.iter().take_while(|&&c| is_word_byte(c)).count(),
+        _ => 0,
+    };
+    s.split_at(len)
+}
+
+/// `sql` opens with `BEGIN` as the start of a block, not of a transaction (`BEGIN;`,
+/// `BEGIN TRAN`, `BEGIN ISOLATION LEVEL ..`, SQLite's `BEGIN IMMEDIATE`).
+fn opens_block(sql: &str) -> bool {
+    let (w, rest) = next_word(sql);
+    if !w.eq_ignore_ascii_case("BEGIN") {
+        return false;
+    }
+    let (w, after) = next_word(rest);
+    match w.to_ascii_uppercase().as_str() {
+        "" => !after.is_empty() && !after.starts_with(';'),
+        "TRANSACTION" | "TRAN" | "WORK" | "ISOLATION" | "READ" | "DEFERRED" | "DEFERRABLE"
+        | "IMMEDIATE" | "EXCLUSIVE" | "CONCURRENT" | "DISTRIBUTED" => false,
+        // MariaDB's `BEGIN NOT ATOMIC` is a block, PostgreSQL's `BEGIN NOT DEFERRABLE` is not.
+        "NOT" => next_word(after).0.eq_ignore_ascii_case("ATOMIC"),
+        _ => true,
+    }
+}
+
+/// One statement that is an anonymous PL/SQL block (`BEGIN ..` or `DECLARE ..`).
+pub fn is_anonymous_block(stmt: &str) -> bool {
+    next_word(stmt).0.eq_ignore_ascii_case("DECLARE") || opens_block(stmt)
 }
 
 /// `DELIMITER` at `i`, preceded on its line only by blanks, followed by a blank.
@@ -1050,6 +1126,51 @@ mod tests {
             parts("select 4\n/ 2 from dual; select 5"),
             ["select 4\n/ 2 from dual", "select 5"]
         );
+    }
+
+    #[test]
+    fn begin_blocks_are_one_statement() {
+        let a =
+            "BEGIN\n  p('a;b');\n  IF x THEN y; END IF;\n  FOR i IN 1..2 LOOP z; END LOOP;\nEND;";
+        let b = "-- note\nbegin -- why\n  v := CASE WHEN x THEN 1 ELSE 2 END;\n  CASE v WHEN 1 THEN y; END CASE;\n  BEGIN z; EXCEPTION WHEN OTHERS THEN NULL; END inner;\nend;";
+        // With and without the `/` line.
+        assert_eq!(parts(&format!("{a}\n/\n{b}\n/\n")), [a, b]);
+        assert_eq!(
+            parts(&format!("select 1; {a}\n{b} select 2; select 3")),
+            ["select 1", a, b, "select 2", "select 3"]
+        );
+        assert_eq!(parts("BEGIN :x := 1; y; END;"), ["BEGIN :x := 1; y; END;"]);
+        // The statement under the cursor is the whole block.
+        assert_eq!(statement_at(a, 20), Some(0..a.len()));
+        // Unfinished: to the end.
+        assert_eq!(parts("BEGIN x; y;"), ["BEGIN x; y;"]);
+        // T-SQL, with a transaction inside.
+        let t = "BEGIN TRY BEGIN TRAN; UPDATE t SET a = 1; COMMIT; END TRY BEGIN CATCH ROLLBACK; END CATCH;";
+        assert_eq!(parts(&format!("{t} SELECT 1")), [t, "SELECT 1"]);
+        assert!(is_anonymous_block(b) && is_anonymous_block("DECLARE x int; BEGIN x; END;"));
+        assert!(!is_anonymous_block("BEGIN") && !is_anonymous_block("select 1"));
+    }
+
+    #[test]
+    fn begin_of_a_transaction_splits_as_usual() {
+        for begin in [
+            "BEGIN",
+            "begin transaction",
+            "BEGIN TRAN x",
+            "BEGIN WORK",
+            "BEGIN /* c */",
+            "BEGIN IMMEDIATE",
+            "BEGIN ISOLATION LEVEL SERIALIZABLE",
+            "BEGIN READ ONLY",
+            "BEGIN NOT DEFERRABLE",
+        ] {
+            assert_eq!(
+                parts(&format!("{begin}; delete from t; COMMIT; END; select 1")),
+                [begin, "delete from t", "COMMIT", "END", "select 1"]
+            );
+        }
+        let m = "BEGIN NOT ATOMIC select 1; select 2; END;";
+        assert_eq!(parts(&format!("{m} select 3")), [m, "select 3"]);
     }
 
     #[test]

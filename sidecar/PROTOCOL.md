@@ -161,7 +161,7 @@ about 4.9 s longer.
 | 14 | `error` | `u8 kind`, `u32 code` (server error number, 0 = none), message (rest of the payload) |
 | 15 | `cancelled` | `u32 micros` from the cancel frame until the server-side query was stopped |
 | 16 | `affected` | `u64 rows`: a statement without a result set (INSERT, UPDATE, DDL) finished. Sent instead of `columns` + `batch`. |
-| 17 | `notice` | `u8 before`, text (rest of the payload): what the server printed (SQL Server `PRINT`, `RAISERROR` up to severity 10). `before` = 1: it belongs to the next `columns` / `affected`; 0: to the last one. |
+| 17 | `notice` | `u8 before`, text (rest of the payload): what the server printed (SQL Server `PRINT`, `RAISERROR` up to severity 10; Oracle `DBMS_OUTPUT`, one frame per line). `before` = 1: it belongs to the next `columns` / `affected`; 0: to the last one. |
 
 `nullable`: 0 = NOT NULL, 1 = nullable, 2 = the driver cannot tell.
 
@@ -232,6 +232,10 @@ instead of `cancelled`, because the statement may still be running.
 * `started.session_id` = the session `SID` (`SYS_CONTEXT('USERENV','SID')`, no V$
   privileges needed). The serial number is not carried, because it is only
   needed for `ALTER SYSTEM KILL SESSION`, which is not used.
+* `DBMS_OUTPUT` is enabled on every new connection and read after each statement
+  that can run PL/SQL, also after a failed one. Statements with bound values
+  other than a block or `CALL` (the host's grid edits, imports, catalog reads) are
+  not read; what they printed is discarded before it could show up elsewhere.
 * A script is split on `;` (strings, quoted identifiers, comments, q-quotes
   respected; a trailing `;` is removed because Oracle rejects it). A script
   starting with `BEGIN`, `DECLARE` or `CREATE` is one statement and keeps its
