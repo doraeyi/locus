@@ -1,4 +1,25 @@
 # Changelog
+## 0.8.0-rc.2 (2026-12-22)
+
+### Features
+
+- Settings > About is redesigned: the logo, version with an "up to date" or "update available" badge and the licence sit on top, a support row has a "Star on GitHub" button plus links to the repository and to report an issue, and the release notes of the newest GitHub release are shown in a scrolling card, even offline once they have been loaded once.
+- Unify every button across Locus to one design system: four variants (Primary, Secondary, Ghost, Danger), two heights (28 px default and 24 px compact, square for icon-only buttons) and a single 6 px corner radius shared with inputs, selects and segmented controls. Destructive actions now reserve red fill for the confirming button inside dialogs, labels and icons are centred consistently across bars and rows, loading spinners keep button width stable, and the UI layout tests verify button geometry automatically.
+- Edit the results of a JOIN query: each column is saved to its own table by that table's primary key (columns without their table's key, and expressions, stay read-only and show a lock), and every column of a joined result gets a link button that opens its table at that row
+- Structure tab: an Add column button opens a dialog (name, a type picker with each engine's common types plus PostgreSQL enums and domains, default, allow NULL, a multi-line comment on MySQL / PostgreSQL / Oracle, and position with a column list on MySQL) with a live preview of the ALTER TABLE statement, which runs through the Production gate and reloads the tab. The outdated "Read-only structure" label is gone from the status bar.
+
+#### Structure tab: the Columns list is now editable. Rename columns, change type, NULL, default and comment in place, add a row, mark a column for deletion (with undo) and, on MySQL, move columns up or down. Pending changes are highlighted and applied together after a full SQL preview with warnings for data-losing changes; PostgreSQL, SQL Server and SQLite apply them in one transaction. Edits an engine cannot do (for example changing a column type on SQLite) are disabled with the reason, and closing or refreshing the tab asks before discarding unapplied changes. The Add column dialog is replaced by the "+ Add column" row.
+
+The PostgreSQL type picker now groups common, extension and database types with source tags and displays short PostgreSQL type names.
+
+### Fixes
+
+- Result grid: picking a whole row now clears the active-cell frame, the last column is no longer covered by the vertical scrollbar when scrolled fully right, opening a multi-line value and leaving it no longer marks the cell modified (multi-line values are edited in a multi-line editor that keeps line breaks), and cells with a line break get a small icon (or Shift+Enter) that opens a popup with the whole value, with Copy and Edit.
+- Result grid: dragging the horizontal scrollbar to its end now reaches the end of the last column, which used to stay partly hidden under the right panel
+- Centre the Space dots in the sidebar footer, and give the Space popover a quieter, tighter Delete button
+- SQLite: a Structure tab opened from a query result no longer fails with `unknown database ""`; a table without a schema is read from `main`.
+- The tab rename field in the sidebar is now 24 px high with the 6 px radius and the tab title font size, vertically centred in its tab and as wide as the title, instead of a tiny box.
+
 ## 0.8.0-rc.1 (2026-12-20)
 
 ### Features
