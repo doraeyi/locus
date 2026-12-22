@@ -13,9 +13,7 @@ use gpui_kit::{
 };
 
 /// A dropdown menu for buttons.
-pub(crate) trait DropdownMenu:
-    Styled + Selectable + InteractiveElement + IntoElement + 'static
-{
+pub trait DropdownMenu: Styled + Selectable + InteractiveElement + IntoElement + 'static {
     /// A dropdown menu anchored to the trigger's top-left corner.
     fn dropdown_menu(
         self,
@@ -37,12 +35,12 @@ pub(crate) trait DropdownMenu:
 }
 
 impl DropdownMenu for Button {}
-impl DropdownMenu for crate::shell::btn::Btn {}
+impl DropdownMenu for crate::btn::Btn {}
 
 type Builder = dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu;
 
 #[derive(IntoElement)]
-pub(crate) struct DropdownMenuPopover<T: Selectable + IntoElement + 'static> {
+pub struct DropdownMenuPopover<T: Selectable + IntoElement + 'static> {
     id: ElementId,
     anchor: Anchor,
     trigger: T,

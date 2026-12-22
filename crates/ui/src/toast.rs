@@ -2,13 +2,20 @@
 //! which looks off on a one-line message, so the app draws its own: bottom-right, the
 //! close button centred on the row. `show` works from any context; `ToastHost` is
 //! rendered once by `Locus`.
-use super::scale::*;
-use super::*;
+use crate::btn;
+use crate::scale::*;
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext as _, BoxShadow, Context, Entity, Global, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Window, div, point, px,
+};
+use std::time::Duration;
 
 const LIFETIME: Duration = Duration::from_secs(4);
 const MAX: usize = 4;
 
-pub(crate) struct ToastHost {
+/// The toasts of one window; render it once.
+pub struct ToastHost {
     items: Vec<(u64, String)>,
     next: u64,
 }
@@ -16,7 +23,8 @@ pub(crate) struct ToastHost {
 struct HostGlobal(Entity<ToastHost>);
 impl Global for HostGlobal {}
 
-pub(crate) fn init(cx: &mut App) -> Entity<ToastHost> {
+/// Makes a host and shows toasts in it.
+pub fn init(cx: &mut App) -> Entity<ToastHost> {
     let host = cx.new(|_| ToastHost {
         items: Vec::new(),
         next: 0,
@@ -26,12 +34,12 @@ pub(crate) fn init(cx: &mut App) -> Entity<ToastHost> {
 }
 
 /// Toasts appear in the window that is used (each window has its own host).
-pub(crate) fn use_host(host: &Entity<ToastHost>, cx: &mut App) {
+pub fn use_host(host: &Entity<ToastHost>, cx: &mut App) {
     cx.set_global(HostGlobal(host.clone()));
 }
 
 /// Shows `text` for a few seconds.
-pub(crate) fn show(text: impl Into<String>, cx: &mut App) {
+pub fn show(text: impl Into<String>, cx: &mut App) {
     let Some(host) = cx.try_global::<HostGlobal>().map(|g| g.0.clone()) else {
         return;
     };
@@ -40,7 +48,7 @@ pub(crate) fn show(text: impl Into<String>, cx: &mut App) {
 }
 
 /// Like `show`, but a given `key` only once per run (a failing save would otherwise repeat on every change).
-pub(crate) fn show_once(key: &'static str, text: impl Into<String>, cx: &mut App) {
+pub fn show_once(key: &'static str, text: impl Into<String>, cx: &mut App) {
     static SHOWN: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
     let first = SHOWN.lock().is_ok_and(|mut s| {
         let new = !s.contains(&key);
@@ -78,7 +86,7 @@ impl ToastHost {
 
 impl Render for ToastHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = crate::shell::theme::tokens(cx);
+        let t = crate::theme::tokens(cx);
         let mut col = v_flex()
             .absolute()
             .right(px(S6))
@@ -112,7 +120,7 @@ impl Render for ToastHost {
                     .text_color(t.tx)
                     .child(div().flex_1().min_w_0().child(text))
                     .child(
-                        btn::icon(("toast-x", id as usize), crate::shell::icons::icon("close"))
+                        btn::icon(("toast-x", id as usize), crate::icons::icon("close"))
                             .compact()
                             .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
                     ),

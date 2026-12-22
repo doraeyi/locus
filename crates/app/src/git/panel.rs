@@ -3,7 +3,7 @@
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg_fill};
-use gpui_kit::component::checkbox::Checkbox;
+use crate::ui::{input, toggle};
 use locus_git::status::Entry;
 use std::rc::Rc;
 
@@ -214,10 +214,10 @@ impl GitPanel {
             t!("git.no_repo_note").into_owned(),
         )
         .child(
-            Checkbox::new("git-init-ignore")
+            toggle::checkbox("git-init-ignore")
                 .label(t!("git.init_ignore").to_string())
                 .checked(gi)
-                .on_click(cx.listener(|this, c: &bool, _, cx| {
+                .on_change(cx.listener(|this, c: &bool, _, cx| {
                     this.init_gitignore = *c;
                     cx.notify();
                 })),
@@ -392,17 +392,17 @@ impl GitPanel {
                             this.commit(window, cx);
                         }
                     }))
-                    .child(gpui_kit::component::input::Textarea::new(&self.msg).h(px(72.))),
+                    .child(input::area(&self.msg).h(px(72.))),
             )
             .child(
                 h_flex()
                     .gap(px(S4))
                     .items_center()
                     .child(
-                        Checkbox::new("git-amend")
+                        toggle::checkbox("git-amend")
                             .label(t!("git.amend").to_string())
                             .checked(self.amend)
-                            .on_click(cx.listener(|this, c: &bool, _, cx| {
+                            .on_change(cx.listener(|this, c: &bool, _, cx| {
                                 this.amend = *c;
                                 cx.notify();
                             })),

@@ -1,5 +1,5 @@
 //! The opaque colours of the two themes (text levels and surfaces) and the WCAG
-//! contrast helper that checks them. `app/src/shell/theme.rs` builds its tokens
+//! contrast helper that checks them. `theme` builds its tokens
 //! from these constants, so the tests here guard what the UI shows.
 
 /// Opaque colours of one theme, `0xRRGGBB`.
@@ -70,6 +70,7 @@ pub const LIGHT: Pal = Pal {
     grid_alt_a: 0.04,
 };
 
+#[cfg(test)]
 fn lin(c: u8) -> f64 {
     let v = c as f64 / 255.0;
     if v <= 0.03928 {
@@ -80,12 +81,14 @@ fn lin(c: u8) -> f64 {
 }
 
 /// WCAG relative luminance of `0xRRGGBB`.
-pub fn luminance(c: u32) -> f64 {
+#[cfg(test)]
+fn luminance(c: u32) -> f64 {
     0.2126 * lin((c >> 16) as u8) + 0.7152 * lin((c >> 8) as u8) + 0.0722 * lin(c as u8)
 }
 
 /// WCAG contrast ratio (1..21) of two opaque colours.
-pub fn contrast(a: u32, b: u32) -> f64 {
+#[cfg(test)]
+fn contrast(a: u32, b: u32) -> f64 {
     let (x, y) = (luminance(a), luminance(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }

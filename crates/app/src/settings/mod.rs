@@ -27,6 +27,7 @@ fn apply_log_filters(settings: &Settings) {
 /// Installs the settings read once at start-up (`Settings::load`).
 pub fn init(settings: Settings, cx: &mut App) {
     apply_log_filters(&settings);
+    crate::ui::theme::set_reduce_motion(settings.reduce_motion, cx);
     cx.set_global(AppSettings(settings));
 }
 
@@ -51,6 +52,7 @@ pub fn update(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     if s.log != prev_log {
         apply_log_filters(&s);
     }
+    crate::ui::theme::set_reduce_motion(s.reduce_motion, cx);
     cx.set_global(AppSettings(s.clone()));
     save(s, cx);
 }

@@ -1,5 +1,5 @@
 //! The menu rows. Every right-click / dropdown menu in the app builds its rows here, on the
-//! frame in this module (`crate::ui::menu`), which draws them in the shared geometry: 28 px rows,
+//! frame in this module (`crate::menu`), which draws them in the shared geometry: 28 px rows,
 //! 13 px labels, a 16 px icon column (`tx3`) 8 px from the row edge and 8 px from the label in
 //! every row, the shortcut right-aligned in 12 px mono `tx4`, destructive rows in `red_text`
 //! with a red highlight, disabled rows in `tx5`, section titles in 12 px semibold `tx4` on the
@@ -8,18 +8,23 @@
 //! Rules: group rows with `PopupMenu::separator()` (safe actions first, destructive last), put
 //! long lists into `PopupMenu::submenu_with_icon` (with a [`slot`] icon), never style a row
 //! at the call site.
-use crate::shell::*;
+use super::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::Icon;
+use gpui_kit::{
+    App, Edges, Entity, Hsla, IntoElement, ParentElement as _, Pixels, Point, Styled as _, Window,
+    anchored, deferred, px,
+};
 
 /// The icon of a row: the named glyph, or none (the column stays, so labels keep one x).
-pub(crate) fn slot(name: Option<&str>) -> Icon {
+pub fn slot(name: Option<&str>) -> Icon {
     match name {
-        Some(n) => crate::shell::icons::icon(n),
+        Some(n) => crate::icons::icon(n),
         None => Icon::empty(),
     }
 }
 
 /// One row: label, optional icon, optional shortcut, danger or not.
-pub(crate) fn row(
+pub fn row(
     label: String,
     icon: Option<&'static str>,
     kbd: Option<&'static str>,
@@ -34,7 +39,7 @@ pub(crate) fn row(
 }
 
 /// A plain row.
-pub(crate) fn item(
+pub fn item(
     label: String,
     icon: Option<&'static str>,
     f: impl Fn(&mut Window, &mut App) + 'static,
@@ -43,7 +48,7 @@ pub(crate) fn item(
 }
 
 /// A destructive row (Delete …): red, last in the menu behind a separator.
-pub(crate) fn danger(
+pub fn danger(
     label: String,
     icon: Option<&'static str>,
     f: impl Fn(&mut Window, &mut App) + 'static,
@@ -52,17 +57,13 @@ pub(crate) fn danger(
 }
 
 /// A row without a click handler yet: the caller adds `.on_click(..)` (a `|_, w, cx|` closure).
-pub(crate) fn plain(label: String, icon: Option<&'static str>) -> PopupMenuItem {
+pub fn plain(label: String, icon: Option<&'static str>) -> PopupMenuItem {
     PopupMenuItem::new(label).icon(slot(icon))
 }
 
 /// A row that cannot be used now (muted, no click, skipped by the keyboard). Prefer hiding a
-/// row; use this only where seeing that the action exists helps (see `shell::tab_menu`).
-pub(crate) fn off(
-    label: String,
-    icon: Option<&'static str>,
-    kbd: Option<&'static str>,
-) -> PopupMenuItem {
+/// row; use this only where seeing that the action exists helps.
+pub fn off(label: String, icon: Option<&'static str>, kbd: Option<&'static str>) -> PopupMenuItem {
     PopupMenuItem::new(label)
         .icon(slot(icon))
         .kbd(kbd)
@@ -70,17 +71,18 @@ pub(crate) fn off(
 }
 
 /// A section title inside a menu (muted, semibold, not clickable).
-pub(crate) fn head(label: String) -> PopupMenuItem {
+pub fn head(label: String) -> PopupMenuItem {
     PopupMenuItem::label(label)
 }
 
 /// A row for call sites that chain `.on_click(..)` / `.disabled(..)` themselves.
-pub(crate) fn new(label: impl Into<String>) -> PopupMenuItem {
+pub fn new(label: impl Into<String>) -> PopupMenuItem {
     plain(label.into(), None)
 }
 
 /// Marks a row of a pick list as the current one: a check in the icon column.
-pub(crate) trait Tick {
+pub trait Tick {
+    /// Set or clear the check.
     fn tick(self, on: bool) -> Self;
 }
 
@@ -92,7 +94,7 @@ impl Tick for PopupMenuItem {
 
 /// A row with a muted value on the right (a row count, ...) and a check mark in the
 /// icon column when `checked`.
-pub(crate) fn meta_row(
+pub fn meta_row(
     label: String,
     meta: Option<String>,
     checked: bool,
@@ -106,8 +108,10 @@ pub(crate) fn meta_row(
 
 /// What stands in the icon column of a Space row.
 #[derive(Clone)]
-pub(crate) enum Lead {
+pub enum Lead {
+    /// A glyph in the given colour.
     Icon(Icon, Hsla),
+    /// A dot in the given colour.
     Dot(Hsla),
 }
 
@@ -120,7 +124,7 @@ fn lead_icon(lead: Lead) -> Icon {
 
 /// A choice row (one of several, e.g. a Space): the lead in the icon column and, for the
 /// current one, a check on the right.
-pub(crate) fn choice(
+pub fn choice(
     label: String,
     lead: Lead,
     checked: bool,
@@ -133,7 +137,7 @@ pub(crate) fn choice(
 }
 
 /// An action row in the same layout as [`choice`], for menus that mix both.
-pub(crate) fn lead_item(
+pub fn lead_item(
     label: String,
     lead: Lead,
     f: impl Fn(&mut Window, &mut App) + 'static,
@@ -146,11 +150,11 @@ pub(crate) fn lead_item(
 /// A menu entity shown at window position `pos` above everything else, clamped inside the
 /// window with the menus' 4 px margin. Use this for every menu opened by hand (grid cells,
 /// diagram tables); `context_menu` / `dropdown_menu` do the same themselves.
-pub(crate) fn popup_at(menu: &Entity<PopupMenu>, pos: Point<Pixels>) -> impl IntoElement {
+pub fn popup_at(menu: &Entity<PopupMenu>, pos: Point<Pixels>) -> impl IntoElement {
     deferred(
         anchored()
             .position(pos)
-            .snap_to_window_with_margin(Edges::all(px(crate::ui::menu::EDGE)))
+            .snap_to_window_with_margin(Edges::all(px(crate::menu::EDGE)))
             .child(menu.clone()),
     )
     .with_priority(1)

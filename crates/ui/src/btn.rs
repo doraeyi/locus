@@ -10,9 +10,11 @@
 //!
 //! Default size is 28 px (`H_CONTROL`: px 12, text 13, icon 14, gap 6; 28×28 icon-only).
 //! `.compact()` switches to 24 px (`H_COMPACT`: px 8, text 12, icon 14, gap 4; 24×24 icon-only).
-use super::scale::{H_COMPACT, H_CONTROL, R_SM, S2, S3, S4, S5, TX_BASE, TX_SM};
-use super::{bar_text, icons, style, theme};
-#[cfg(test)]
+use crate::bartext::bar_text;
+use crate::scale::{H_COMPACT, H_CONTROL, R_SM, S2, S3, S4, S5, TX_BASE, TX_SM};
+use crate::tooltip::Tip;
+use crate::{icons, theme};
+#[cfg(any(test, feature = "test-support"))]
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Selectable, Sizable as _, StyledExt as _};
@@ -77,15 +79,21 @@ impl BtnSize {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod inspect {
+/// What the buttons of the last frames were drawn with, for the UI tests.
+#[cfg(any(test, feature = "test-support"))]
+pub mod inspect {
     use std::cell::RefCell;
 
+    /// One painted button.
     #[derive(Clone, Debug)]
-    pub(crate) struct PaintedBtn {
+    pub struct PaintedBtn {
+        /// Element id.
         pub id: String,
+        /// Square, without a label.
         pub icon_only: bool,
+        /// Configured height.
         pub height: f32,
+        /// Configured corner radius.
         pub radius: f32,
     }
 
@@ -93,11 +101,13 @@ pub(crate) mod inspect {
         static PAINTED: RefCell<Vec<PaintedBtn>> = const { RefCell::new(Vec::new()) };
     }
 
-    pub(crate) fn clear() {
+    /// Forget the recorded buttons.
+    pub fn clear() {
         PAINTED.with(|p| p.borrow_mut().clear());
     }
 
-    pub(crate) fn record(id: String, icon_only: bool, height: f32, radius: f32) {
+    /// Record one painted button.
+    pub fn record(id: String, icon_only: bool, height: f32, radius: f32) {
         PAINTED.with(|p| {
             let mut list = p.borrow_mut();
             let entry = PaintedBtn {
@@ -114,47 +124,49 @@ pub(crate) mod inspect {
         });
     }
 
-    pub(crate) fn snapshot() -> Vec<PaintedBtn> {
+    /// The recorded buttons.
+    pub fn snapshot() -> Vec<PaintedBtn> {
         PAINTED.with(|p| p.borrow().clone())
     }
 }
 
 /// Primary button (accent fill). At most one per region.
-pub(crate) fn primary(id: impl Into<ElementId>) -> Btn {
+pub fn primary(id: impl Into<ElementId>) -> Btn {
     Btn::new(id, Variant::Primary)
 }
 
 /// Secondary button (1 px `ln2` border, transparent background).
-pub(crate) fn secondary(id: impl Into<ElementId>) -> Btn {
+pub fn secondary(id: impl Into<ElementId>) -> Btn {
     Btn::new(id, Variant::Secondary)
 }
 
 /// Ghost button (no border, `tx2` text). Toolbars, headers, in-row actions.
-pub(crate) fn ghost(id: impl Into<ElementId>) -> Btn {
+pub fn ghost(id: impl Into<ElementId>) -> Btn {
     Btn::new(id, Variant::Ghost)
 }
 
 /// Danger button (red fill, white text). Confirming destructive action inside a dialog only.
-pub(crate) fn danger(id: impl Into<ElementId>) -> Btn {
+pub fn danger(id: impl Into<ElementId>) -> Btn {
     Btn::new(id, Variant::Danger)
 }
 
 /// Quiet danger button (red text and icon, subtle red wash on hover). For a destructive action
 /// inside a form or popover that is not the confirming step (that one is `danger`).
-pub(crate) fn danger_ghost(id: impl Into<ElementId>) -> Btn {
+pub fn danger_ghost(id: impl Into<ElementId>) -> Btn {
     Btn::new(id, Variant::DangerGhost)
 }
 
 /// Square icon-only button (Ghost by default; 28×28 or 24×24 with `.compact()`).
-pub(crate) fn icon(id: impl Into<ElementId>, icon: impl Into<gpui_kit::component::Icon>) -> Btn {
+pub fn icon(id: impl Into<ElementId>, icon: impl Into<gpui_kit::component::Icon>) -> Btn {
     let mut b = Btn::new(id, Variant::Ghost);
     b.icon = Some(icon.into());
     b.icon_only = true;
     b
 }
 
+/// A Locus button; made by [`primary`], [`secondary`], [`ghost`], [`danger`], [`danger_ghost`] or [`icon`].
 #[derive(IntoElement)]
-pub(crate) struct Btn {
+pub struct Btn {
     id: ElementId,
     base: gpui_kit::base::Button,
     variant: Variant,
@@ -205,17 +217,19 @@ impl Btn {
     }
 
     /// Switch to the compact 24 px size (results strip, sidebar, panel headers, in-table).
-    pub(crate) fn compact(mut self) -> Self {
+    pub fn compact(mut self) -> Self {
         self.size = BtnSize::Compact;
         self
     }
 
-    pub(crate) fn primary(mut self) -> Self {
+    /// Switch to the primary variant.
+    pub fn primary(mut self) -> Self {
         self.variant = Variant::Primary;
         self
     }
 
-    pub(crate) fn secondary(mut self) -> Self {
+    /// Switch to the secondary variant.
+    pub fn secondary(mut self) -> Self {
         self.variant = Variant::Secondary;
         self
     }
@@ -233,20 +247,20 @@ impl Btn {
     }
 
     /// Text label (clears icon-only mode).
-    pub(crate) fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self.icon_only = false;
         self
     }
 
     /// Leading 14 px icon.
-    pub(crate) fn icon(mut self, icon: impl Into<gpui_kit::component::Icon>) -> Self {
+    pub fn icon(mut self, icon: impl Into<gpui_kit::component::Icon>) -> Self {
         self.icon = Some(icon.into());
         self
     }
 
     /// Show a trailing dropdown caret.
-    pub(crate) fn dropdown_caret(mut self, show: bool) -> Self {
+    pub fn dropdown_caret(mut self, show: bool) -> Self {
         self.dropdown_caret = show;
         if show {
             self.icon_only = false;
@@ -255,30 +269,32 @@ impl Btn {
     }
 
     /// Tooltip text (stays quiet while any popup menu is open).
-    pub(crate) fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
         self.tooltip = Some(tooltip.into());
         self
     }
 
     /// Explicit accessible name when there is no visible label.
     #[allow(dead_code)]
-    pub(crate) fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
     }
 
     /// Loading state: replaces the icon in place with a 12 px spinner without changing width.
-    pub(crate) fn loading(mut self, loading: bool) -> Self {
+    pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
         self
     }
 
-    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
+    /// Greyed out, with no click and no focus.
+    pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    pub(crate) fn selected(mut self, selected: bool) -> Self {
+    /// Draw the variant's selected fill.
+    pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self
     }
@@ -289,7 +305,8 @@ impl Btn {
         self
     }
 
-    pub(crate) fn on_click(
+    /// Called on click and on the keyboard's activation.
+    pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
@@ -453,7 +470,7 @@ impl RenderOnce for Btn {
         let interactive = !(disabled || loading);
         let shows_selected = (self.selected || self.open) && !disabled;
 
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         inspect::record(self.id.to_string(), self.icon_only, h, RADIUS);
 
         let mut base = self.base;
@@ -487,7 +504,7 @@ impl RenderOnce for Btn {
                     .items_center()
                     .justify_center()
                     .child(Spinner::new().with_size(px(SPINNER_SIZE)).color(fg));
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 let inner = inner.id("btn-icon").test_support();
                 Some(inner.into_any_element())
             } else {
@@ -499,7 +516,7 @@ impl RenderOnce for Btn {
                         .items_center()
                         .justify_center()
                         .child(ic.size(px(ICON_SIZE)));
-                    #[cfg(test)]
+                    #[cfg(any(test, feature = "test-support"))]
                     let inner = inner.id("btn-icon").test_support();
                     inner.into_any_element()
                 })
@@ -587,7 +604,7 @@ impl RenderOnce for Btn {
             })
             .when(loading, |b| b.on_click(|_, _, cx| cx.stop_propagation()))
             .when_some(tooltip, |b, text| {
-                b.tooltip(move |window, cx| style::Tip::new(text.clone()).build(window, cx))
+                b.tooltip(move |window, cx| Tip::new(text.clone()).build(window, cx))
             });
 
         if self.icon_only {
@@ -635,7 +652,7 @@ impl RenderOnce for Btn {
                     .items_center()
                     .justify_center()
                     .child(Spinner::new().with_size(px(SPINNER_SIZE)).color(fg));
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-support"))]
                 let overlay = overlay.id("btn-spinner").test_support();
                 root = root.child(overlay);
             }

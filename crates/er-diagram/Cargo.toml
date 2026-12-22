@@ -21,6 +21,7 @@ live = ["dep:db-mysql", "dep:tokio"]
 windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 db-core.workspace = true
 gpui-kit.workspace = true
+locus-ui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # PNG export: the SVG export rendered (already in the tree through gpui).

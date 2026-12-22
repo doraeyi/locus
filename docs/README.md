@@ -7,12 +7,13 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 
 | Path | What it is |
 |---|---|
-| `crates/app` | The `locus` binary: GPUI views only, one module per feature (table below). `locales/` (every user-visible string), `assets/` (icon, resource file, `lucide/` glyphs, `db/` database engine logos), `build.rs` |
+| `crates/app` | The `locus` binary: GPUI views only, one module per feature (table below). `locales/` (every user-visible string), `assets/` (icon, resource file, `db/` database engine logos), `build.rs` |
 | `crates/locus-core` | Everything without GPUI: connection and workspace state, driver dispatch and pool, Production guard / audit, grid filter / copy / export, plan model, palette matching. `cargo test -p locus-core` runs without a window |
 | `crates/db-core` | Driver interface (query / stream / cancel / catalog), columnar results, SQL classifier and formatter |
 | `crates/db-mysql`, `crates/db-postgres`, `crates/db-sqlite`, `crates/db-sidecar-client` | Drivers: MySQL / MariaDB, PostgreSQL, SQLite (bundled, file path), the Go sidecar client |
 | `crates/db-redis` | Redis driver (redis-rs, tokio): raw commands as reply trees, paged SCAN / HSCAN / LRANGE / SSCAN / ZRANGE / XRANGE readers. Not a `db_core::Driver` |
 | `crates/er-diagram` | Relationship-diagram view (GPUI) and its model |
+| `crates/ui` | `locus-ui`: the UI library (table below), used by `app` and `er-diagram`. Knows nothing about databases; `assets/lucide/` holds the glyphs |
 | `crates/paths` | Platform paths for user data, updates, sidecars and SSH known hosts |
 | `crates/log` | Shared logging filters, sinks, scopes and timing helpers |
 | `crates/settings` | Settings model, product environment variables and data-file helpers |
@@ -30,7 +31,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | | `titlebar.rs`, `header.rs`, `sidebar.rs`, `statusbar.rs`, `rail.rs` | Title bar, card header, sidebar, status bar, right rail |
 | | `space_ops.rs`, `space_popover.rs`, `persist.rs` | Spaces (switch / create / delete / rename, popover), `spaces.json` save |
 | | `pages.rs`, `welcome.rs`, `files.rs`, `shortcuts.rs` | Page tabs (History / Settings), welcome card, .sql files and the Space folder, keystrokes and actions |
-| | `style.rs`, `motion.rs`, `theme.rs`, `icons.rs` | Small widgets and window gradient, sidebar motion, design tokens, app icons |
+| | `style.rs`, `motion.rs`, `theme.rs`, `icons.rs` | Window gradient and shared look helpers, sidebar motion, the database side of the tokens (engine chips, tab kinds, environment and connection colours) and of the icons (engine logos, object icons, the mark) |
 | `panels/` | `mod.rs` | Right-panel registry (`PANELS`): the slot for side panels, see `docs/extensions.md` |
 | `saved/` | `mod.rs`, `page.rs`, `ops.rs` | Saved queries and snippets: shared store entity, the Saved tab, saving the editor text, palette `*` entries |
 | `palette/` | `mod.rs` | Command palette (`ACTIONS`, scopes, fuzzy match from `locus_core::util::palette_scope`) |
@@ -47,7 +48,20 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | `structure/` | `mod.rs`, `ui.rs` | Structure tabs: read-only columns, indexes, foreign keys, triggers, checks, DDL of a table |
 | `prod/` | `mod.rs` | Production protection UI: unlock state, the gate every SQL-sending path goes through, dialogs, chip and bar |
 | `dev/` | `bench.rs` | Bench mode for the local regression harness (`locus.exe <scene> [fixtures-dir]`) |
-| `ui/` | `menu/`: `popup_menu.rs`, `menu_item.rs`, `context_menu.rs`, `dropdown_menu.rs`, `rows.rs` | Shared UI pieces used by several features. `ui/menu/`: popup / right-click / dropdown menus adapted from gpui-component (Apache-2.0), and `rows.rs`, the row helpers every menu builds its rows with |
+
+## crates/ui/src
+
+`app` reaches this crate as `crate::ui`, and `scale`, `bartext`, `theme` and `icons` through `shell` as well.
+
+| File | What it does |
+|---|---|
+| `theme.rs`, `colors.rs`, `scale.rs` | Design tokens and how they are applied to the kit's theme, the palette with its contrast tests, spacing / size / type scale |
+| `icons.rs`, `bartext.rs` | App glyphs and their asset source, labels on one shared baseline |
+| `btn.rs`, `input.rs`, `toggle.rs`, `seg.rs` | Buttons, text fields and text areas (`field`, `search`, `bare`, `area`), checkbox / radio / switch (drawn on `gpui_kit::base`), segmented control |
+| `toast.rs`, `tooltip.rs`, `spinner.rs`, `kbd.rs` | Toasts, menu-aware tooltips, spinner, keyboard hint |
+| `menu/` | `popup_menu.rs`, `menu_item.rs`, `context_menu.rs`, `dropdown_menu.rs`: popup / right-click / dropdown menus adapted from gpui-component (Apache-2.0); `rows.rs`: the row helpers every menu builds its rows with |
+
+The `test-support` feature keeps what `app`'s UI tests read (painted buttons, label nudges).
 
 ## crates/locus-core/src
 

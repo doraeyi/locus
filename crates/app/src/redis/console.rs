@@ -2,6 +2,7 @@
 //! sends raw commands and shows the reply as a tree. Dangerous commands ask
 //! first; writes are blocked on a locked Production connection.
 use super::*;
+use crate::ui::input;
 use locus_core::redis::redis::{self as core, CmdClass, LineKind, ReplyLine};
 
 const MAX_REPLY_LINES: usize = 300;
@@ -316,7 +317,7 @@ impl Render for Console {
                             .text_color(t.tx3)
                             .child(format!("{}[{db}]>", self.ctx.name)),
                     )
-                    .child(div().flex_1().child(Input::new(&self.input).px(px(S5))))
+                    .child(div().flex_1().child(input::field(&self.input)))
                     .child(
                         btn::primary("redis-run")
                             .label(t!("redis.run").to_string())

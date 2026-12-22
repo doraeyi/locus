@@ -11,6 +11,7 @@
 //! Tab moves between the rows, and the first empty row has the focus.
 use crate::shell::scale::*;
 use crate::shell::*;
+use crate::ui::input;
 use locus_core::query::params::{self, ParamType, ParamValue, Placeholder};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -220,11 +221,10 @@ fn param_rows(
                         .child(label),
                 )
                 .child(
-                    div().flex_1().min_w_0().child(
-                        Input::new(&inputs[i])
-                            .h(px(H_CONTROL))
-                            .disabled(!is_var && ty == ParamType::Null),
-                    ),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(input::field(&inputs[i]).disabled(!is_var && ty == ParamType::Null)),
                 )
                 .child(if is_var {
                     div().w(px(W_TYPE)).flex_none().into_any_element()

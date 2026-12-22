@@ -5,8 +5,9 @@
 //! Refresh. Column changes are planned by `locus_core::query::alter_columns`
 //! and executed through the Production gate.
 use crate::shell::*;
+use crate::ui::input;
 use gpui_kit::base::TestTextExt as _;
-use gpui_kit::component::input::{Textarea, TextareaState};
+use gpui_kit::component::input::TextareaState;
 use locus_core::connection::db::{
     DbError, DbObjectKind, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions,
     TableStructure,
@@ -546,7 +547,7 @@ impl Locus {
                         .test_support()
                         .test_text(sql_text.clone())
                         .font_family(cx.theme().mono_font_family.clone())
-                        .child(Textarea::new(&sql_state).readonly(true).h(px(220.))),
+                        .child(input::area(&sql_state).readonly(true).h(px(220.))),
                 )
                 .child(
                     div()

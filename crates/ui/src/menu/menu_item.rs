@@ -1,8 +1,8 @@
 // Adapted from gpui-component 0.9.1 `src/menu/menu_item.rs`, Copyright 2024 - 2026 Longbridge,
 // Apache-2.0. Changed for Locus: Locus tokens and row geometry, danger and keyboard-focus states.
 
-use crate::shell::scale::*;
-use crate::shell::theme;
+use crate::scale::*;
+use crate::theme;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -12,16 +12,16 @@ use gpui_kit::{
 };
 
 /// Row height of every menu row (more compact than the 32 px `H_ROW` of lists and bars).
-pub(crate) const ROW: f32 = 28.;
+pub const ROW: f32 = 28.;
 /// Left and right inner space of a row.
-pub(crate) const PAD_L: f32 = S4;
-pub(crate) const PAD_R: f32 = 10.;
+pub const PAD_L: f32 = S4;
+pub const PAD_R: f32 = 10.;
 /// Width of the keyboard-focus ring, drawn inside the row (part of the left / right space).
 const RING: f32 = 1.;
 
 /// The colours of one row in its current state.
 #[derive(Clone, Copy)]
-pub(crate) struct RowColors {
+pub struct RowColors {
     pub text: Hsla,
     pub icon: Hsla,
     pub quiet: Hsla,
@@ -29,7 +29,7 @@ pub(crate) struct RowColors {
 
 /// Text, icon and muted colours of a row: `tx` / `tx3` / `tx4` at rest, `tx1` when
 /// highlighted, `red_text` for a destructive row, `tx5` when disabled.
-pub(crate) fn row_colors(cx: &App, danger: bool, disabled: bool, selected: bool) -> RowColors {
+pub fn row_colors(cx: &App, danger: bool, disabled: bool, selected: bool) -> RowColors {
     let t = theme::tokens(cx);
     if disabled {
         return RowColors {
@@ -61,7 +61,7 @@ fn red_hover(cx: &App) -> Hsla {
 }
 
 #[derive(IntoElement)]
-pub(crate) struct MenuItemElement {
+pub struct MenuItemElement {
     id: ElementId,
     aria_label: Option<SharedString>,
     disabled: bool,
@@ -76,7 +76,7 @@ pub(crate) struct MenuItemElement {
 }
 
 impl MenuItemElement {
-    pub(crate) fn new(id: impl Into<ElementId>) -> Self {
+    pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
             aria_label: None,
@@ -93,47 +93,47 @@ impl MenuItemElement {
     }
 
     /// Highlighted (pointer or keyboard).
-    pub(crate) fn selected(mut self, selected: bool) -> Self {
+    pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self
     }
 
     /// Highlighted by the keyboard: adds the focus ring.
-    pub(crate) fn keyboard(mut self, keyboard: bool) -> Self {
+    pub fn keyboard(mut self, keyboard: bool) -> Self {
         self.keyboard = keyboard;
         self
     }
 
     /// A destructive row: red text and a red highlight.
-    pub(crate) fn danger(mut self, danger: bool) -> Self {
+    pub fn danger(mut self, danger: bool) -> Self {
         self.danger = danger;
         self
     }
 
     /// Whether the item is checked, for assistive technology, or `None` for an item that is
     /// not an option. The check mark itself is drawn by the menu.
-    pub(crate) fn checked(mut self, checked: Option<bool>) -> Self {
+    pub fn checked(mut self, checked: Option<bool>) -> Self {
         self.checked = checked;
         self
     }
 
     /// A submenu row: whether its submenu is shown.
-    pub(crate) fn expanded(mut self, expanded: bool) -> Self {
+    pub fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = Some(expanded);
         self
     }
 
-    pub(crate) fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
         self.aria_label = Some(label.into());
         self
     }
 
-    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
+    pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
-    pub(crate) fn on_click(
+    pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
@@ -141,10 +141,7 @@ impl MenuItemElement {
         self
     }
 
-    pub(crate) fn on_hover(
-        mut self,
-        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
-    ) -> Self {
+    pub fn on_hover(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_hover = Some(Box::new(handler));
         self
     }

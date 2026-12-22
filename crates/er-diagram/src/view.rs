@@ -5,11 +5,11 @@ use crate::model::{
     fk_without_index, join_path_text, join_paths, join_sql, scoped_tables, to_mermaid,
 };
 use crate::route::{self, EdgePath, EdgeStyle, Rect};
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use locus_ui::{btn, input};
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -2441,7 +2441,7 @@ impl ErDiagram {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(Input::new(&s.input).small().appearance(false)),
+                        .child(input::bare(&s.input).h_6().px(px(8.0)).py(px(2.0))),
                 )
                 .child(div().flex_none().text_xs().text_color(muted).child(count))
                 .child(
@@ -2603,11 +2603,11 @@ impl Render for ErDiagram {
             );
         } else if self.floating_toolbar {
             let l = self.labels.clone();
-            let btn = |id: &'static str, text: SharedString| {
-                Button::new(id)
-                    .small()
-                    .h(px(24.0))
-                    .rounded(px(6.0))
+            // Filled with the canvas colour, so that lines do not show through.
+            let chip = |id: &'static str, text: SharedString| {
+                btn::secondary(id)
+                    .compact()
+                    .bg(bg)
                     .label(text.clone())
                     .tooltip(text)
             };
@@ -2619,14 +2619,15 @@ impl Render for ErDiagram {
                     .gap_1()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
-                        btn("er-fit", l.fit).on_click(cx.listener(|t, _, _, cx| t.fit_to_view(cx))),
+                        chip("er-fit", l.fit)
+                            .on_click(cx.listener(|t, _, _, cx| t.fit_to_view(cx))),
                     )
                     .child(
-                        btn("er-reset", l.reset_zoom)
+                        chip("er-reset", l.reset_zoom)
                             .on_click(cx.listener(|t, _, _, cx| t.reset_zoom(cx))),
                     )
                     .child(
-                        btn("er-relayout", l.relayout)
+                        chip("er-relayout", l.relayout)
                             .on_click(cx.listener(|t, _, _, cx| t.relayout(cx))),
                     ),
             );

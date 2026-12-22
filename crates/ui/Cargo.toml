@@ -1,0 +1,27 @@
+[package]
+name = "locus-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# The Locus UI library: design tokens, size scale, glyphs and the controls drawn
+# with them. GPUI only; it knows nothing about databases.
+
+[lib]
+name = "locus_ui"
+path = "src/lib.rs"
+
+[features]
+# Keeps what UI tests read (painted buttons, text nudges) in a build of this crate
+# that another crate's tests use.
+test-support = ["gpui-kit/test-support"]
+
+[dependencies]
+gpui-kit.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

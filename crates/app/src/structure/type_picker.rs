@@ -3,6 +3,7 @@
 
 use crate::shell::scale::*;
 use crate::shell::*;
+use crate::ui::input;
 use gpui_kit::base::{ElementExt as _, TestTextExt as _};
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::ThemeStyled as _;
@@ -565,14 +566,12 @@ pub(crate) fn render_type_picker(
     let list = state.list.clone();
 
     let input_el = if compact {
-        Styled::h(Input::new(&state.input), px(H_COMPACT))
+        input::field(&state.input)
+            .compact()
             .id(ids.input)
             .px(px(S3))
-            .py_0()
-            .rounded(px(R_SM))
-            .text_size(px(TX_SM))
     } else {
-        Input::new(&state.input).id(ids.input).px(px(S5))
+        input::field(&state.input).id(ids.input)
     };
 
     h_flex()

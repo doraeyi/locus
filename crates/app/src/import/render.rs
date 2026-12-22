@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl ImportWizard {
     fn sg(
@@ -69,7 +70,7 @@ impl ImportWizard {
         if self.existing.is_none() {
             body = body.child(self.field(
                 t!("imp.new_table").to_string(),
-                div().w(px(260.)).child(Input::new(&self.table_in)),
+                div().w(px(260.)).child(input::field(&self.table_in)),
                 cx,
             ));
         } else if let Some(tb) = &self.existing {
@@ -320,12 +321,12 @@ impl ImportWizard {
                         .child(
                             div()
                                 .w(px(200.))
-                                .child(Input::new(&self.new_name[i]).disabled(skip)),
+                                .child(input::field(&self.new_name[i]).disabled(skip)),
                         )
                         .child(
                             div()
                                 .w(px(170.))
-                                .child(Input::new(&self.new_type[i]).disabled(skip)),
+                                .child(input::field(&self.new_type[i]).disabled(skip)),
                         )
                         .child(
                             btn::secondary(("imp-skip", i))
@@ -401,7 +402,7 @@ impl ImportWizard {
         ));
         b = b.child(self.field(
             t!("imp.date_format").to_string(),
-            div().w(px(220.)).child(Input::new(&self.date_in)),
+            div().w(px(220.)).child(input::field(&self.date_in)),
             cx,
         ));
         let on_err = seg(
@@ -455,7 +456,7 @@ impl ImportWizard {
         b = b.child(self.field(t!("imp.tx").to_string(), scope, cx));
         b = b.child(self.field(
             t!("imp.batch").to_string(),
-            div().w(px(120.)).child(Input::new(&self.batch_in)),
+            div().w(px(120.)).child(input::field(&self.batch_in)),
             cx,
         ));
         if self.existing.is_some() {

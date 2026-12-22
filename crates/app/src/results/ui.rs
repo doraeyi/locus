@@ -5,9 +5,9 @@
 use crate::query::tab::{MsgKind, QueryTab};
 use crate::shell::scale::*;
 use crate::ui::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::table::{TableSelection, TableState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use locus_core::connection::db::{

@@ -5,8 +5,7 @@ use super::type_picker::{self, TypePickerIds, TypePickerState, render_type_picke
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
-use gpui_kit::component::Disableable as _;
-use gpui_kit::component::checkbox::Checkbox;
+use crate::ui::{input, toggle};
 use gpui_kit::component::input::Editor;
 use locus_core::connection::db::{StructForeignKey, TableStructure};
 use locus_core::query::alter_columns::UnsupportedReason;
@@ -926,16 +925,12 @@ impl QueryTab {
 
                 if is_editing_this {
                     let editor_el = match s.editor.editing.as_ref() {
-                        Some(ActiveCellEdit::Text { input, .. }) => {
-                            Styled::h(Input::new(input), px(H_COMPACT))
-                                .id("st-col-edit-input")
-                                .px(px(S3))
-                                .py_0()
-                                .rounded(px(R_SM))
-                                .text_size(px(TX_SM))
-                                .w_full()
-                                .into_any_element()
-                        }
+                        Some(ActiveCellEdit::Text { input, .. }) => input::field(input)
+                            .compact()
+                            .id("st-col-edit-input")
+                            .px(px(S3))
+                            .w_full()
+                            .into_any_element(),
                         Some(ActiveCellEdit::Type { picker, .. }) => render_type_picker(
                             TypePickerIds {
                                 root: "st-col-type-picker",
@@ -1065,10 +1060,10 @@ impl QueryTab {
                     d.tooltip(crate::shell::style::tip(reason))
                 })
                 .child(
-                    Checkbox::new(SharedString::from(format!("st-col-null-{row_id}")))
+                    toggle::checkbox(SharedString::from(format!("st-col-null-{row_id}")))
                         .checked(row.col.nullable)
                         .disabled(null_disabled)
-                        .on_click(cx.listener(move |tab, _: &bool, _, cx| {
+                        .on_change(cx.listener(move |tab, _: &bool, _, cx| {
                             if null_disabled {
                                 return;
                             }

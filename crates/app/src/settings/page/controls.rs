@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl SettingsPage {
     fn choice(id: String, label: String, on: bool, f: impl Fn(&mut Settings) + 'static) -> Choice {
@@ -546,7 +547,7 @@ impl SettingsPage {
         if ctl == Ctl::GitPath {
             return div()
                 .w(px(200.))
-                .child(Input::new(&self.git_path).px(px(S5)))
+                .child(input::field(&self.git_path))
                 .into_any_element();
         }
         if ctl.is_toggle() {
@@ -584,9 +585,8 @@ impl SettingsPage {
         };
         let (set_on, set_off) = (on.apply, off.apply);
         let me = cx.entity().downgrade();
-        Switch::new(SharedString::from(format!("sw-{ctl:?}")))
+        toggle::switch(SharedString::from(format!("sw-{ctl:?}")))
             .checked(on.on)
-            .color(crate::shell::theme::tokens(cx).acc)
             .on_change(move |next, _, cx| {
                 let apply = if *next { &set_on } else { &set_off }.clone();
                 let _ = me.update(cx, |this, cx| {

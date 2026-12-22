@@ -5,7 +5,8 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use gpui_kit::component::input::{Textarea, TextareaState};
+use crate::ui::input;
+use gpui_kit::component::input::TextareaState;
 use locus_core::grid::viewer::{self as core, Kind, TreeRow, View};
 use rust_i18n::t;
 use serde_json::Value;
@@ -431,10 +432,7 @@ impl ValueViewer {
                     Some(cx.new(|cx| TextareaState::new(window, cx).rows(16).default_value(text)));
             }
             if let Some(a) = &self.area {
-                return Textarea::new(a)
-                    .readonly(true)
-                    .size_full()
-                    .into_any_element();
+                return input::area(a).readonly(true).size_full().into_any_element();
             }
         }
         let n = self.lines.len();

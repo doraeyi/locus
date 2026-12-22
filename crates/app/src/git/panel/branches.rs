@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl GitPanel {
     /// The branch switcher: a list with a filter box, and "create" for a name that is new.
@@ -188,12 +189,15 @@ impl Render for BranchPicker {
                     })),
             );
         }
-        v_flex().gap(px(S4)).child(Input::new(&self.filter)).child(
-            div()
-                .id("git-br-list")
-                .max_h(px(300.))
-                .overflow_y_scroll()
-                .child(col),
-        )
+        v_flex()
+            .gap(px(S4))
+            .child(input::field(&self.filter))
+            .child(
+                div()
+                    .id("git-br-list")
+                    .max_h(px(300.))
+                    .overflow_y_scroll()
+                    .child(col),
+            )
     }
 }

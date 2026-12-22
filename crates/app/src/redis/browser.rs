@@ -2,6 +2,7 @@
 //! List / Tree view, type badge + TTL per key (one pipelined `TYPE`/`PTTL` per page), "Load more",
 //! `DBSIZE`, DB switch, multi-select bulk delete, "+ key", context menus.
 use super::*;
+use crate::ui::input;
 use crate::ui::menu;
 use crate::ui::menu::Tick;
 use locus_core::redis::redis::{self as core, KeyTree, TreeRow};
@@ -723,13 +724,7 @@ impl Browser {
                     )
                     .child(add_menu),
             )
-            .child(
-                Input::new(&self.pattern).px(px(S5)).cleanable(true).prefix(
-                    crate::shell::icons::icon("search")
-                        .size(px(14.))
-                        .text_color(t.tx3),
-                ),
-            )
+            .child(input::search(&self.pattern).cleanable(true))
             .child(types)
     }
 

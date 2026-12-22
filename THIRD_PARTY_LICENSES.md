@@ -15223,12 +15223,12 @@ the following restrictions:
 
 ## Icons
 
-Lucide icons: ISC, see `crates/app/assets/lucide/LICENSE`.
+Lucide icons: ISC, see `crates/ui/assets/lucide/LICENSE`.
 
 
 ## Adapted source
 
-`crates/app/src/ui/menu/` (all but `rows.rs`) is adapted from the `menu` module of gpui-component 0.9.1
+`crates/ui/src/menu/` (all but `rows.rs`) is adapted from the `menu` module of gpui-component 0.9.1
 (https://github.com/longbridge/gpui-kit), Copyright 2024 - 2026 Longbridge, under the Apache
 License 2.0 (text above, used by gpui-component). Each file there notes that it was changed.
 

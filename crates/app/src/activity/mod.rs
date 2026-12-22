@@ -4,6 +4,7 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
+use crate::ui::input;
 use locus_core::connection::activity::{self as act, KillCmd, KillMode, Session, SortKey};
 use locus_core::connection::pool::Slot;
 use locus_core::connection::store::{DbKind, SavedConnection};
@@ -362,13 +363,9 @@ impl ActivityPage {
             .border_color(t.ln);
         row = row.child(seg(sections, cx));
         row = row.child(
-            div().w(px(260.)).child(
-                Input::new(&self.filter).px(px(S5)).cleanable(true).prefix(
-                    crate::shell::icons::icon("search")
-                        .size(px(14.))
-                        .text_color(t.tx3),
-                ),
-            ),
+            div()
+                .w(px(260.))
+                .child(input::search(&self.filter).cleanable(true)),
         );
         row = row.child(
             btn::secondary("act-refresh")

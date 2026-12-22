@@ -1,6 +1,7 @@
 //! Server activity tabs in the shell: opening (one per connection), the view
 //! of a restored tab, the visibility timer, the kill confirm and the gate.
 use super::*;
+use crate::ui::input;
 use locus_core::workspace::spaces::TabPage;
 
 impl Locus {
@@ -237,7 +238,7 @@ impl Locus {
                                         .text_color(t.red_text)
                                         .child(t!("act.oracle_type", name = n.clone()).to_string()),
                                 )
-                                .child(Input::new(&typed).px(px(S5)))
+                                .child(input::field(&typed))
                         }))
                         .child(
                             h_flex()

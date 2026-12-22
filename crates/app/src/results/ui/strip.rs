@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 fn strip_tab(
     id: impl Into<ElementId>,
@@ -635,12 +636,11 @@ impl QueryTab {
                         .flex_none(),
                 )
                 .child(
-                    div().flex_1().min_w_0().child(
-                        Input::new(&self.ui.filter_input)
-                            .xsmall()
-                            .appearance(false)
-                            .cleanable(true),
-                    ),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .pl(px(S2))
+                        .child(input::bare(&self.ui.filter_input).text_xs().cleanable(true)),
                 ),
         );
         strip

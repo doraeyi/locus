@@ -3,6 +3,7 @@
 //! edited or deleted; a last row adds a new variable. Palette command only.
 use crate::shell::scale::*;
 use crate::shell::*;
+use crate::ui::input;
 use std::rc::Rc;
 
 const W_NAME: f32 = 132.;
@@ -104,12 +105,7 @@ impl Locus {
                                 .text_size(px(TX_SM))
                                 .child(format!("${{{name}}}")),
                         )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(Input::new(&inputs[i]).h(px(H_CONTROL))),
-                        )
+                        .child(div().flex_1().min_w_0().child(input::field(&inputs[i])))
                         .child(
                             btn::icon(("var-del", i), crate::shell::icons::icon("trash"))
                                 .tooltip(t!("vars.delete").to_string())
@@ -145,14 +141,9 @@ impl Locus {
                     div()
                         .w(px(W_NAME))
                         .flex_none()
-                        .child(Input::new(&new_name).h(px(H_CONTROL))),
+                        .child(input::field(&new_name)),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Input::new(&new_value).h(px(H_CONTROL))),
-                )
+                .child(div().flex_1().min_w_0().child(input::field(&new_value)))
                 .child(
                     btn::icon("var-add", crate::shell::icons::icon("plus"))
                         .secondary()

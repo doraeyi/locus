@@ -1,5 +1,6 @@
 //! Sidebar: tab rows, split-group row, the dragged-tab ghost.
 use super::*;
+use crate::ui::input;
 
 // Width of the dragged-tab ghost (matches the default sidebar row).
 const W_TAB_GHOST: f32 = 232.0;
@@ -216,11 +217,9 @@ impl Locus {
             // Same height as the close button (H_COMPACT), so it fits both the 32 px row and the
             // 44 px focused tab with room to spare. Radius and font match the buttons and the
             // tab title; the row's `items_center` keeps it vertically centred.
-            (Some((_, input, _)), true) => Styled::h(Input::new(input), px(scale::H_COMPACT))
+            (Some((_, input, _)), true) => input::field(input)
+                .compact()
                 .id("tab-rename-input")
-                .px(px(scale::S4))
-                .py_0()
-                .rounded(px(scale::R_SM))
                 .text_size(px(scale::TX_BASE))
                 .w_full()
                 .into_any_element(),

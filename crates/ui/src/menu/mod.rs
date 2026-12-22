@@ -19,16 +19,16 @@ mod rows;
 
 use gpui_kit::{App, KeyBinding};
 
-pub(crate) use context_menu::ContextMenuExt;
-pub(crate) use dropdown_menu::DropdownMenu;
-pub(crate) use popup_menu::{PopupMenu, PopupMenuItem};
-pub(crate) use rows::*;
+pub use context_menu::ContextMenuExt;
+pub use dropdown_menu::DropdownMenu;
+pub use popup_menu::{PopupMenu, PopupMenuItem};
+pub use rows::*;
 
 /// Key context of an open menu.
 pub(crate) const CONTEXT: &str = "PopupMenu";
 
 /// Binds the menu keys. Call once at startup, after `gpui_kit::init`.
-pub(crate) fn init(cx: &mut App) {
+pub fn init(cx: &mut App) {
     use gpui_kit::base::actions::{
         Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
     };
@@ -46,8 +46,6 @@ pub(crate) fn init(cx: &mut App) {
 }
 
 #[allow(unused_imports)]
-pub(crate) use menu_item::ROW;
+pub use menu_item::ROW;
 #[allow(unused_imports)]
-pub(crate) use popup_menu::{
-    EDGE, HEAD, ICON, LABEL_X, MAX_W, MIN_W, PANEL_PAD, PANEL_RADIUS, SEP_GAP,
-};
+pub use popup_menu::{EDGE, HEAD, ICON, LABEL_X, MAX_W, MIN_W, PANEL_PAD, PANEL_RADIUS, SEP_GAP};

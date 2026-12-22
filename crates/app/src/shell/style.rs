@@ -1,5 +1,8 @@
 //! Shared look helpers: window background, Space colour, theme application, small widgets.
 use super::*;
+pub(crate) use crate::ui::kbd::kbd;
+pub(crate) use crate::ui::spinner::spinner;
+pub(crate) use crate::ui::tooltip::{Tip, tip, watch_menus};
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 /// Window material index into `locus_settings::MATERIALS` (settings).
@@ -275,69 +278,12 @@ pub(crate) fn tls_warning(tls: Tls, kind: locus_core::connection::store::DbKind)
     }
 }
 
-/// Menus open right now (`PopupMenu` entities alive); see [`watch_menus`].
-static OPEN_MENUS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// Counts open menus (Locus's own and the kit's, e.g. a text input's) so that tooltips can
-/// stay away while one is open.
-pub(crate) fn watch_menus(cx: &mut App) {
-    use std::sync::atomic::Ordering::Relaxed;
-    cx.observe_new(|_: &mut PopupMenu, _, cx| {
-        OPEN_MENUS.fetch_add(1, Relaxed);
-        cx.on_release(|_, _| {
-            OPEN_MENUS.fetch_sub(1, Relaxed);
-        })
-        .detach();
-    })
-    .detach();
-    cx.observe_new(|_: &mut gpui_kit::component::menu::PopupMenu, _, cx| {
-        OPEN_MENUS.fetch_add(1, Relaxed);
-        cx.on_release(|_, _| {
-            OPEN_MENUS.fetch_sub(1, Relaxed);
-        })
-        .detach();
-    })
-    .detach();
-}
-
-/// A tooltip that draws nothing while a menu is open, so it never lies on top of one.
-struct Quiet(AnyView);
-
-impl Render for Quiet {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        if OPEN_MENUS.load(std::sync::atomic::Ordering::Relaxed) > 0 {
-            div().into_any_element()
-        } else {
-            self.0.clone().into_any_element()
-        }
-    }
-}
-
-pub(crate) fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-    move |window, cx| {
-        let inner = gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx);
-        cx.new(|_| Quiet(inner)).into()
-    }
-}
-
 /// Trash can for delete actions (vendored lucide `trash` glyph).
 pub fn trash_icon() -> Icon {
     crate::shell::icons::icon("trash")
 }
 
 // ---- v3 widgets ---------------------------------------------------------------
-
-/// A keyboard hint (`kbd`).
-pub(crate) fn kbd(text: &'static str, cx: &App) -> Div {
-    let t = crate::shell::theme::tokens(cx);
-    div()
-        .flex_none()
-        .text_size(px(10.5))
-        .font_weight(FontWeight::MEDIUM)
-        .font_family(cx.theme().mono_font_family.clone())
-        .text_color(t.tx4)
-        .child(text)
-}
 
 /// Kind of a tab, for its icon and colour.
 pub(crate) fn tab_kind(t: &QueryTab) -> crate::shell::theme::TabKind {
@@ -489,30 +435,5 @@ pub(crate) fn set_space_look(look: Look, cx: &mut App) {
     let c = popup_bg(cx);
     if cx.theme().colors.popover != c {
         gpui_kit::component::Theme::update(cx, |th| th.colors.popover = c);
-    }
-}
-
-/// Loading spinner (gpui-component's own, animated only while it is on screen): use it only
-/// for a state that is actually waiting, so an idle window schedules no frames.
-pub(crate) fn spinner(color: Hsla) -> AnyElement {
-    use gpui_kit::component::Sizable as _;
-    gpui_kit::component::spinner::Spinner::new()
-        .xsmall()
-        .color(color)
-        .into_any_element()
-}
-
-/// Drop-in for the kit's `Tooltip::new(text).build(window, cx)` that stays quiet while a menu
-/// is open.
-pub(crate) struct Tip(SharedString);
-
-impl Tip {
-    pub(crate) fn new(text: impl Into<SharedString>) -> Self {
-        Tip(text.into())
-    }
-
-    pub(crate) fn build(self, window: &mut Window, cx: &mut App) -> AnyView {
-        let inner = gpui_kit::component::tooltip::Tooltip::new(self.0).build(window, cx);
-        cx.new(|_| Quiet(inner)).into()
     }
 }

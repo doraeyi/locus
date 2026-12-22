@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 
 /// An extension trait for adding a context menu to an element.
-pub(crate) trait ContextMenuExt: InteractiveElement + ParentElement + Styled {
+pub trait ContextMenuExt: InteractiveElement + ParentElement + Styled {
     /// Add a context menu to the element.
     ///
     /// This adds a child `ContextMenu` element; it is positioned `absolute`, so it does not
@@ -45,7 +45,7 @@ pub(crate) trait ContextMenuExt: InteractiveElement + ParentElement + Styled {
 impl<E: InteractiveElement + ParentElement + Styled> ContextMenuExt for E {}
 
 /// A context menu that is shown on right click (or long press).
-pub(crate) struct ContextMenu<E: ParentElement + Styled + Sized> {
+pub struct ContextMenu<E: ParentElement + Styled + Sized> {
     id: ElementId,
     element: Option<E>,
     menu: Option<Rc<MenuBuilder>>,
@@ -125,7 +125,7 @@ struct ContextMenuSharedState {
     _subscription: Option<Subscription>,
 }
 
-pub(crate) struct ContextMenuState {
+pub struct ContextMenuState {
     element: Option<AnyElement>,
     /// Whether this trigger draws the open menu this frame.
     ///

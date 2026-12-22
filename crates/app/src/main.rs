@@ -26,9 +26,10 @@ mod saved;
 mod settings;
 mod shell;
 mod structure;
-mod ui;
 mod update;
 mod viewer;
+
+pub(crate) use locus_ui as ui;
 
 use gpui_kit::component::TitleBar;
 use gpui_kit::*;

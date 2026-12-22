@@ -7,8 +7,9 @@
 use super::*;
 use crate::shell::scale as sc;
 use crate::shell::{btn, icons};
+use crate::ui::input;
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::input::{Textarea, TextareaState};
+use gpui_kit::component::input::TextareaState;
 use std::cell::Cell as StdCell;
 
 /// Popup width range and height cap (px).
@@ -407,9 +408,9 @@ impl ResultGrid {
             .text_size(px(sc::TX_MONO))
             .text_color(tk.tx)
             .child(if editing {
-                Textarea::new(&state)
+                input::area(&state)
             } else {
-                Textarea::new(&state).readonly(true)
+                input::area(&state).readonly(true)
             });
         Some(
             v_flex()

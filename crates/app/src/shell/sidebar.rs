@@ -1,6 +1,7 @@
 //! Sidebar frame (v3): search, Connections section, pinned tiles, New query,
 //! Tabs section with filter, footer with Space dots; icon mode.
 use super::*;
+use crate::ui::input;
 
 impl Locus {
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -41,7 +42,7 @@ impl Locus {
                     .flex_none()
                     .px(px(scale::S5))
                     .pb(px(scale::S3))
-                    .child(Input::new(input).px(px(scale::S5)))
+                    .child(input::field(input))
             }))
             .child(list);
 

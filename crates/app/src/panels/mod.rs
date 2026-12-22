@@ -7,6 +7,7 @@
 //! 2. add a `PanelSpec` to `PANELS` (rail button and title),
 //! 3. add its content to `Locus::panel_content`.
 use crate::shell::{scale, *};
+use crate::ui::input;
 
 /// One right panel: its rail button and its title.
 pub(crate) struct PanelSpec {
@@ -124,7 +125,6 @@ impl Locus {
 
     /// The database-object tree with a search box.
     fn schema_panel(&self, cx: &mut Context<Self>) -> PanelContent {
-        let t = crate::shell::theme::tokens(cx);
         let refresh = btn::icon("schema-refresh", crate::shell::icons::icon("refresh"))
             .compact()
             .tooltip(t!("objects.refresh").into_owned())
@@ -134,15 +134,7 @@ impl Locus {
             .flex_none()
             .px(px(scale::S5))
             .pb(px(scale::S4))
-            .child(
-                Input::new(&self.schema_search)
-                    .px(px(crate::shell::scale::S5))
-                    .prefix(
-                        crate::shell::icons::icon("search")
-                            .size(px(14.))
-                            .text_color(t.tx3),
-                    ),
-            )
+            .child(input::search(&self.schema_search))
             .into_any_element();
         let tree = div()
             .flex_1()

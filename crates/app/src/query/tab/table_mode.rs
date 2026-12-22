@@ -5,7 +5,8 @@
 
 use super::*;
 use crate::shell::icons::icon;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use crate::ui::input;
+use gpui_kit::component::input::{InputEvent, InputState};
 use locus_core::connection::store::DbKind;
 use locus_core::query::table_view::TableView;
 
@@ -160,7 +161,7 @@ impl QueryTab {
                     .id("table-where")
                     .flex_1()
                     .min_w_0()
-                    .child(Input::new(&m.filter)),
+                    .child(input::field(&m.filter)),
             )
             .child(
                 crate::shell::btn::ghost("tblv-sql")

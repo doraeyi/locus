@@ -4,7 +4,8 @@
 //! lock) is shared.
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::component::input::{Textarea, TextareaState};
+use crate::ui::input;
+use gpui_kit::component::input::TextareaState;
 use locus_core::redis::types::{Config, RedisDriver};
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -309,8 +310,8 @@ pub fn prompt(
         let mut body = v_flex().gap(px(S5));
         for (label, _, fld) in &states {
             let input = match fld {
-                Fld::One(s) => Input::new(s).px(px(S5)).into_any_element(),
-                Fld::Many(s) => Textarea::new(s).h(px(220.)).into_any_element(),
+                Fld::One(s) => input::field(s).into_any_element(),
+                Fld::Many(s) => input::area(s).h(px(220.)).into_any_element(),
             };
             body = body.child(
                 v_flex()

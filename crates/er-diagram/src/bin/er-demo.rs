@@ -11,11 +11,9 @@ use er_diagram::{
     Density, Depth, DiagramModel, EdgeStyle, ErDiagram, ErDiagramEvent, Labels, Scope, join_clause,
     sample,
 };
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{
-    ActiveTheme as _, Selectable as _, Sizable as _, Theme, ThemeMode, h_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, h_flex};
 use gpui_kit::*;
+use locus_ui::btn;
 use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -154,7 +152,7 @@ impl Demo {
     }
 
     fn toolbar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let btn = |id: &'static str, text: String| Button::new(id).small().label(text);
+        let btn = |id: &'static str, text: String| btn::secondary(id).compact().label(text);
         let (nvis, nrel, nhidden) = {
             let d = self.diagram.read(cx);
             (

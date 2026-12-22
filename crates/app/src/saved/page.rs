@@ -5,6 +5,7 @@ use crate::query::editor::SqlEditor;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
+use crate::ui::input;
 use crate::ui::menu::Tick;
 use gpui_kit::component::input::Editor;
 use locus_core::workspace::saved::{self, SavedQuery, Snippet};
@@ -464,7 +465,7 @@ impl SavedPage {
                                 .text_color(t.tx3)
                                 .child(label),
                         )
-                        .child(div().flex_1().min_w_0().child(Input::new(input)))
+                        .child(div().flex_1().min_w_0().child(input::field(input)))
                 };
                 v_flex()
                     .flex_1()
@@ -625,7 +626,7 @@ impl SavedPage {
                         .text_color(t.tx3)
                         .child(label),
                 )
-                .child(div().flex_1().min_w_0().child(Input::new(input)))
+                .child(div().flex_1().min_w_0().child(input::field(input)))
         };
         let right = v_flex()
             .flex_1()
@@ -739,13 +740,9 @@ impl Render for SavedPage {
             .border_b_1()
             .border_color(t.ln)
             .child(
-                div().w(px(320.)).child(
-                    Input::new(&self.search).px(px(S5)).cleanable(true).prefix(
-                        crate::shell::icons::icon("search")
-                            .size(px(14.))
-                            .text_color(t.tx3),
-                    ),
-                ),
+                div()
+                    .w(px(320.))
+                    .child(input::search(&self.search).id("sq-search").cleanable(true)),
             )
             .child(seg_el)
             .child(div().flex_1())

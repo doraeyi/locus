@@ -1,5 +1,6 @@
 use super::joinedit::{OriginPlan, key_plan, plan_origins};
 use super::*;
+use crate::ui::input;
 
 impl QueryTab {
     // ---- editability -----------------------------------------------------
@@ -276,11 +277,7 @@ impl QueryTab {
                                 .text_color(cx.theme().muted_foreground)
                                 .child(t!("edit.preview_note").to_string()),
                         )
-                        .child(
-                            gpui_kit::component::input::Textarea::new(&state)
-                                .readonly(true)
-                                .h(px(320.)),
-                        ),
+                        .child(input::area(&state).readonly(true).h(px(320.))),
                 )
         });
     }

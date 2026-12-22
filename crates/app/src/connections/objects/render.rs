@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl ObjectTree {
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -356,15 +357,7 @@ impl ObjectTree {
                     .relative()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        Input::new(&e.input)
-                            .bordered(false)
-                            .focus_bordered(false)
-                            .appearance(false)
-                            .p_0()
-                            .h_auto()
-                            .w_full(),
-                    )
+                    .child(input::bare(&e.input))
                     .child(
                         div()
                             .absolute()

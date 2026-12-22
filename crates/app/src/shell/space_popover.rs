@@ -6,6 +6,7 @@
 //! window at once; it is saved when the drag ends, and the popover closes (keeping it) on
 //! Esc or a click outside.
 use super::*;
+use crate::ui::input;
 use locus_core::workspace::space_theme::{self as st, Appearance, MAX_COLORS, PRESETS, SpaceColor};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -324,7 +325,7 @@ impl Locus {
                 v_flex()
                     .gap(px(scale::S4))
                     .child(label(t!("space.name").into_owned()))
-                    .child(Input::new(&pop.name).px(px(scale::S5))),
+                    .child(input::field(&pop.name)),
             )
             .child(
                 v_flex()

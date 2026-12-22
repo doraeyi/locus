@@ -7,6 +7,7 @@ use crate::history::{History, HistoryChanged};
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
+use crate::ui::input;
 use crate::ui::menu::Tick;
 use locus_core::connection::store::{DbKind, Env};
 use locus_core::workspace::history::{Entry, Filter, Item, Row, Status};
@@ -511,16 +512,9 @@ impl Render for HistoryPage {
             .border_b_1()
             .border_color(t.ln)
             .child(
-                div().w(px(320.)).child(
-                    Input::new(&self.search)
-                        .px(px(crate::shell::scale::S5))
-                        .cleanable(true)
-                        .prefix(
-                            crate::shell::icons::icon("search")
-                                .size(px(14.))
-                                .text_color(t.tx3),
-                        ),
-                ),
+                div()
+                    .w(px(320.))
+                    .child(input::search(&self.search).cleanable(true)),
             )
             .child(picker)
             .child({

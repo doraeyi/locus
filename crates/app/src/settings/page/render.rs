@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -42,16 +43,7 @@ impl Render for SettingsPage {
                     .py(px(S6))
                     .border_r_1()
                     .border_color(t.ln)
-                    .child(
-                        Input::new(&self.search)
-                            .px(px(crate::shell::scale::S5))
-                            .cleanable(true)
-                            .prefix(
-                                crate::shell::icons::icon("search")
-                                    .size(px(14.))
-                                    .text_color(t.tx3),
-                            ),
-                    )
+                    .child(input::search(&self.search).cleanable(true))
                     .child(nav),
             )
             .child(

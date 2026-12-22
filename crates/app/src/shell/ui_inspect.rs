@@ -267,9 +267,10 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
 }
 
 /// Checks every visible button in the last frame against the unified button design system:
-/// - built through `shell::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
+/// - built through `locus_ui::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
 /// - icon-only buttons are square (`24×24` or `28×28`) with their icon centred in X and Y
-/// - any non-kit `Role::Button` outside `shell::btn::Btn` is reported.
+/// - any non-kit `Role::Button` outside `locus_ui::btn::Btn` is reported, and so is a
+///   `Btn` that left no paint record (its radius and size would go unchecked).
 pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
     use crate::shell::btn;
     use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM};
@@ -295,10 +296,8 @@ pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
         let b = e.bounds();
         let w = f(b.size.width);
         let h = f(b.size.height);
-        if !p.contains("shell::btn::Btn") {
-            issues.push(format!(
-                "button bypasses shell::btn::Btn: {p} ({w:.1}x{h:.1})"
-            ));
+        if !p.contains("locus_ui::btn::Btn") {
+            issues.push(format!("button bypasses btn::Btn: {p} ({w:.1}x{h:.1})"));
             continue;
         }
         let valid_h = (h - H_COMPACT).abs() <= 0.5 || (h - H_CONTROL).abs() <= 0.5;
@@ -310,7 +309,11 @@ pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
         let Some(id) = e.path().last().map(|id| id.to_string()) else {
             continue;
         };
-        if let Some(meta) = painted.iter().find(|m| m.id == id) {
+        let Some(meta) = painted.iter().find(|m| m.id == id) else {
+            issues.push(format!("button {id} has no paint record: {p}"));
+            continue;
+        };
+        {
             if (meta.radius - R_SM).abs() > 0.01 {
                 issues.push(format!(
                     "button radius {} px != {R_SM} px: {id}",
@@ -1521,6 +1524,82 @@ mod tests {
             dump_to_file(w, name);
             assert_clean(w, name);
         });
+    }
+
+    /// Opens a screen with `act` and checks that each (field, button beside it) pair is a
+    /// 28 px field centred on its button.
+    fn assert_fields_beside_buttons(
+        cx: &mut TestAppContext,
+        name: &str,
+        pairs: &[(&'static str, &'static str)],
+        act: impl FnOnce(
+            &mut crate::shell::Locus,
+            &mut Window,
+            &mut gpui_kit::Context<crate::shell::Locus>,
+        ),
+    ) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| act(l, window, cx))
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, name);
+            for &(field_id, button_id) in pairs {
+                let field = bounds(w, field_id);
+                let button = bounds(w, button_id);
+                let height = f32::from(field.size.height);
+                assert!(
+                    (height - crate::shell::scale::H_CONTROL).abs() <= 0.5,
+                    "{field_id} is {height} px high"
+                );
+                assert_v_centers_aligned(&[(field_id, field), (button_id, button)], 0.5);
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn saved_search_field_lines_up_with_its_buttons(cx: &mut TestAppContext) {
+        assert_fields_beside_buttons(
+            cx,
+            "field-saved",
+            &[("sq-search", "sq-import")],
+            |l, w, cx| l.open_saved(w, cx),
+        );
+    }
+
+    #[gpui_kit::test]
+    fn find_fields_line_up_with_their_buttons(cx: &mut TestAppContext) {
+        assert_fields_beside_buttons(
+            cx,
+            "field-find",
+            &[
+                ("find-input", "find-close"),
+                ("replace-input", "replace-all"),
+            ],
+            |l, window, cx| {
+                let tab = l.active_tab(cx).clone();
+                tab.update(cx, |t, cx| t.open_find(true, window, cx));
+            },
+        );
+    }
+
+    #[gpui_kit::test]
+    fn mcp_port_field_lines_up_with_apply(cx: &mut TestAppContext) {
+        assert_fields_beside_buttons(
+            cx,
+            "field-mcp-port",
+            &[("mcp-port", "mcp-port-apply")],
+            |l, w, cx| l.open_settings_mcp(w, cx),
+        );
     }
 
     /// Automatic sweep: the main window with a query tab.

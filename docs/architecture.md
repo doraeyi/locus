@@ -5,9 +5,14 @@
 `locus-paths`, `locus-log` -> `locus-settings` -> `db-core` -> `db-*` ->
 `locus-core` -> `er-diagram`, `locus-git`, `locus-mcp` -> `app`
 
+`locus-ui` -> `er-diagram`, `app`
+
 - Lower layers never depend on higher layers.
 - GPUI code belongs in `app` and other UI crates that already own GPUI; it does not
   belong below `app`.
+- Shared controls, design tokens and glyphs belong in `locus-ui`. It must not depend
+  on `locus-core`, `db-*`, `locus-settings` or `app`: anything that knows about
+  databases stays in `app` and builds on it, and `app` passes in settings and text.
 - `app` should use database features through `locus-core` and its feature modules.
 - `app` must not list `db-*` crates as direct dependencies; its dependency-order
   test rejects direct `db-core` / `db-redis` dependencies. Database types and
@@ -26,7 +31,7 @@ The dependency order is:
 
 | Folder | Modules |
 |---|---|
-| `util/` | `fmt`, `hexfmt`, `copyfmt`, `tabfit`, `colors`, `palette_scope`, `keymap` |
+| `util/` | `fmt`, `hexfmt`, `copyfmt`, `tabfit`, `palette_scope`, `keymap` |
 | `grid/` | `rowfilter`, `colfilter`, `colfilter_store`, `selstats`, `rowcap`, `viewer`, `fknav` |
 | `connection/` | `store`, `engine`, `creds`, `sshcfg`, `tunnel`, `driver`, `pool`, `guard`, `audit`, `activity`, `dbeaver`, `schema_diff` |
 | `query/` | `params`, `vars`, `split`, `plan`, `runview`, `status`, `apply`, `txn`, `joinsug`, `sqlrefs`, `rename` |

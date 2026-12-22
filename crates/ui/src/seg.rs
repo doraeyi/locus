@@ -2,24 +2,38 @@
 //! segments 24 px high with radius 4 (concentric with the track), the selected one on
 //! `on` + `tx`. Used for every "pick one" choice instead of primary buttons. [`seg`] sizes
 //! segments by their labels (toolbars); [`seg_fill`] splits a row into equal segments.
-use super::scale::*;
-use super::*;
+use crate::bartext::bar_text;
+use crate::scale::*;
+use gpui_kit::TestSupportExt as _;
+use gpui_kit::component::h_flex;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyElement, App, ClickEvent, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement as _, Styled, Window, px,
+};
 use std::rc::Rc;
 
-pub(crate) type SegClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+/// Click handler of one segment.
+pub type SegClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
-pub(crate) struct SegItem {
+/// One choice of a segmented control.
+pub struct SegItem {
+    /// Element id.
     pub id: SharedString,
+    /// Segment text.
     pub label: String,
+    /// Whether it is the selected one.
     pub on: bool,
-    /// Text colour of the selected item (e.g. red for Production); `None` = `tx`.
+    /// Text colour of the selected item (e.g. red for a risky choice); `None` = `tx`.
     pub tone: Option<Hsla>,
-    /// Optional `(bg, border)` fill when selected (e.g. red pill for Production).
+    /// Optional `(bg, border)` fill when selected (e.g. red pill for a risky choice).
     pub tone_fill: Option<(Hsla, Hsla)>,
+    /// Called on click.
     pub click: SegClick,
 }
 
 impl SegItem {
+    /// A segment with the default colours.
     pub fn new(
         id: impl Into<SharedString>,
         label: impl Into<String>,
@@ -35,10 +49,12 @@ impl SegItem {
             click,
         }
     }
+    /// Text colour when selected.
     pub fn tone(mut self, c: Hsla) -> Self {
         self.tone = Some(c);
         self
     }
+    /// Background and border when selected.
     pub fn tone_fill(mut self, bg: Hsla, border: Hsla) -> Self {
         self.tone_fill = Some((bg, border));
         self
@@ -47,24 +63,24 @@ impl SegItem {
 
 /// Build the control for a toolbar or a form row: as wide as its items, each
 /// segment sized by its label. Items that do not fit the parent wrap into extra rows.
-pub(crate) fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
+pub fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, false, false, cx)
 }
 
 /// Build the control to fill its row (a dialog or form field, a panel switcher):
 /// the row splits into equal segments whatever their labels, and a label that does
 /// not fit its segment ends in "…".
-pub(crate) fn seg_fill(items: Vec<SegItem>, cx: &App) -> AnyElement {
+pub fn seg_fill(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, true, false, cx)
 }
 
 /// Bordered `hv`-track segmented control for forms (`bg(hv)`, `1 px ln` border, `pop` active pill).
-pub(crate) fn seg_fill_panel(items: Vec<SegItem>, cx: &App) -> AnyElement {
+pub fn seg_fill_panel(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, true, true, cx)
 }
 
 fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
-    let t = super::theme::tokens(cx);
+    let t = crate::theme::tokens(cx);
     let mut row = h_flex()
         .gap(px(S1))
         .p(px(S1))

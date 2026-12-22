@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 use gpui_kit::base::ElementExt as _;
 
 impl TableDelegate for ResultGrid {
@@ -263,16 +264,7 @@ impl TableDelegate for ResultGrid {
                 .border_color(gpui_kit::Hsla::default())
                 .pl(px(pl))
                 .pr(px(pr))
-                .child(
-                    Input::new(input)
-                        .bordered(false)
-                        .focus_bordered(false)
-                        .appearance(false)
-                        // The input's own padding and 32 px height would stack on the cell's.
-                        .p_0()
-                        .h_auto()
-                        .w_full(),
-                )
+                .child(input::bare(input))
                 .into_any_element();
         }
         let staged = match self.source_row(r) {

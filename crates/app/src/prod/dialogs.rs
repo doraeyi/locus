@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl Locus {
     fn first_non_prod(&self) -> Option<String> {
@@ -183,7 +184,7 @@ impl Locus {
                                 .text_color(t.tx3)
                                 .child(t!("prod.confirm_type", kw = keyword.clone()).into_owned()),
                         )
-                        .child(Input::new(i).px(px(crate::shell::scale::S5))),
+                        .child(input::field(i)),
                 );
             }
             let run_label = t!("prod.confirm_btn", kw = kw_shown.clone()).to_string();
@@ -411,20 +412,15 @@ impl Locus {
                         .child(field(t!("prod.unlock_for").into_owned(), seg))
                         .child(field(
                             t!("prod.reason").into_owned(),
-                            Input::new(&reason_in)
+                            input::field(&reason_in)
                                 .id("unlock-reason")
-                                .px(px(crate::shell::scale::S5))
                                 .into_any_element(),
                         ))
                         .child(
                             v_flex()
                                 .gap(px(S3))
                                 .child(name_to_type(&c.name, copied.clone(), t, cx))
-                                .child(
-                                    Input::new(&name_in)
-                                        .id("unlock-name")
-                                        .px(px(crate::shell::scale::S5)),
-                                ),
+                                .child(input::field(&name_in).id("unlock-name")),
                         )
                         .child(
                             h_flex()

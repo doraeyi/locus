@@ -6,7 +6,7 @@
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
-use gpui_kit::component::switch::Switch;
+use crate::ui::toggle;
 use std::rc::Rc;
 
 mod about;

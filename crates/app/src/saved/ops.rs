@@ -3,6 +3,7 @@
 use super::page::{SavedPage, SavedPageEvent};
 use crate::shell::scale::*;
 use crate::shell::*;
+use crate::ui::input;
 use locus_core::workspace::saved::SavedQuery;
 use locus_core::workspace::spaces::{TabData, TabPage};
 
@@ -203,7 +204,7 @@ impl Locus {
                             .text_color(t.tx3)
                             .child(label),
                     )
-                    .child(div().flex_1().min_w_0().child(Input::new(input)))
+                    .child(div().flex_1().min_w_0().child(input::field(input)))
             };
             let body = v_flex()
                 .gap(px(S5))

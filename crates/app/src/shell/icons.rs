@@ -1,102 +1,11 @@
-//! App glyphs: vendored Lucide icons (https://lucide.dev, ISC licence, lucide-static
-//! 0.468.0) in `assets/lucide/`, served under `app/<name>.svg` next to gpui-kit's own
-//! icon set. GPUI draws an SVG as a mask tinted with the text colour, so
-//! `currentColor` only shapes the mask. The names are ours; each file is the Lucide
-//! icon that fits (e.g. `gear` = `settings`, `warn` = `triangle-alert`).
+//! Icons that are about databases or the Locus brand: object kinds, engine logos
+//! and the mark. The general glyphs are `locus_ui::icons`.
 
 use gpui_kit::component::Icon;
 use gpui_kit::*;
 use locus_core::connection::store::DbKind;
+pub(crate) use locus_ui::icons::icon;
 use std::borrow::Cow;
-
-macro_rules! glyphs {
-    ($($n:literal),* $(,)?) => {
-        &[$(($n, include_str!(concat!("../../assets/lucide/", $n, ".svg")))),*]
-    };
-}
-
-const GLYPHS: &[(&str, &str)] = glyphs![
-    "analysis",
-    "database",
-    "layers",
-    "eye",
-    "table-properties",
-    "list-ordered",
-    "square-function",
-    "workflow",
-    "zap",
-    "shapes",
-    "puzzle",
-    "users",
-    "package",
-    "calendar-clock",
-    "bar-chart",
-    "message",
-    "caret-down",
-    "case-sensitive",
-    "case-sensitive",
-    "check",
-    "dot",
-    "chevron-down",
-    "chevron-up",
-    "chevron-down",
-    "chevron-up",
-    "chevron-right",
-    "close",
-    "copy",
-    "db",
-    "ddl",
-    "download",
-    "explain",
-    "external-link",
-    "filter",
-    "folder",
-    "format",
-    "gear",
-    "history",
-    "info",
-    "key-round",
-    "link",
-    "lock",
-    "map",
-    "maximize",
-    "minus",
-    "monitor",
-    "moon",
-    "more",
-    "panel-right",
-    "pencil",
-    "play",
-    "plus",
-    "pull",
-    "push",
-    "query",
-    "refresh",
-    "replace",
-    "replace-all",
-    "replace",
-    "replace-all",
-    "restore",
-    "save",
-    "schema",
-    "script",
-    "search",
-    "sidebar",
-    "stop",
-    "sun",
-    "square",
-    "star",
-    "table",
-    "trash",
-    "unlock",
-    "warn",
-    "x",
-    // Git panel.
-    "git-branch",
-    "git-commit",
-    "cloud-download",
-    "undo",
-];
 
 /// The glyph of a database object kind: group folders, leaf rows and palette results.
 pub fn object_glyph(kind: locus_core::connection::db::DbObjectKind) -> &'static str {
@@ -175,7 +84,7 @@ pub fn engine_mark(kind: DbKind, mariadb: bool, size: f32, fallback: &'static st
 /// drawn with `img()`: resvg rasterises it once and the image cache keeps it.
 const MARK: &str = include_str!("../../assets/mark.svg");
 
-/// gpui-kit's assets plus the glyphs above under `app/<name>.svg`.
+/// [`locus_ui::icons::Assets`] plus the mark and the engine logos.
 pub struct AppAssets;
 
 impl AssetSource for AppAssets {
@@ -192,26 +101,12 @@ impl AssetSource for AppAssets {
                 .find(|(n, _)| *n == name)
                 .map(|(_, s)| Cow::Borrowed(s.as_bytes())));
         }
-        if let Some(name) = path
-            .strip_prefix("app/")
-            .and_then(|p| p.strip_suffix(".svg"))
-        {
-            return Ok(GLYPHS
-                .iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, s)| Cow::Borrowed(s.as_bytes())));
-        }
-        gpui_kit::assets::Assets.load(path)
+        locus_ui::icons::Assets.load(path)
     }
 
     fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
-        gpui_kit::assets::Assets.list(path)
+        locus_ui::icons::Assets.list(path)
     }
-}
-
-/// An app glyph as an icon.
-pub fn icon(name: &str) -> Icon {
-    Icon::default().path(SharedString::from(format!("app/{name}.svg")))
 }
 
 /// The Locus mark, `h` px tall (the SVG is 232 x 212).

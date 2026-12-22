@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 use gpui_kit::component::Icon;
 use std::ops::Range;
 
@@ -78,7 +79,7 @@ impl KeyView {
                         this.cancel_cell(cx)
                     }),
                 )
-                .child(Input::new(&c.input).w_full());
+                .child(input::field(&c.input).compact().w_full());
         }
         el.truncate()
             .when(self.sel == Some((ix, col)), |d| d.bg(t.on))
@@ -510,7 +511,7 @@ impl KeyView {
                 .min_h_0()
                 .p(px(S4))
                 .children(self.text.as_ref().map(|e| {
-                    Textarea::new(&e.state)
+                    input::area(&e.state)
                         .h(relative(1.))
                         .font_family(mono.clone())
                 }))

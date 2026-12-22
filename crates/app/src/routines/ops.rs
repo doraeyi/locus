@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl Locus {
     /// Opens (or shows) the Source tab of an object from the object tree.
@@ -369,7 +370,7 @@ impl Locus {
                                 .text_color(t.tx3)
                                 .child(t!("wavea.shared_type", name = r.name.clone()).into_owned()),
                         )
-                        .child(Input::new(&typed).px(px(S5)))
+                        .child(input::field(&typed))
                         .child(
                             h_flex()
                                 .items_center()

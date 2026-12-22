@@ -1,5 +1,6 @@
 //! Welcome card shown while a Space has no connection.
 use super::*;
+use crate::ui::input;
 
 // ---- welcome -----------------------------------------------------------------------
 
@@ -93,19 +94,11 @@ impl Locus {
                 ),
             )
             .child(
-                Input::new(&self.welcome_url)
-                    .id("welcome-url")
-                    .h(px(30.))
-                    .px(px(scale::S4))
-                    .bg(t.side)
-                    .border_1()
-                    .border_color(t.ln2)
-                    .rounded(px(scale::R_SM))
-                    .prefix(
-                        crate::shell::icons::icon("link")
-                            .size(px(14.))
-                            .text_color(t.tx4),
-                    ),
+                input::field(&self.welcome_url).id("welcome-url").prefix(
+                    crate::shell::icons::icon("link")
+                        .size(px(14.))
+                        .text_color(t.tx4),
+                ),
             )
             .child(div().h(px(1.)).bg(t.ln).mt(px(scale::S6)).mb(px(scale::S3)))
             .child(

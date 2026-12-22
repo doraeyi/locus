@@ -10,6 +10,7 @@ members = [
     "crates/db-redis",
     "crates/db-sidecar-client",
     "crates/er-diagram",
+    "crates/ui",
     "crates/mcp",
     "crates/git",
     "crates/paths",
@@ -41,6 +42,7 @@ locus-log = { path = "crates/log" }
 locus-mcp = { path = "crates/mcp" }
 locus-paths = { path = "crates/paths" }
 locus-settings = { path = "crates/settings" }
+locus-ui = { path = "crates/ui" }
 gpui-kit = { version = "=0.9.1", features = ["tree-sitter-sql", "gpui-fast"] }
 tokio-postgres = { version = "=0.7.19", default-features = false }
 postgres-native-tls = "=0.5.3"

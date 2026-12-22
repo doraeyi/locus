@@ -5,8 +5,8 @@
 // items removed.
 
 use super::menu_item::{MenuItemElement, PAD_L, ROW, row_colors};
-use crate::shell::scale::*;
-use crate::shell::theme;
+use crate::scale::*;
+use crate::theme;
 use gpui_kit::base::actions::{
     Cancel, Confirm, SelectDown, SelectFirst, SelectLast, SelectLeft, SelectRight, SelectUp,
 };
@@ -28,19 +28,23 @@ use std::rc::Rc;
 const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
 
 /// Panel: inner space around the rows, corner radius, narrowest and widest.
-pub(crate) const PANEL_PAD: f32 = S2;
-pub(crate) const PANEL_RADIUS: f32 = R_LG;
-pub(crate) const MIN_W: f32 = 224.;
-pub(crate) const MAX_W: f32 = 420.;
+pub const PANEL_PAD: f32 = S2;
+/// Corner radius of the menu panel.
+pub const PANEL_RADIUS: f32 = R_LG;
+/// Narrowest menu.
+pub const MIN_W: f32 = 224.;
+/// Widest menu.
+pub const MAX_W: f32 = 420.;
 /// Icon column: glyph box and the space between it and the label.
-pub(crate) const ICON: f32 = 16.;
+pub const ICON: f32 = 16.;
 /// Section title row height (4 px under a row), and where every label starts inside its row.
-pub(crate) const HEAD: f32 = ROW - S2;
-pub(crate) const LABEL_X: f32 = PAD_L + ICON + S4;
+pub const HEAD: f32 = ROW - S2;
+/// Distance from a row's edge to its label.
+pub const LABEL_X: f32 = PAD_L + ICON + S4;
 /// Separator: 1 px line, 4 px above and below, inset 4 px from the rows' edges.
-pub(crate) const SEP_GAP: f32 = S2;
+pub const SEP_GAP: f32 = S2;
 /// Space kept between a menu and the window edge.
-pub(crate) const EDGE: f32 = S2;
+pub const EDGE: f32 = S2;
 /// How far a submenu overlaps the row it opens from, horizontally.
 const SUB_OVERLAP: f32 = S2;
 /// Space between a label and what follows it on the right (with the row's 8 px gap: 24 px).
@@ -54,12 +58,16 @@ pub enum PopupMenuItem {
     Label(SharedString),
     /// A clickable row.
     Item {
+        /// Icon in the icon column.
         icon: Option<Icon>,
+        /// Row text.
         label: SharedString,
+        /// Muted and not clickable.
         disabled: bool,
         /// `Some` for a row that is an option: whether it is the current one (a check in the
         /// icon column, reported to assistive technology).
         checked: Option<bool>,
+        /// A destructive row, drawn red.
         danger: bool,
         /// A muted value right of the label (a row count, ...).
         meta: Option<SharedString>,
@@ -67,13 +75,18 @@ pub enum PopupMenuItem {
         kbd: Option<SharedString>,
         /// A check on the right (for rows whose icon column holds their own icon).
         mark: bool,
+        /// Called when the row is chosen.
         handler: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
     },
     /// A row that opens another popup menu.
     Submenu {
+        /// Icon in the icon column.
         icon: Option<Icon>,
+        /// Row text.
         label: SharedString,
+        /// Muted and not openable.
         disabled: bool,
+        /// The submenu.
         menu: Entity<PopupMenu>,
     },
 }
@@ -107,6 +120,7 @@ impl PopupMenuItem {
         }
     }
 
+    /// A line between two groups of rows.
     #[inline]
     pub fn separator() -> Self {
         PopupMenuItem::Separator
@@ -232,11 +246,12 @@ impl PopupMenuItem {
     }
 }
 
+/// An open menu: its rows, keyboard selection and submenus.
 pub struct PopupMenu {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) menu_items: Vec<PopupMenuItem>,
     /// The focus to restore on dismiss.
-    pub(crate) previous_focus_handle: Option<FocusHandle>,
+    pub previous_focus_handle: Option<FocusHandle>,
     selected_index: Option<usize>,
     /// The highlight was moved by the keyboard (draws the focus ring).
     keyboard: bool,
@@ -273,7 +288,8 @@ pub struct PopupMenu {
 }
 
 impl PopupMenu {
-    pub(crate) fn new(cx: &mut App) -> Self {
+    /// An empty menu.
+    pub fn new(cx: &mut App) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
             previous_focus_handle: None,
@@ -296,6 +312,7 @@ impl PopupMenu {
         }
     }
 
+    /// A menu entity filled by `f`.
     pub fn build(
         window: &mut Window,
         cx: &mut App,
@@ -421,11 +438,12 @@ impl PopupMenu {
     }
 
     /// The items are taller than the menu (it scrolls and shows the scrollbar).
-    #[cfg(test)]
-    pub(crate) fn overflows(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn overflows(&self) -> bool {
         self.overflows
     }
 
+    /// True when the menu has no rows.
     pub fn is_empty(&self) -> bool {
         self.menu_items.is_empty()
     }
@@ -769,7 +787,7 @@ impl PopupMenu {
         cx: &App,
     ) -> impl IntoElement {
         let icon = if checked {
-            Some(crate::shell::icons::icon("check").text_color(theme::tokens(cx).acc_text))
+            Some(crate::icons::icon("check").text_color(theme::tokens(cx).acc_text))
         } else {
             icon
         };
@@ -794,7 +812,7 @@ impl PopupMenu {
             .min_w_0()
             .mr(px(trail))
             .child(
-                crate::shell::bartext::bar_text(label, size, cx)
+                crate::bartext::bar_text(label, size, cx)
                     .flex_1()
                     .min_w_0()
                     .truncate(),
@@ -898,20 +916,20 @@ impl PopupMenu {
                     ))
                     .child(Self::label_cell(label.clone(), TX_BASE, LABEL_TRAIL, cx))
                     .children(meta.clone().map(|m| {
-                        crate::shell::bartext::bar_text(m, TX_BASE, cx)
+                        crate::bartext::bar_text(m, TX_BASE, cx)
                             .flex_none()
                             .text_color(colors.quiet)
                     }))
                     .when(*mark, |this| {
                         this.child(
-                            crate::shell::icons::icon("check")
+                            crate::icons::icon("check")
                                 .size(px(ICON))
                                 .flex_none()
                                 .text_color(tx2),
                         )
                     })
                     .children(kbd.clone().map(|k| {
-                        crate::shell::bartext::bar_mono(k, TX_SM, cx)
+                        crate::bartext::bar_mono(k, TX_SM, cx)
                             .flex_none()
                             .text_color(colors.quiet)
                     }))

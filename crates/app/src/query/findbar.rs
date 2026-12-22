@@ -4,7 +4,8 @@
 use crate::query::tab::QueryTab;
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use crate::ui::input;
+use gpui_kit::component::input::{InputEvent, InputState};
 
 pub struct FindBar {
     pub find: Entity<InputState>,
@@ -172,7 +173,7 @@ impl QueryTab {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(Input::new(&f.find).px(px(S5))),
+                    .child(input::field(&f.find).id("find-input")),
             )
             .child(case)
             .child(prev)
@@ -202,7 +203,7 @@ impl QueryTab {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(Input::new(&f.replace).px(px(S5))),
+                        .child(input::field(&f.replace).id("replace-input")),
                 )
                 .child(one)
                 .child(all)

@@ -6,17 +6,18 @@
 //! 12 px label off a 13 px one, even when both are centred in the same row.
 //!
 //! [`bar_text`] gives every label the same even line box ([`LH_BAR`]) and moves it by
-//! whole pixels so its baseline lands on the pixel row of a 13 px Latin label's. The shell's render
+//! whole pixels so its baseline lands on the pixel row of a 13 px Latin label's. The app's root render
 //! (which has the window) calls [`measure`] each frame to record the metrics;
 //! `bar_text` only reads them, so it works in any render function.
-use super::scale::{TX_BASE, TX_MD, TX_MONO, TX_SM, TX_XS};
-use super::*;
+use crate::scale::{TX_BASE, TX_MD, TX_MONO, TX_SM, TX_XS};
 use gpui_kit::base::TestTextExt as _;
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::*;
 use std::collections::HashMap;
 
 /// Line box of every bar label. Even, so a label centred in an even row (20 / 24 / 28)
 /// starts on a whole pixel.
-pub(crate) const LH_BAR: f32 = 16.0;
+pub const LH_BAR: f32 = 16.0;
 
 /// Sizes measured up front; any other size falls back to the nearest one.
 const SIZES: [f32; 6] = [10.5, TX_XS, TX_MONO, TX_SM, TX_BASE, TX_MD];
@@ -71,7 +72,7 @@ fn key(size: f32) -> u32 {
 
 /// Records the line metrics of the UI and mono fonts. Cheap after the first frame
 /// (GPUI caches the line layouts); the global changes only when the fonts do.
-pub(crate) fn measure(window: &mut Window, cx: &mut App) {
+pub fn measure(window: &mut Window, cx: &mut App) {
     let families = [
         (false, cx.theme().font_family.clone()),
         (true, cx.theme().mono_font_family.clone()),
@@ -132,33 +133,34 @@ fn nudge(text: &str, size: f32, mono: bool, cx: &App) -> f32 {
 }
 
 /// A bar label: a `Div` that UI tests can find by its text (`test_text`; plain
-/// `Div` outside test builds). Under `#[cfg(test)]`, records its intentional
+/// `Div` outside test builds). Under `#[cfg(any(test, feature = "test-support"))]`, records its intentional
 /// baseline nudge (`dy`) so `ui_inspect` can separate baseline alignment from
 /// unintended off-centre layout.
-#[cfg(not(test))]
-pub(crate) type BarText = gpui_kit::base::ObservedTextElement<Div>;
+#[cfg(not(any(test, feature = "test-support")))]
+pub type BarText = gpui_kit::base::ObservedTextElement<Div>;
 
-#[cfg(test)]
-pub(crate) struct BarText {
+/// A bar label, carrying its nudge for the UI tests.
+#[cfg(any(test, feature = "test-support"))]
+pub struct BarText {
     inner: gpui_kit::base::ObservedTextElement<Div>,
     dy: f32,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Styled for BarText {
     fn style(&mut self) -> &mut gpui_kit::StyleRefinement {
         self.inner.style()
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl ParentElement for BarText {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         self.inner.extend(elements);
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl IntoElement for BarText {
     type Element = inspect::BarTextElement;
 
@@ -170,7 +172,7 @@ impl IntoElement for BarText {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 mod inspect {
     use super::*;
     use gpui_kit::base::test_support::{TextSnapshot, texts};
@@ -205,12 +207,12 @@ mod inspect {
         NUDGES.with(|n| n.borrow_mut().insert(k, dy));
     }
 
-    pub(crate) fn recorded_nudge(path: &[String], text: &str, bounds: Bounds<Pixels>) -> f32 {
+    pub fn recorded_nudge(path: &[String], text: &str, bounds: Bounds<Pixels>) -> f32 {
         let k = key_of(path, text, bounds);
         NUDGES.with(|n| n.borrow().get(&k).copied().unwrap_or(0.0))
     }
 
-    pub(crate) struct BarTextElement {
+    pub struct BarTextElement {
         pub(super) inner: AnyElement,
         pub(super) dy: f32,
     }
@@ -279,17 +281,18 @@ mod inspect {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn recorded_nudge(path: &[String], text: &str, bounds: Bounds<Pixels>) -> f32 {
+/// The baseline nudge of the bar label painted at `bounds`, 0 for any other text.
+#[cfg(any(test, feature = "test-support"))]
+pub fn recorded_nudge(path: &[String], text: &str, bounds: Bounds<Pixels>) -> f32 {
     inspect::recorded_nudge(path, text, bounds)
 }
 
 fn wrap_bar_text(inner: gpui_kit::base::ObservedTextElement<Div>, _dy: f32) -> BarText {
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "test-support")))]
     {
         inner
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     {
         BarText { inner, dy: _dy }
     }
@@ -297,7 +300,7 @@ fn wrap_bar_text(inner: gpui_kit::base::ObservedTextElement<Div>, _dy: f32) -> B
 
 /// A one-line label for a bar: `size` px text in a [`LH_BAR`] line box, on the
 /// shared baseline. Add `.min_w_0().truncate()` where it may shrink.
-pub(crate) fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
+pub fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
     let dy = nudge(&text, size, false, cx);
     let inner = div()
@@ -312,7 +315,7 @@ pub(crate) fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> Ba
 }
 
 /// [`bar_text`] in the mono font (shortcut hints).
-pub(crate) fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
+pub fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
     let dy = nudge(&text, size, true, cx);
     let inner = div()
