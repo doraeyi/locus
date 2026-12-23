@@ -115,7 +115,7 @@ not exact). Errors are short and say what to do, for example
 | `list_connections` | — | id, name, kind, env, access, host:port/database |
 | `list_objects` | `connection`, `schema?`, `kind?` (`all` / `table` / `view` / `routine`) | Without `schema`: the schemas (current one marked). With it: one object per line |
 | `describe_table` | `connection`, `table`, `schema?` | Columns (type, nullability, default), PK, indexes, FKs both ways. No DDL |
-| `run_sql` | `connection`, `sql`, `max_rows?` | Per statement a table or `N rows affected`; statements are numbered when there are several, and the run stops at the first error |
+| `run_sql` | `connection`, `sql`, `max_rows?` | Per statement a table or `N rows affected`; statements are numbered when there are several, and the run stops at the first error. Text the server printed (`PRINT`, `RAISE NOTICE`, `DBMS_OUTPUT`) follows as `printed:` |
 | `explain` | `connection`, `sql` (one statement) | The plan as indented steps with their share of the cost (MySQL / MariaDB, PostgreSQL, SQLite) |
 | `get_ddl` | `connection`, `object`, `schema?` | The `CREATE` text of a table, view or routine |
 
@@ -131,6 +131,7 @@ Results are compact text, not JSON per row:
 - Cells longer than 200 characters are cut and marked `…[+N]` (N characters more).
 - A footer: `(3 rows)`, or `(200 of 18,342 rows shown, truncated)`. Rows past the shown ones
   are counted up to 100,000 more, then reading stops (`100,200+`).
+- Printed text: as many lines as rows, at most 32 KB per statement; the rest is counted.
 
 Measured on 200 rows of a real table, the same rows as JSON objects
 (`[{"id":1,"name":…}, …]`) cost about 2.3 times the tokens for five ASCII columns and about

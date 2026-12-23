@@ -26,6 +26,7 @@ mod stream;
 pub mod struct_sql;
 pub mod structure;
 pub mod tabname;
+pub mod tsql;
 
 pub use batch::{Batch, BatchBuilder, Cell, ResultSet};
 pub use catalog::{
@@ -119,6 +120,9 @@ pub struct QueryOptions {
     pub batch_rows: usize,
     /// Server-side stop after this long; `None` means no limit.
     pub timeout: Option<Duration>,
+    /// Report what a statement with bound values prints ([`QueryEvent::Notice`]) also where
+    /// that takes another round trip (Oracle). Statements without values always report it.
+    pub output: bool,
 }
 
 impl Default for QueryOptions {
@@ -126,6 +130,7 @@ impl Default for QueryOptions {
         Self {
             batch_rows: DEFAULT_BATCH_ROWS,
             timeout: None,
+            output: false,
         }
     }
 }

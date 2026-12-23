@@ -15,8 +15,8 @@ use std::ops::Range;
 /// with nothing but comments and blanks is not a statement.
 ///
 /// PL/SQL: a `CREATE [OR REPLACE] PACKAGE | PACKAGE BODY | PROCEDURE |
-/// FUNCTION | TRIGGER | TYPE BODY` (or a `DECLARE` block) whose body starts
-/// (a top-level `AS`, `IS`, `BEGIN` or `DECLARE` before the first `;`) is not
+/// FUNCTION | TRIGGER | TYPE BODY` whose body starts
+/// (a top-level `AS`, `IS` or `BEGIN` before the first `;`) is not
 /// split on its inner `;`: it ends at a line holding only `/` (the SQL*Plus
 /// convention) or at the end of the script. A PostgreSQL body in a dollar
 /// quote (`$$ .. $$`, `$tag$ .. $tag$`) is a quoted run, so there the `;`
@@ -24,7 +24,9 @@ use std::ops::Range;
 /// statement itself.
 ///
 /// A block that opens with `BEGIN` (PL/SQL, T-SQL; not `BEGIN;` or `BEGIN TRANSACTION`)
-/// runs to the `;` after its own `END`, which is part of the range: Oracle wants it.
+/// runs to the `;` after its own `END`, which is part of the range: Oracle wants it. So does
+/// a PL/SQL block that opens with `DECLARE`, whose local subprograms have an `END` each.
+/// T-SQL's `DECLARE @x ..` runs like a body: what follows needs the variable.
 ///
 /// SQL Server: a line holding only `GO` ends a statement and is not returned, as
 /// the batch separator of SSMS and sqlcmd. `GO 5` runs the batch before it five
@@ -60,6 +62,12 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
     let mut block = false;
     let mut depth = 0usize;
     let mut after_end = false;
+    // A `DECLARE` block: the declaration parts (its own, and those of the local subprograms
+    // the scan is in) whose `BEGIN .. END` is still to come or open; `begun`: the innermost
+    // one's is open; `sub`: after PROCEDURE or FUNCTION, before its IS or AS.
+    let mut decls = 0usize;
+    let mut begun = false;
+    let mut sub = false;
 
     fn emit(sql: &str, start: usize, end: usize, out: &mut Vec<Range<usize>>) {
         let len = sql[start..end].trim_end().len();
@@ -107,9 +115,9 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
                 i += 1;
                 continue;
             }
-            if block && depth > 0 {
+            if block && (depth > 0 || decls > 0) {
                 i += 1;
-                after_end = false;
+                (after_end, sub) = (false, false);
                 continue;
             }
             if has_code {
@@ -183,14 +191,28 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
                     j += 1;
                 }
                 if !has_code && delim == ";" {
-                    armed = routine_head(sql, i);
-                    block = opens_block(&sql[i..]);
-                    (depth, after_end) = (0, false);
+                    let declare = declare_kind(&sql[i..]);
+                    armed = declare == Some(Declare::Variables)
+                        || (declare.is_none() && routine_head(sql, i));
+                    block = declare == Some(Declare::Block) || opens_block(&sql[i..]);
+                    decls = usize::from(declare == Some(Declare::Block));
+                    (depth, after_end, begun, sub) = (0, false, false, false);
                 }
                 if block {
                     let w = &sql[i..j];
                     let is = |k: &str| w.eq_ignore_ascii_case(k);
-                    if (is("BEGIN") && opens_block(&sql[i..])) || (is("CASE") && !after_end) {
+                    if decls > 0 && depth == 0 {
+                        if is("BEGIN") {
+                            begun = true;
+                        } else if is("PROCEDURE") || is("FUNCTION") {
+                            sub = true;
+                        } else if sub && (is("IS") || is("AS")) {
+                            (decls, sub) = (decls + 1, false);
+                        }
+                    }
+                    if (is("BEGIN") && (decls > 0 || opens_block(&sql[i..])))
+                        || (is("CASE") && !after_end)
+                    {
                         depth += 1;
                     }
                     after_end = is("END");
@@ -201,6 +223,9 @@ fn split(sql: &str, repeat: bool) -> Vec<Range<usize>> {
                             .any(|k| next_word(&sql[j..]).0.eq_ignore_ascii_case(k))
                     {
                         depth = depth.saturating_sub(1);
+                        if begun && depth == 0 {
+                            (decls, begun) = (decls - 1, false);
+                        }
                     }
                 }
                 if armed && !body {
@@ -264,6 +289,38 @@ fn opens_block(sql: &str) -> bool {
         // MariaDB's `BEGIN NOT ATOMIC` is a block, PostgreSQL's `BEGIN NOT DEFERRABLE` is not.
         "NOT" => next_word(after).0.eq_ignore_ascii_case("ATOMIC"),
         _ => true,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Declare {
+    /// PL/SQL: declarations, then `BEGIN .. END;`.
+    Block,
+    /// T-SQL: `DECLARE @x ..`, or a cursor of a script that has variables.
+    Variables,
+    /// PostgreSQL: `DECLARE c CURSOR FOR ..`, a statement like any other.
+    Cursor,
+}
+
+/// What the `DECLARE` that `sql` starts with opens; `None` without one.
+fn declare_kind(sql: &str) -> Option<Declare> {
+    let (w, rest) = next_word(sql);
+    if !w.eq_ignore_ascii_case("DECLARE") {
+        return None;
+    }
+    let (name, mut rest) = next_word(rest);
+    if name.is_empty() && rest.starts_with('@') {
+        return Some(Declare::Variables);
+    }
+    loop {
+        let (w, after) = next_word(rest);
+        match w.to_ascii_uppercase().as_str() {
+            "BINARY" | "ASENSITIVE" | "INSENSITIVE" | "NO" | "SCROLL" => rest = after,
+            // A T-SQL cursor is read into variables.
+            "CURSOR" if after.contains('@') => return Some(Declare::Variables),
+            "CURSOR" => return Some(Declare::Cursor),
+            _ => return Some(Declare::Block),
+        }
     }
 }
 
@@ -338,7 +395,7 @@ fn slash_line(b: &[u8], i: usize) -> bool {
 
 /// `GO` or `GO n` at `i`, alone on its line (blanks around it and a `;` after it
 /// allowed): how often the batch runs, and the length of the text up to the line end.
-fn go_line(sql: &str, i: usize) -> Option<(usize, usize)> {
+pub(crate) fn go_line(sql: &str, i: usize) -> Option<(usize, usize)> {
     let b = sql.as_bytes();
     let blank = |c: &u8| matches!(c, b' ' | b'\t' | b'\r');
     if !b[i..].get(..2)?.eq_ignore_ascii_case(b"go")
@@ -1149,6 +1206,35 @@ mod tests {
         assert_eq!(parts(&format!("{t} SELECT 1")), [t, "SELECT 1"]);
         assert!(is_anonymous_block(b) && is_anonymous_block("DECLARE x int; BEGIN x; END;"));
         assert!(!is_anonymous_block("BEGIN") && !is_anonymous_block("select 1"));
+    }
+
+    #[test]
+    fn declare_blocks_end_at_their_own_end() {
+        let a = "DECLARE\n  x NUMBER := CASE WHEN 1 = 1 THEN 1 ELSE 2 END;\n  CURSOR c IS SELECT 1 FROM dual;\n  TYPE t IS RECORD (a NUMBER);\nBEGIN\n  IF x = 1 THEN y; END IF;\n  DECLARE z NUMBER; BEGIN z := 1; END;\nEXCEPTION WHEN OTHERS THEN NULL;\nEND;";
+        let b = "declare\n  procedure fwd;\n  function f(n number default 1) return number is\n    v number;\n    procedure inner as begin null; end inner;\n  begin return n; end f;\n  procedure fwd is begin null; end;\nbegin\n  fwd;\nend;";
+        assert_eq!(
+            parts(&format!(
+                "{a}\nselect 1;\n{b}\n/\nselect 2;\n{a} {b} select 3"
+            )),
+            [a, "select 1", b, "select 2", a, b, "select 3"]
+        );
+        // Unfinished: to the end.
+        assert_eq!(parts("DECLARE x int; y int;"), ["DECLARE x int; y int;"]);
+        // T-SQL variables live as long as their batch.
+        let t = "DECLARE @x int = 1; SELECT @x; SELECT 2";
+        assert_eq!(parts(&format!("{t}\nGO\nSELECT 3")), [t, "SELECT 3"]);
+        let c = "DECLARE c CURSOR FOR SELECT 1; OPEN c; FETCH NEXT FROM c INTO @a";
+        assert_eq!(parts(c), [c]);
+        // PostgreSQL cursors.
+        assert_eq!(
+            parts("BEGIN; DECLARE c NO SCROLL CURSOR FOR SELECT 1; FETCH ALL FROM c; COMMIT"),
+            [
+                "BEGIN",
+                "DECLARE c NO SCROLL CURSOR FOR SELECT 1",
+                "FETCH ALL FROM c",
+                "COMMIT"
+            ]
+        );
     }
 
     #[test]

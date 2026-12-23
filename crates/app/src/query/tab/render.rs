@@ -319,13 +319,44 @@ impl QueryTab {
                     }),
             );
         }
-        if self.out.notices_dropped > 0 {
+        let hidden = self.out.notices_hidden();
+        if hidden > 0 {
+            let mut text = t!("msg.notices_hidden", n = fmt::count(hidden as u64)).into_owned();
+            if self.out.notices_dropped > 0 {
+                text = format!(
+                    "{text} · {}",
+                    t!(
+                        "msg.notices_kept",
+                        n = fmt::count(self.out.notices.len() as u64)
+                    )
+                );
+            }
             list = list.child(
-                div()
+                h_flex()
+                    .id("notices-more")
+                    .test_support()
+                    .gap(px(sc::S4))
+                    .items_center()
                     .px(px(sc::S4))
                     .text_size(px(sc::TX_SM))
                     .text_color(tk.tx3)
-                    .child(t!("msg.notices_dropped", n = self.out.notices_dropped).into_owned()),
+                    .child(
+                        div()
+                            .id("notices-more-text")
+                            .test_support()
+                            .min_w_0()
+                            .child(text),
+                    )
+                    .child(
+                        crate::ui::btn::secondary("notices-copy")
+                            .compact()
+                            .label(t!("msg.notices_copy").into_owned())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let text = this.out.all_notices();
+                                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                crate::shell::toast::show(t!("act.copied").to_string(), cx);
+                            })),
+                    ),
             );
         }
         list.into_any_element()

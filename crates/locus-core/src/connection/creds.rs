@@ -6,8 +6,11 @@
 //! profile to other machines. Nothing here logs or returns the secret in an
 //! error message.
 
+#[cfg(windows)]
 use std::ptr::null_mut;
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, FILETIME, GetLastError};
+#[cfg(windows)]
 use windows_sys::Win32::Security::Credentials::{
     CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
     CredWriteW,
@@ -17,6 +20,27 @@ fn target(conn_id: &str) -> String {
     format!("Locus/connection/{conn_id}")
 }
 
+/// Locus runs on Windows; on Linux (the live tests in CI) there is no store: nothing is
+/// found and nothing can be written.
+#[cfg(not(windows))]
+mod none {
+    use super::CredError;
+    const NOT_SUPPORTED: CredError = CredError(50);
+
+    pub fn write_target(_: &str, _: &str, _: &str) -> Result<(), CredError> {
+        Err(NOT_SUPPORTED)
+    }
+    pub fn read_target(_: &str) -> Result<Option<String>, CredError> {
+        Ok(None)
+    }
+    pub fn delete_target(_: &str) -> Result<(), CredError> {
+        Ok(())
+    }
+}
+#[cfg(not(windows))]
+use none::{delete_target, read_target, write_target};
+
+#[cfg(windows)]
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -31,6 +55,7 @@ impl std::fmt::Display for CredError {
     }
 }
 
+#[cfg(windows)]
 fn write_target(target: &str, user: &str, secret: &str) -> Result<(), CredError> {
     let mut target = wide(target);
     let mut user = wide(user);
@@ -65,6 +90,7 @@ fn write_target(target: &str, user: &str, secret: &str) -> Result<(), CredError>
     }
 }
 
+#[cfg(windows)]
 fn read_target(target: &str) -> Result<Option<String>, CredError> {
     let target = wide(target);
     let mut p: *mut CREDENTIALW = null_mut();
@@ -95,6 +121,7 @@ fn read_target(target: &str) -> Result<Option<String>, CredError> {
     Ok(Some(secret))
 }
 
+#[cfg(windows)]
 fn delete_target(target: &str) -> Result<(), CredError> {
     let target = wide(target);
     // SAFETY: `target` is NUL-terminated and outlives the call.

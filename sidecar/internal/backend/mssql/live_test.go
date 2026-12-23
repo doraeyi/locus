@@ -132,7 +132,7 @@ func TestLiveNotices(t *testing.T) {
 	var got []string
 	rows.(backend.Noticer).OnNotice(func(before bool, text string) {
 		got = append(got, strconv.FormatBool(before)+" "+text)
-	})
+	}, false)
 	for rows.NextResult() {
 		if len(rows.Columns()) == 0 {
 			got = append(got, "affected "+strconv.FormatUint(rows.Affected(), 10))

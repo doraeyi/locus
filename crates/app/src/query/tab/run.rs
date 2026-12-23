@@ -1,4 +1,5 @@
 use super::*;
+use locus_core::query::types::Gave;
 
 const LOG: locus_log::Logger = locus_log::scoped!("query");
 
@@ -84,12 +85,22 @@ impl QueryTab {
         // units separated by `/` lines would all be stored in the first one.
         let units = conn.kind == locus_core::connection::store::DbKind::Oracle
             && has_oracle_units(&self.trace.stmts);
-        let parts =
-            if (has_delimiter(&sql) || units) && !self.trace.stmts.is_empty() && bound.is_empty() {
-                self.trace.stmts.clone()
-            } else {
-                vec![sql]
-            };
+        // A SQL Server script goes batch by batch, so that each result is known to be of its batch.
+        let mssql = conn.kind == DbKind::SqlServer;
+        let mut parts: Vec<Arc<str>> = Vec::new();
+        if bound.is_empty() {
+            if mssql {
+                for (r, times) in locus_core::query::types::batches(&sql) {
+                    let batch: Arc<str> = sql[r].into();
+                    parts.extend(std::iter::repeat_n(batch, times));
+                }
+            } else if has_delimiter(&sql) || units {
+                parts.extend(self.trace.stmts.iter().map(|s| s.as_str().into()));
+            }
+        }
+        if parts.is_empty() {
+            parts.push(sql.into());
+        }
         let task = cx.spawn_in(window, async move |this, cx| {
             // Connect (or reuse the shared driver) while holding the slot, so
             // two tabs starting together open one connection.
@@ -118,7 +129,7 @@ impl QueryTab {
                     Some(runner) => runner,
                     None => return,
                 }
-            } else if units && parts.len() > 1 {
+            } else if (units || mssql) && parts.len() > 1 {
                 // One session for the script, as when it is sent whole (ALTER SESSION, ...).
                 match driver.session().await {
                     Ok(s) => Arc::from(s),
@@ -136,10 +147,15 @@ impl QueryTab {
             // window gone) drops the handle, which cancels the query.
             let n = parts.len();
             for (pi, part) in parts.into_iter().enumerate() {
-                let mut handle = if bound.is_empty() { runner.query(part, QueryOptions::default()) } else { runner.execute(part, bound.clone(), QueryOptions::default()) };
+                let opts = QueryOptions { output: true, ..Default::default() };
+                let mut handle = if bound.is_empty() { runner.query(part.to_string(), opts) } else { runner.execute(part.to_string(), bound.clone(), opts) };
                 let canceller = handle.canceller();
                 let d2 = driver.clone();
-                if this.update(cx, |this, cx| this.query_started(d2, canceller, cx)).is_err() {
+                let started = this.update(cx, |this, cx| {
+                    this.trace.batch = mssql.then(|| locus_core::query::types::BatchLabels::new(&part));
+                    this.query_started(d2, canceller, cx)
+                });
+                if started.is_err() {
                     return;
                 }
                 let mut finished = false;
@@ -234,11 +250,14 @@ impl QueryTab {
         self.ui_on_run(window, cx);
         self.out.messages.clear();
         self.out.notices.clear();
+        self.out.notice_bytes = 0;
         self.out.notices_dropped = 0;
         self.out.echoes.clear();
         self.out.active = 0;
         self.trace.stmts = stmts;
         self.trace.open_stmt = None;
+        self.trace.batch = None;
+        self.trace.open_sql = None;
         self.trace.invalid = None;
         self.out.rows_total = 0;
         self.out.truncated = None;
@@ -330,10 +349,11 @@ impl QueryTab {
             let i = self.next_index();
             let elapsed = self.trace.stmt_mark.elapsed();
             let msg_kind = kind(rows);
-            self.log_stmt_end(i, &msg_kind, self.trace.active_elapsed());
+            let sql = self.trace.open_sql.take().or_else(|| self.stmt_text(i));
+            self.log_stmt_end(i, sql.as_deref(), &msg_kind, self.trace.active_elapsed());
             self.out.messages.push(Message {
                 index: i,
-                sql: self.stmt_text(i),
+                sql,
                 kind: msg_kind,
                 elapsed,
             });
@@ -345,16 +365,24 @@ impl QueryTab {
     fn push_message(&mut self, kind: MsgKind) {
         let index = self.next_index();
         let elapsed = self.trace.stmt_mark.elapsed();
-        self.log_stmt_end(index, &kind, self.trace.active_elapsed());
+        let sql = match (&mut self.trace.batch, &kind) {
+            (Some(b), MsgKind::Affected(_)) => Some(b.next(Gave::Count)),
+            (Some(b), MsgKind::Error(e, _)) if e.kind == ErrorKind::Query => {
+                Some(b.failed(&e.message))
+            }
+            (Some(b), _) => Some(b.whole()),
+            (None, _) => self.stmt_text(index),
+        };
+        self.log_stmt_end(index, sql.as_deref(), &kind, self.trace.active_elapsed());
         self.out.messages.push(Message {
             index,
-            sql: self.stmt_text(index),
+            sql,
             kind,
             elapsed,
         });
     }
 
-    fn log_stmt_end(&self, index: usize, kind: &MsgKind, elapsed: Duration) {
+    fn log_stmt_end(&self, index: usize, sql: Option<&str>, kind: &MsgKind, elapsed: Duration) {
         let conn = self.conn_id.as_deref().unwrap_or("");
         if let MsgKind::Error(e, _) = kind {
             locus_log::warn!(
@@ -365,9 +393,7 @@ impl QueryTab {
             );
         }
         if LOG.enabled(log::Level::Debug) {
-            let stmt_kind = self
-                .stmt_text(index)
-                .as_deref()
+            let stmt_kind = sql
                 .map(|s| format!("{:?}", locus_core::query::types::classify(s).kind))
                 .unwrap_or_else(|| "Unknown".to_string());
             let took_ms = elapsed.as_millis();
@@ -401,22 +427,20 @@ impl QueryTab {
         }
         if LOG.enabled(log::Level::Trace)
             && self.trace.stmts.len() > 1
-            && let Some(sql) = self.stmt_text(index)
+            && let Some(sql) = sql
         {
             locus_log::trace!(
                 LOG => "statement sql conn={} index={} sql={}",
                 conn,
                 index,
-                locus_log::truncate_for_log(&sql, 500)
+                locus_log::truncate_for_log(sql, 500)
             );
         }
         if LOG.enabled(log::Level::Warn)
             && self.ui.timing.exec_start.is_some()
             && elapsed > Duration::from_secs(30)
         {
-            let stmt_kind = self
-                .stmt_text(index)
-                .as_deref()
+            let stmt_kind = sql
                 .map(|s| format!("{:?}", locus_core::query::types::classify(s).kind))
                 .unwrap_or_else(|| "Unknown".to_string());
             locus_log::warn!(
@@ -495,7 +519,13 @@ impl QueryTab {
         cx: &mut Context<Self>,
     ) {
         self.close_open(MsgKind::Rows);
-        let sql = self.stmt_text(self.next_index()).unwrap_or_default();
+        self.trace.open_sql = self.trace.batch.as_mut().map(|b| b.next(Gave::Rows));
+        let sql = self
+            .trace
+            .open_sql
+            .clone()
+            .or_else(|| self.stmt_text(self.next_index()))
+            .unwrap_or_default();
         let name = locus_core::query::types::result_name(&sql, &cols);
         let tab_weak = cx.entity().downgrade();
         let table = cx.new(|cx| {

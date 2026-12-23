@@ -275,6 +275,7 @@ type results struct {
 	args     []any
 	next     int
 	notice   func(before bool, text string)
+	bound    bool // also read the output of statements with bound values
 	report   bool // the running statement's output is passed on
 	cur      *sql.Rows
 	cols     []proto.Column
@@ -290,7 +291,9 @@ func (r *results) Columns() []proto.Column { return r.cols }
 func (r *results) Affected() uint64        { return r.affected }
 func (r *results) Err() error              { return r.err }
 
-func (r *results) OnNotice(f func(before bool, text string)) { r.notice = f }
+func (r *results) OnNotice(f func(before bool, text string), bound bool) {
+	r.notice, r.bound = f, bound
+}
 
 func (r *results) Close() error {
 	if r.cur != nil {
@@ -324,9 +327,9 @@ func (r *results) NextResult() bool {
 		return true
 	}
 	prints := canPrint(stmt)
-	// With bound values only calls are read: the others are the host's own
-	// (grid edits, imports, catalog), where a second round trip each is slow.
-	r.report = prints && r.notice != nil && (len(r.args) == 0 || isCall(stmt))
+	// With bound values only calls are read unless the host asks: the others are
+	// its own (grid edits, imports, catalog), where a second round trip each is slow.
+	r.report = prints && r.notice != nil && (len(r.args) == 0 || r.bound || isCall(stmt))
 	if r.report && r.sess.unread {
 		r.sess.output(r.ctx, nil)
 	}

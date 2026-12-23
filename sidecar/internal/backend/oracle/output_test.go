@@ -2,6 +2,7 @@ package oracle
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -52,6 +53,7 @@ func TestLiveOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	bound := false
 	// run gives what was printed, the results in between, and the error.
 	run := func(sql string, params ...proto.Param) ([]string, error) {
 		t.Helper()
@@ -63,7 +65,7 @@ func TestLiveOutput(t *testing.T) {
 		var got []string
 		rows.(backend.Noticer).OnNotice(func(before bool, text string) {
 			got = append(got, strconv.FormatBool(before)+" "+text)
-		})
+		}, bound)
 		for rows.NextResult() {
 			if len(rows.Columns()) == 0 {
 				got = append(got, "affected")
@@ -98,6 +100,26 @@ func TestLiveOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err = run("SELECT " + fn + " FROM DUAL")
+		// With a bound value the output is read when the host asks for it; when it does
+		// not, the next statement does not show it as its own.
+		one := proto.Param{Kind: proto.ParamText, Data: []byte("1")}
+		quiet, err1 := run("SELECT "+fn+" FROM DUAL WHERE 1 = ?", one)
+		check(quiet, "rows")
+		bound = true
+		asked, err2 := run("SELECT "+fn+" FROM DUAL WHERE 1 = ?", one)
+		check(asked, "rows", "false in f")
+		if _, e := run("CREATE TABLE WB_TEST_PRINTED (A NUMBER)"); e != nil {
+			t.Error(e)
+		}
+		dml, err3 := run("INSERT INTO WB_TEST_PRINTED SELECT "+fn+" FROM DUAL WHERE 1 = ?", one)
+		check(dml, "true in f", "affected")
+		if _, e := run("DROP TABLE WB_TEST_PRINTED PURGE"); e != nil {
+			t.Error(e)
+		}
+		bound = false
+		if e := errors.Join(err1, err2, err3); e != nil {
+			t.Error(e)
+		}
 		if _, e := run("DROP FUNCTION " + fn); e != nil {
 			t.Error(e)
 		}

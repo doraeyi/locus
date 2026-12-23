@@ -148,14 +148,14 @@ func TestErrorAndReady(t *testing.T) {
 
 // Same bytes as run_frame_layout_matches_go_side in crates/db-sidecar-client.
 func TestRunLayout(t *testing.T) {
-	want := []byte{3, 0, 0, 0, 9, 0, 0, 0, 7, 0, 0, 0, 3, 0, 1, 1, 0, 0, 0, 'x', 0, 2, 2, 0, 0, 0, 0xff, 0, 'q'}
-	got := EncodeRun(Run{Session: 3, TimeoutMS: 9, BatchRows: 7, SQL: "q", Params: []Param{
+	want := []byte{3, 0, 0, 0, 9, 0, 0, 0, 7, 0, 0, 0, 1, 3, 0, 1, 1, 0, 0, 0, 'x', 0, 2, 2, 0, 0, 0, 0xff, 0, 'q'}
+	got := EncodeRun(Run{Session: 3, TimeoutMS: 9, BatchRows: 7, Output: true, SQL: "q", Params: []Param{
 		{Kind: ParamText, Data: []byte("x")}, {Kind: ParamNull}, {Kind: ParamBytes, Data: []byte{0xff, 0}}}})
 	if string(got) != string(want) {
 		t.Fatalf("layout\n got %v\nwant %v", got, want)
 	}
 	r, err := DecodeRun(want)
-	if err != nil || r.Session != 3 || len(r.Params) != 3 || r.SQL != "q" {
+	if err != nil || r.Session != 3 || !r.Output || len(r.Params) != 3 || r.SQL != "q" {
 		t.Fatalf("decode: %+v %v", r, err)
 	}
 }

@@ -159,7 +159,7 @@ configuration. Integration tests generally skip when their server settings are a
 | `DGM_SCHEMA` | MySQL schema used by the schema-column test; default `dgm_big`. |
 | `PG_TEST_HOST`, `PG_TEST_PORT`, `PG_TEST_USER`, `PG_TEST_DB`, `PG_TEST_TLS`, `PG_TEST_PASSWORD` | PostgreSQL live tests; host/port/user default to `127.0.0.1`/`5434`/`blog`, database tries `blog` then `postgres`, and password uses Windows Credential Manager entry `Locus/test/postgres` unless overridden. |
 | `MSSQL_TEST_HOST`, `MSSQL_TEST_PORT`, `MSSQL_TEST_USER`, `MSSQL_TEST_PASSWORD`, `MSSQL_TEST_DATABASE`, `MSSQL_TEST_TLS` | SQL Server live tests; host/user/password required, port defaults to `1433`, and TLS defaults to `require-unverified`. |
-| `ORACLE_TEST_HOST`, `ORACLE_TEST_PORT`, `ORACLE_TEST_SERVICE`, `ORACLE_TEST_USER`, `ORACLE_TEST_PASSWORD`, `ORACLE_TEST_TLS`, `ORACLE_TEST_OWNER` | Oracle live tests; connection values required, TLS defaults to disabled, owner defaults to the user. |
+| `ORACLE_TEST_HOST`, `ORACLE_TEST_PORT`, `ORACLE_TEST_SERVICE`, `ORACLE_TEST_USER`, `ORACLE_TEST_PASSWORD`, `ORACLE_TEST_TLS`, `ORACLE_TEST_OWNER`, `ORACLE_TEST_WRITE` | Oracle live tests; connection values required, TLS defaults to disabled, owner defaults to the user. `ORACLE_TEST_WRITE=1` allows the tests that create and drop `WB_TEST_*` objects. |
 | `REDIS_URL` | Redis test server URL. |
 | `SIDECAR_EXE`, `SIDECAR_OLD_EXE` | Sidecar executable overrides for process/protocol tests. |
 | `ER_EXPORT_DIR` | Export folder for `er-demo`; defaults to the system temp folder. Files are `er-demo-export.svg` or `er-demo-export.png`. |

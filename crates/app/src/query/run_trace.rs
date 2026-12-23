@@ -11,6 +11,10 @@ pub struct RunTrace {
     /// When the current pause started, while the result is paused.
     paused_at: Option<Instant>,
     pub(crate) open_stmt: Option<usize>,
+    /// SQL Server: names the statement behind each result of the running batch.
+    pub(crate) batch: Option<locus_core::query::types::BatchLabels>,
+    /// SQL Server: the statement of the open result.
+    pub(crate) open_sql: Option<String>,
     /// Oracle: a unit of this script was stored with compile errors and the script went on.
     pub(crate) invalid: Option<locus_core::connection::db::DbError>,
     /// Dialect and Production flag of the connection of the last run, for the row count.
@@ -25,6 +29,8 @@ impl Default for RunTrace {
             paused_for: Duration::ZERO,
             paused_at: None,
             open_stmt: None,
+            batch: None,
+            open_sql: None,
             invalid: None,
             count_ctx: None,
         }

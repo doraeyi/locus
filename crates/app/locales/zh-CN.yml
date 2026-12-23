@@ -149,7 +149,9 @@ msg:
   truncated: "达到行数上限，截断于 %{n} 行"
   cancelled: "在 %{n} 后取消"
   rows_kept: "保留 %{n}"
-  notices_dropped: "另有 %{n} 条输出未显示"
+  notices_hidden: "另有 %{n} 条输出未显示"
+  notices_kept: "只保留了前 %{n} 条"
+  notices_copy: 复制全部输出
 grid:
   "null": "NULL"
   empty: 执行查询后，结果会显示在这里。

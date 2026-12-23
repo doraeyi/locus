@@ -78,4 +78,6 @@ cargo nextest run --release -p db-redis --profile integration --run-ignored igno
   `scripts/ci/gen-fixtures.ps1` writes a deterministic synthetic file with the same columns and row count.
 - `LOCUS_TEST_SLACK=4` multiplies every latency limit in the timing tests (CI sets it; default 1).
 - `PG_TEST_PASSWORD` overrides the Windows credential `Locus/test/postgres` for the PostgreSQL tests.
-- The Oracle tests (`oracle_live`, `routines_live`, `structure_live`) are `#[ignore]` and need a live Oracle; CI never runs them.
+- The SQL Server and Oracle tests (`mssql_*`, `oracle_live`, `routines_live`, `structure_live` and the `sql_server` ones in
+  `locus-core`) need a server and the `MSSQL_TEST_*` / `ORACLE_TEST_*` variables (`docs/configuration.md`). CI runs them on
+  Linux against containers (jobs `sidecar · SQL Server` and `sidecar · Oracle`).

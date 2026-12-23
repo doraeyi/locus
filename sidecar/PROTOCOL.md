@@ -1,4 +1,4 @@
-# Sidecar protocol (version 2)
+# Sidecar protocol (version 3)
 
 The sidecar is a child process of the host. It serves one database over its
 stdin / stdout. Code: `internal/proto` (encoding, with unit tests),
@@ -75,7 +75,7 @@ Strings are UTF-8. `str16` = `u16 length` + bytes.
 | 3 | `credit` | `u32 n`: the sidecar may send `n` more batches for this query |
 | 4 | `kill_session` | `u64 session_id`. Answered with `done` (rows = 0) or `error` under the same `qid`. Used after a sidecar crash and by `Driver::kill_session`. A session that no longer exists counts as success. |
 
-| 5 | `run` | `u32 session` (0 = pooled connection, else the qid of an `open_session`), `u32 timeout_ms`, `u32 batch_rows`, `u16 nparams`, then per parameter `u8 kind` (0 NULL, 1 text, 2 bytes) and, for kinds 1 and 2, `u32 len` + bytes, then `sql` (rest of the payload). Same answer frames as `query`. Used for `Driver::execute` and for every statement of a pinned session. |
+| 5 | `run` | `u32 session` (0 = pooled connection, else the qid of an `open_session`), `u32 timeout_ms`, `u32 batch_rows`, `u8 flags` (1 = report what the statement prints although it has bound values), `u16 nparams`, then per parameter `u8 kind` (0 NULL, 1 text, 2 bytes) and, for kinds 1 and 2, `u32 len` + bytes, then `sql` (rest of the payload). Same answer frames as `query`. Used for `Driver::execute` and for every statement of a pinned session. |
 | 6 | `open_session` | empty. Takes one connection out of the pool; this frame's `qid` is the session id from now on. Answered with `started` (server session id) and `done` (rows = 0), or `error`. |
 | 7 | `close_session` | empty, `qid` = session id. Cancels the statement running on it, closes and **discards** the connection (the server rolls back an open transaction), no answer. |
 
@@ -152,8 +152,8 @@ about 4.9 s longer.
 
 | Type | Name | Payload |
 |---|---|---|
-| 21 | `hello` | `u16 protocol_version` (2), `str16 build`. Always the first frame. `qid = 0`. |
-| 20 | `ready` | `u16 protocol_version` (2), `str16 driver`, `str16 server_version`. `qid = 0`. |
+| 21 | `hello` | `u16 protocol_version` (3), `str16 build`. Always the first frame. `qid = 0`. |
+| 20 | `ready` | `u16 protocol_version` (3), `str16 driver`, `str16 server_version`. `qid = 0`. |
 | 10 | `started` | `u64 session_id`: the server's connection / session id. The host keeps it for every running query. |
 | 11 | `columns` | `u16 count`, then per column: `str16 name`, `str16 type_name`, `u8 nullable` |
 | 12 | `batch` | `u32 rows`, then for every row, for every column: `u32 len` + bytes; `len = 0xFFFFFFFF` is NULL (an empty cell is `len = 0`) |

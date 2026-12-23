@@ -139,9 +139,8 @@ jobs:
         run: cargo nextest run --locked -p app --bins --features embed-sidecar --profile ci
 
   # The tests in crates/*/tests against real servers: MariaDB, Redis and PostgreSQL started by
-  # scripts/ci/setup-*.ps1 (the same scripts run locally) and the Go sidecar. The Oracle tests
-  # (oracle_live, routines_live, structure_live) are #[ignore] and need a server we don't have:
-  # nextest skips ignored tests unless asked, and only db-redis is asked below.
+  # scripts/ci/setup-*.ps1 (the same scripts run locally) and the Go sidecar. The SQL Server and
+  # Oracle tests are #[ignore] or skip themselves here; the two sidecar jobs below run them.
   integration:
     name: integration (MariaDB · Redis · PostgreSQL · sidecar)
     needs: changes
@@ -249,18 +248,16 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
-  # The SQL Server backend of the sidecar against a real server. Linux containers don't run on the
-  # Windows runners, so this tests the Go backend directly (internal/backend/mssql/live_test.go:
-  # scripts, row counts, types, params, and that a cancel keeps the open transaction).
+  # SQL Server against a real server. Linux containers don't run on the Windows runners, so these
+  # tests run on Linux: the Go backend directly (internal/backend/mssql/live_test.go: scripts, row
+  # counts, types, params, and that a cancel keeps the open transaction), then the Rust side through
+  # the sidecar (catalog, stored code, apply, import, structure editor).
   sidecar-mssql:
     name: sidecar · SQL Server
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: sidecar
+    timeout-minutes: 30
     env:
       MSSQL_TEST_HOST: 127.0.0.1
       MSSQL_TEST_PORT: "1433"
@@ -273,6 +270,22 @@ jobs:
         with:
           go-version-file: sidecar/go.mod
           cache-dependency-path: sidecar/go.sum
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: live-mssql
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The tests look for this file name on every system.
+      - name: build the Go sidecar
+        working-directory: sidecar
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
+          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar.exe .
+      - name: build the tests
+        run: >
+          cargo test --locked --no-run -p db-sidecar-client -p locus-core --test mssql_live
+          --test mssql_objects_live --test import --test txn --test structure_editor_live
       # A throwaway password per run (a fixed one in this file trips secret scanners). The container
       # reports running before the server accepts logins, so wait for a login.
       - name: SQL Server
@@ -287,8 +300,72 @@ jobs:
               -Q "SELECT 1" >/dev/null 2>&1; do
             sleep 3
           done
-      - name: live tests
+      - name: live tests (Go)
+        working-directory: sidecar
         run: go test -count=1 -run '^TestLive' -v ./internal/backend/mssql/
+      - name: live tests (Rust)
+        run: |
+          cargo test --locked -p db-sidecar-client -p locus-core --test mssql_live --test mssql_objects_live -- --ignored
+          cargo test --locked -p db-sidecar-client -p locus-core --test import --test txn --test structure_editor_live -- sql_server mssql
+
+  # Oracle the same way: the Go backend (transactions, DBMS_OUTPUT), then the Rust side (catalog,
+  # compile errors of stored code, table structure).
+  sidecar-oracle:
+    name: sidecar · Oracle
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ORACLE_TEST_HOST: 127.0.0.1
+      ORACLE_TEST_PORT: "1521"
+      ORACLE_TEST_SERVICE: FREEPDB1
+      ORACLE_TEST_USER: LOCUS_CI
+      ORACLE_TEST_WRITE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+          cache-dependency-path: sidecar/go.sum
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: live-oracle
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The tests look for this file name on every system.
+      - name: build the Go sidecar
+        working-directory: sidecar
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
+          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar.exe .
+      # A throwaway password per run, as above. The image starts from a ready database.
+      - name: Oracle
+        timeout-minutes: 10
+        run: |
+          pw="Ci$(openssl rand -hex 12)"
+          echo "::add-mask::$pw"
+          echo "ORACLE_TEST_PASSWORD=$pw" >> "$GITHUB_ENV"
+          docker run -d --name oracle -p 1521:1521 -e ORACLE_PASSWORD="$pw" \
+            -e APP_USER="$ORACLE_TEST_USER" -e APP_USER_PASSWORD="$pw" \
+            gvenzl/oracle-free:23.26.4-slim-faststart
+      - name: build the tests
+        run: >
+          cargo test --locked --no-run -p db-sidecar-client --test oracle_live --test routines_live
+          --test structure_live
+      - name: server is up
+        timeout-minutes: 5
+        run: until docker logs oracle 2>&1 | grep -q 'DATABASE IS READY TO USE'; do sleep 2; done
+      - name: live tests (Go)
+        working-directory: sidecar
+        run: go test -count=1 -run '^TestLive' -v ./internal/backend/oracle/
+      - name: live tests (Rust)
+        run: >
+          cargo test --locked -p db-sidecar-client --test oracle_live --test routines_live
+          --test structure_live -- --ignored
 
   workflows:
     name: workflows (actionlint · zizmor)

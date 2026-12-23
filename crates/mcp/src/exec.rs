@@ -38,6 +38,62 @@ impl StmtOut {
     }
 }
 
+/// What the server printed during a statement (`PRINT`, `RAISE NOTICE`, `DBMS_OUTPUT`).
+#[derive(Debug, Default)]
+pub struct Printed {
+    lines: Vec<String>,
+    bytes: usize,
+    more: u64,
+}
+
+/// Bytes of printed text one statement shows.
+const PRINTED_MAX: usize = 32 * 1024;
+
+impl Printed {
+    fn push(&mut self, text: &str, cap: usize) {
+        if self.lines.len() >= cap || self.bytes + text.len() > PRINTED_MAX {
+            // Room for the start of a text that is long by itself.
+            if self.lines.is_empty() && cap > 0 {
+                let end = text.floor_char_boundary(PRINTED_MAX);
+                self.lines.push(format!("{}…", &text[..end]));
+                self.bytes = PRINTED_MAX;
+            } else {
+                self.more += 1;
+            }
+            return;
+        }
+        self.bytes += text.len();
+        self.lines.push(text.to_string());
+    }
+
+    fn render(&self) -> String {
+        let mut s = format!("printed:\n{}", self.lines.join("\n"));
+        if self.more > 0 {
+            s.push_str(&format!(
+                "\n({} more not shown)",
+                format::thousands(self.more)
+            ));
+        }
+        s
+    }
+}
+
+/// One statement of a script that ran.
+#[derive(Debug)]
+pub struct Ran {
+    pub out: StmtOut,
+    pub printed: Printed,
+}
+
+impl Ran {
+    pub fn render(&self) -> String {
+        if self.printed.lines.is_empty() {
+            return self.out.render();
+        }
+        format!("{}\n\n{}", self.out.render(), self.printed.render())
+    }
+}
+
 /// Short text of a driver error: `[1146] Table 'x' doesn't exist`.
 pub fn db_error(e: &db_core::DbError) -> String {
     if e.kind == db_core::ErrorKind::Timeout {
@@ -54,6 +110,11 @@ pub fn db_error(e: &db_core::DbError) -> String {
 
 /// Runs one statement, keeping at most `cap` rows per result set.
 pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
+    run_printing(d, sql, cap, &mut Printed::default()).await
+}
+
+/// [`run_one`], with at most `cap` of the printed texts in `printed`.
+async fn run_printing(d: &dyn Driver, sql: &str, cap: usize, printed: &mut Printed) -> StmtOut {
     let opts = QueryOptions {
         timeout: Some(STATEMENT_TIMEOUT),
         ..Default::default()
@@ -95,7 +156,7 @@ pub async fn run_one(d: &dyn Driver, sql: &str, cap: usize) -> StmtOut {
                 }
             }
             QueryEvent::Affected { rows } => *affected.get_or_insert(0) += rows,
-            QueryEvent::Notice { .. } => {}
+            QueryEvent::Notice { text, .. } => printed.push(&text, cap),
             QueryEvent::Finished(o) => match o {
                 Outcome::Done { .. } => break,
                 Outcome::Cancelled if stopped => break,
@@ -128,19 +189,23 @@ pub async fn run_script(
     stmts: &[String],
     cap: usize,
     read_only: Option<(&str, &str)>,
-) -> Vec<StmtOut> {
+) -> Vec<Ran> {
     if let Some((begin, _)) = read_only
         && let StmtOut::Failed(m) = run_one(d, begin, 1).await
     {
-        return vec![StmtOut::Failed(format!(
-            "could not open a read-only transaction ({m}); nothing was sent"
-        ))];
+        return vec![Ran {
+            out: StmtOut::Failed(format!(
+                "could not open a read-only transaction ({m}); nothing was sent"
+            )),
+            printed: Printed::default(),
+        }];
     }
     let mut out = Vec::new();
     for s in stmts {
-        let r = run_one(d, s, cap).await;
+        let mut printed = Printed::default();
+        let r = run_printing(d, s, cap, &mut printed).await;
         let failed = matches!(&r, StmtOut::Failed(m) if !is_compiled_with_errors(m));
-        out.push(r);
+        out.push(Ran { out: r, printed });
         if failed {
             break;
         }
@@ -153,9 +218,9 @@ pub async fn run_script(
 
 /// The text of a whole run: one block per statement, numbered when there
 /// are several; statements after a failure are listed as not run.
-pub fn render_script(stmts: &[String], out: &[StmtOut]) -> String {
+pub fn render_script(stmts: &[String], out: &[Ran]) -> String {
     if stmts.len() == 1 {
-        return out.first().map(StmtOut::render).unwrap_or_default();
+        return out.first().map(Ran::render).unwrap_or_default();
     }
     let mut parts = Vec::new();
     for (i, s) in stmts.iter().enumerate() {
@@ -238,18 +303,42 @@ mod tests {
         let mut t = Table::new(vec!["1".into()], 10);
         t.rows.push(vec!["1".into()]);
         t.total = 1;
+        let ran = |out| Ran {
+            out,
+            printed: Printed::default(),
+        };
         let out = vec![
-            StmtOut::Tables(vec![t]),
-            StmtOut::Failed("[1146] nope".into()),
+            ran(StmtOut::Tables(vec![t])),
+            ran(StmtOut::Failed("[1146] nope".into())),
         ];
         assert_eq!(
             render_script(&stmts, &out),
             "#1 SELECT 1\n1\n1\n(1 row)\n\n#2 UPDATE t SET a = 1\nerror: [1146] nope\n\n#3 SELECT 3\nnot run"
         );
         assert_eq!(
-            render_script(&stmts[..1], &[StmtOut::Affected(3)]),
+            render_script(&stmts[..1], &[ran(StmtOut::Affected(3))]),
             "3 rows affected"
         );
+    }
+
+    #[test]
+    fn printed_text_follows_the_result() {
+        let mut r = Ran {
+            out: StmtOut::Failed("[1] no".into()),
+            printed: Printed::default(),
+        };
+        for t in ["a", "", "學生", "d"] {
+            r.printed.push(t, 3);
+        }
+        assert_eq!(
+            r.render(),
+            "error: [1] no\n\nprinted:\na\n\n學生\n(1 more not shown)"
+        );
+        let mut p = Printed::default();
+        p.push(&"學".repeat(PRINTED_MAX), 10);
+        p.push("x", 10);
+        let text = p.render();
+        assert!(text.len() < PRINTED_MAX + 100 && text.ends_with("…\n(1 more not shown)"));
     }
 
     #[test]

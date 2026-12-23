@@ -609,11 +609,11 @@ impl Core {
         let ms = started.elapsed().as_millis() as u64;
         match r {
             Ok(out) => {
-                let failed = out.iter().find_map(|o| match o {
+                let failed = out.iter().find_map(|r| match &r.out {
                     StmtOut::Failed(m) => Some(m.clone()),
                     _ => None,
                 });
-                let rows = out.iter().map(StmtOut::rows).sum();
+                let rows = out.iter().map(|r| r.out.rows()).sum();
                 let text = exec::render_script(&stmts, &out);
                 let ok = failed.is_none();
                 self.history(&c, call, sql, ms, rows, failed);
@@ -641,7 +641,7 @@ impl Core {
         stmts: &[String],
         cap: usize,
         read_only: bool,
-    ) -> Result<Vec<StmtOut>, String> {
+    ) -> Result<Vec<exec::Ran>, String> {
         let d = or_cancel(call.ct, self.driver(c)).await??;
         let _busy = self.busy(call, c, "run_sql");
         let session = match or_cancel(call.ct, d.session()).await? {

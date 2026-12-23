@@ -148,3 +148,61 @@ async fn mssql_cancel_keeps_the_transaction() {
     let (_, _, o) = collect(s.query("ROLLBACK".into(), opts())).await;
     assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
 }
+
+/// What each statement answers on the server is what `BatchLabels` takes from the text.
+#[tokio::test]
+#[ignore = "needs a live SQL Server (MSSQL_TEST_* environment)"]
+async fn mssql_results_are_named_after_their_statement() {
+    use db_core::tsql::{BatchLabels, Gave};
+    let d = mssql().await;
+    let s = d.session().await.unwrap();
+    // One batch per entry; the statements that answer, in order.
+    let setup = "SET DATEFIRST 1\nDECLARE @x int = 1, @y int\nSET @x = (SELECT 2)\nCREATE TABLE #t (a int, b int)\nCREATE INDEX i ON #t (a)\nINSERT INTO #t (a) VALUES (1), (2)\nALTER TABLE #t ADD c int\nPRINT 'x'\nSELECT @y = a FROM #t\nSELECT TOP (1) @y = a FROM #t\nSELECT a INTO #u FROM #t\nUPDATE #t SET b = 1\nBEGIN TRAN\nDELETE FROM #t WHERE a = 1;\nSAVE TRAN s\nROLLBACK\nUPDATE STATISTICS #t\nSELECT * FROM #t WITH (NOLOCK) UNION ALL SELECT 1, 2, 3\nRAISERROR('low', 1, 1)";
+    let cases: [(&str, &[&str]); 6] = [
+        (
+            setup,
+            &[
+                "INSERT INTO #t (a) VALUES (1), (2)",
+                "SELECT a INTO #u FROM #t",
+                "UPDATE #t SET b = 1",
+                "DELETE FROM #t WHERE a = 1",
+                "SELECT * FROM #t WITH (NOLOCK) UNION ALL SELECT 1, 2, 3",
+            ],
+        ),
+        (
+            "INSERT #t (a) SELECT 5 UNION SELECT 6 SELECT a FROM #t; TRUNCATE TABLE #u; WITH c AS (SELECT 1 a) SELECT * FROM c",
+            &[
+                "INSERT #t (a) SELECT 5 UNION SELECT 6",
+                "SELECT a FROM #t",
+                "WITH c AS (SELECT 1 a) SELECT * FROM c",
+            ],
+        ),
+        (
+            "SET NOCOUNT ON; DELETE FROM #u; SELECT 1; SET NOCOUNT OFF; DELETE FROM #u; SELECT 2",
+            &["SELECT 1", "DELETE FROM #u", "SELECT 2"],
+        ),
+        ("DROP TABLE #u\nPRINT 'x'", &["DROP TABLE #u\nPRINT 'x'"]),
+        (
+            "SELECT 1; IF 1 = 1 SELECT 2 ELSE SELECT 3",
+            &["SELECT 1", "SELECT 1; IF 1 = 1 SELECT 2 ELSE SELECT 3"],
+        ),
+        (
+            "SELECT 1;\n\nSELECT\n 1 / 0;\nSELECT 3",
+            &["SELECT 1", "SELECT\n 1 / 0", "SELECT\n 1 / 0"],
+        ),
+    ];
+    for (sql, want) in cases {
+        let mut labels = BatchLabels::new(sql);
+        let mut got = Vec::new();
+        let mut h = s.query(sql.into(), opts());
+        while let Some(ev) = h.next().await {
+            match ev {
+                QueryEvent::Columns(_) => got.push(labels.next(Gave::Rows)),
+                QueryEvent::Affected { .. } => got.push(labels.next(Gave::Count)),
+                QueryEvent::Finished(Outcome::Failed(e)) => got.push(labels.failed(&e.message)),
+                _ => {}
+            }
+        }
+        assert_eq!(got, want, "{sql}");
+    }
+}

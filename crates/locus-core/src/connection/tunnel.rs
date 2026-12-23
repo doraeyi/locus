@@ -270,11 +270,17 @@ async fn authenticate(h: &mut Handle<HostKeys>, ssh: &SshConfig) -> Result<(), T
             }
         }
         SshAuth::Agent => {
+            #[cfg(windows)]
             if let Ok(mut a) = AgentClient::connect_named_pipe(r"\\.\pipe\openssh-ssh-agent").await
             {
                 return agent_auth(h, &user, &mut a).await;
             }
-            match AgentClient::connect_pageant().await {
+            // Locus runs on Windows; the live tests of this crate also run on Linux (CI).
+            #[cfg(windows)]
+            let agent = AgentClient::connect_pageant().await;
+            #[cfg(not(windows))]
+            let agent = AgentClient::connect_env().await;
+            match agent {
                 Ok(mut a) => agent_auth(h, &user, &mut a).await,
                 Err(_) => Err(TunnelError::Auth(
                     "no SSH agent found (Windows OpenSSH agent or Pageant is not running)".into(),

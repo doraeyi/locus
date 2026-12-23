@@ -12,3 +12,4 @@ pub use db_core::sql::{
     statement_at,
 };
 pub use db_core::tabname::{dedupe, elide, result_name};
+pub use db_core::tsql::{BatchLabels, Gave, batches};

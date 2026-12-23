@@ -665,18 +665,25 @@ mod tests {
         v
     }
 
-    /// "資料" and its row count are centered on one line inside their tab.
+    /// A result tab shows its name alone, centered both ways: no row count beside it.
     #[test]
-    fn result_tab_label_and_count_are_vertically_centered() {
+    fn result_tab_shows_only_its_centered_label() {
         crate::shell::ui_tests::with_fallback_text(|cx| {
             let h = with_results(cx, 1300., &[("資料", 17), ("資料表", 3)]);
             in_window(cx, h, |w, _| {
                 dump_to_file(w, "result-tab");
                 let tab = result_tabs(w).remove(0).1;
                 let label = text_bounds(w, "資料");
-                let count = text_bounds(w, "17");
-                println!("tab {tab:?}\nlabel {label:?}\ncount {count:?}");
-                assert_v_centers_aligned(&[("label", label), ("count", count)], 1.0);
+                assert!(
+                    texts(w)
+                        .iter()
+                        .all(|t| !tab.contains(&t.bounds().center()) || t.text() == "資料")
+                );
+                let (l, r) = (label.left() - tab.left(), tab.right() - label.right());
+                assert!(
+                    near(f32::from(l), f32::from(r), 1.5),
+                    "left {l:?} right {r:?}"
+                );
                 assert_v_centers_aligned(&[("tab", tab), ("label", label)], 1.0);
             });
         });
@@ -737,7 +744,7 @@ mod tests {
                             checked += 1;
                         }
                     }
-                    assert!(checked >= 2, "window {win_w}: texts checked: {checked}");
+                    assert!(checked >= 1, "window {win_w}: texts checked: {checked}");
                 });
             });
         }
@@ -1549,6 +1556,48 @@ mod tests {
                 cx.notify();
             });
         });
+    }
+
+    #[gpui_kit::test]
+    fn the_copy_button_sits_beside_the_hidden_output_count(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |_, cx| {
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.has_run = true;
+                t.out.messages.push(crate::query::tab::Message {
+                    index: 0,
+                    sql: Some("PRINT 'x'".into()),
+                    kind: crate::query::tab::MsgKind::Affected(0),
+                    elapsed: Default::default(),
+                });
+                for _ in 0..1003 {
+                    t.out.push_notice("line".into(), false, false);
+                }
+                cx.notify();
+            })
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            // The row is below 1,000 lines: scrolled out, but laid out.
+            let row = bounds(w, "notices-more");
+            let text = bounds(w, "notices-more-text");
+            let button = bounds(w, "notices-copy");
+            assert_v_centers_aligned(&[("text", text), ("button", button)], 0.5);
+            assert!(button.left() > text.right() && button.right() <= row.right());
+        });
+        // Copies every line, the hidden ones too.
+        let tab = cx.update(|cx| view.read(cx).active_tab(cx));
+        let all = tab.read_with(cx, |t, _| t.out.all_notices());
+        assert_eq!(all.lines().count(), 1003);
     }
 
     /// Opens a screen with `act` and checks that each (field, button beside it) pair is a

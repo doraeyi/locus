@@ -563,16 +563,16 @@ impl Inner {
             .timeout
             .map_or(0, |t| t.as_millis().clamp(1, u32::MAX as u128) as u32);
         let batch_rows = opts.batch_rows.min(u32::MAX as usize) as u32;
+        let flags = if opts.output { proto::RUN_OUTPUT } else { 0 };
         self.start_request(
             move |qid| {
-                proto::run_frame(qid, session, timeout_ms, batch_rows, &sql, &params).ok_or_else(
-                    || {
+                proto::run_frame(qid, session, timeout_ms, batch_rows, flags, &sql, &params)
+                    .ok_or_else(|| {
                         DbError::new(
                             ErrorKind::Query,
                             "the statement or its parameters are too large",
                         )
-                    },
-                )
+                    })
             },
             true,
             pin,

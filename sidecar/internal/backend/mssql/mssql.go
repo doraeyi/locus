@@ -249,7 +249,7 @@ func (r *results) Columns() []proto.Column { return r.cols }
 func (r *results) Affected() uint64        { return r.affected }
 func (r *results) Err() error              { return r.err }
 
-func (r *results) OnNotice(f func(before bool, text string)) { r.notice = f }
+func (r *results) OnNotice(f func(before bool, text string), _ bool) { r.notice = f }
 
 func (r *results) Close() error {
 	if r.cur != nil {

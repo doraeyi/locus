@@ -44,8 +44,11 @@ const (
 )
 
 // Version is the protocol version reported in the hello and ready frames.
-// 2: the hello frame.
-const Version uint16 = 2
+// 2: the hello frame. 3: the notice frame and the flags of TypeRun.
+const Version uint16 = 3
+
+// RunOutput is the TypeRun flag for Run.Output.
+const RunOutput byte = 1
 
 // Error kinds carried by TypeError. Same order as db_core::ErrorKind.
 const (
@@ -164,18 +167,25 @@ type Run struct {
 	Session   uint32 // qid of the open_session frame; 0 = any pooled connection
 	TimeoutMS uint32
 	BatchRows uint32
-	Params    []Param
-	SQL       string
+	// Output: read what the statement prints although it has bound values.
+	Output bool
+	Params []Param
+	SQL    string
 }
 
 // EncodeRun builds a TypeRun payload: u32 session, u32 timeout_ms,
-// u32 batch_rows, u16 param count, per param u8 kind (+ u32 len + bytes for
+// u32 batch_rows, u8 flags (RunOutput), u16 param count, per param u8 kind (+ u32 len + bytes for
 // text and bytes), sql (rest of the payload).
 func EncodeRun(r Run) []byte {
-	p := make([]byte, 0, 14+len(r.SQL))
+	p := make([]byte, 0, 15+len(r.SQL))
 	p = le.AppendUint32(p, r.Session)
 	p = le.AppendUint32(p, r.TimeoutMS)
 	p = le.AppendUint32(p, r.BatchRows)
+	var flags byte
+	if r.Output {
+		flags |= RunOutput
+	}
+	p = append(p, flags)
 	p = le.AppendUint16(p, uint16(len(r.Params)))
 	for _, a := range r.Params {
 		p = append(p, a.Kind)
@@ -189,12 +199,13 @@ func EncodeRun(r Run) []byte {
 
 func DecodeRun(p []byte) (Run, error) {
 	var r Run
-	if len(p) < 14 {
+	if len(p) < 15 {
 		return r, ErrShort
 	}
 	r.Session, r.TimeoutMS, r.BatchRows = le.Uint32(p), le.Uint32(p[4:]), le.Uint32(p[8:])
-	n := int(le.Uint16(p[12:]))
-	p = p[14:]
+	r.Output = p[12]&RunOutput != 0
+	n := int(le.Uint16(p[13:]))
+	p = p[15:]
 	for i := 0; i < n; i++ {
 		if len(p) < 1 {
 			return r, ErrShort

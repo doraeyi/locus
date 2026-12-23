@@ -62,6 +62,17 @@ impl Driver for Fake {
 
 /// Runs `script` on a fake Oracle: what was sent, the phase, and whether each message is an error.
 fn run(cx: &mut TestAppContext, script: &str) -> (Vec<String>, Phase, Vec<bool>) {
+    let (sent, phase, messages) = run_on(cx, DbKind::Oracle, script);
+    (sent, phase, messages.into_iter().map(|m| m.1).collect())
+}
+
+/// Runs `script` on a fake server: what was sent, the phase, and of each message the
+/// statement it names and whether it is an error.
+fn run_on(
+    cx: &mut TestAppContext,
+    kind: DbKind,
+    script: &str,
+) -> (Vec<String>, Phase, Vec<(String, bool)>) {
     let sent = Sent::default();
     let (h, view) = locus(
         cx,
@@ -71,8 +82,8 @@ fn run(cx: &mut TestAppContext, script: &str) -> (Vec<String>, Phase, Vec<bool>)
         Some("d1"),
     );
     let mut conn = sqlite("d1", "demo", Env::Dev);
-    conn.kind = DbKind::Oracle;
-    let driver = DriverHandle::from_driver(DbKind::Oracle, Fake(sent.clone()));
+    conn.kind = kind;
+    let driver = DriverHandle::from_driver(kind, Fake(sent.clone()));
     let slot: Slot = Arc::new(tokio::sync::Mutex::new(Some(Arc::new(driver))));
     let stmts = split_statements(script)
         .into_iter()
@@ -103,7 +114,10 @@ fn run(cx: &mut TestAppContext, script: &str) -> (Vec<String>, Phase, Vec<bool>)
             .out
             .messages
             .iter()
-            .map(|m| matches!(m.kind, MsgKind::Error(..)))
+            .map(|m| {
+                let sql = m.sql.clone().unwrap_or_default();
+                (sql, matches!(m.kind, MsgKind::Error(..)))
+            })
             .collect();
         (t.status.read(cx).phase, errors)
     });
@@ -154,6 +168,33 @@ fn plain_scripts_and_single_units_are_sent_whole(cx: &mut TestAppContext) {
     let (sent, phase, errors) = run(cx, one);
     assert_eq!((sent, phase), (vec![one.to_string()], Phase::Failed));
     assert_eq!(errors, [true]);
+}
+
+#[gpui_kit::test]
+fn a_sql_server_script_runs_batch_by_batch(cx: &mut TestAppContext) {
+    let script =
+        "SET DATEFIRST 1; DELETE a\nGO\nPRINT 1 PRINT 2\nGO 2\nSET LOCK_TIMEOUT 1\nDROP nope\n";
+    let (sent, phase, messages) = run_on(cx, DbKind::SqlServer, script);
+    assert_eq!(
+        sent,
+        [
+            "SET DATEFIRST 1; DELETE a\n",
+            "PRINT 1 PRINT 2\n",
+            "PRINT 1 PRINT 2\n",
+            "SET LOCK_TIMEOUT 1\nDROP nope\n"
+        ]
+    );
+    assert_eq!(phase, Phase::Failed);
+    let messages: Vec<_> = messages.iter().map(|(s, e)| (s.as_str(), *e)).collect();
+    assert_eq!(
+        messages,
+        [
+            ("DELETE a", false),
+            ("PRINT 1 PRINT 2", false),
+            ("PRINT 1 PRINT 2", false),
+            ("SET LOCK_TIMEOUT 1", true)
+        ]
+    );
 }
 
 #[gpui_kit::test]
@@ -222,8 +263,15 @@ fn printed_text_is_kept_per_statement_and_capped() {
     long.push_notice("學".repeat(20_000), false, false);
     let kept = long.notice_text(0).unwrap();
     assert!(kept.len() < 33_000 && kept.ends_with("學…"));
+    // Messages shows the first 1,000, the rest can be copied; the memory has a limit too.
     for _ in 0..2000 {
         o.push_notice("x".into(), true, false);
     }
-    assert_eq!((o.notices.len(), o.notices_dropped), (1000, 1005));
+    assert_eq!((o.notices_hidden(), o.notices_dropped), (1005, 0));
+    assert_eq!(o.notice_text(1).unwrap().lines().count(), 998);
+    assert_eq!(o.all_notices().lines().count(), 2005);
+    for _ in 0..1000 {
+        long.push_notice("x".repeat(30_000), true, false);
+    }
+    assert!(long.notices_dropped > 400 && long.all_notices().len() < 17 << 20);
 }

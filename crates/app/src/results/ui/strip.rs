@@ -4,7 +4,6 @@ use crate::ui::input;
 fn strip_tab(
     id: impl Into<ElementId>,
     label: String,
-    count: Option<String>,
     tip: Option<String>,
     width: Option<f32>,
     pad: f32,
@@ -42,15 +41,15 @@ fn strip_tab(
         .when_some(tip, |d, tip| {
             d.tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
         })
-        // Label and count sit on the shared bar baseline (CJK and Latin line up); the pair is
-        // centred in the tab and only the label gives way.
+        // The label sits on the shared bar baseline (CJK and Latin line up). No count beside it:
+        // "Result 1 2" reads as two numbers. The tooltip, the pager and the footer have it.
         .child(
             h_flex()
                 .min_w_0()
                 .overflow_hidden()
                 .when(width.is_some(), |d| d.flex_1())
-                .gap(px(S3))
                 .items_center()
+                .justify_center()
                 .when_some(icon, |d, name| {
                     d.child(crate::shell::icons::icon(name).size(px(14.)).flex_none())
                 })
@@ -60,14 +59,6 @@ fn strip_tab(
                             .flex_shrink(1.)
                             .min_w_0()
                             .truncate(),
-                    )
-                })
-                .when_some(count, |d, c| {
-                    d.child(
-                        crate::shell::bar_text(c, TX_XS, cx)
-                            .flex_none()
-                            .font_weight(FontWeight::NORMAL)
-                            .text_color(t.tx4),
                     )
                 }),
         )
@@ -88,7 +79,7 @@ const STRIP_COMPACT_W: f32 = 1000.0;
 /// Below this width Query Plan, Messages and Statistics show an icon only. As the strip narrows the
 /// order is: those icons, then the filter down to its minimum, then the buttons fold into one
 /// "⋯" menu, and only then the result tabs give way (the active one never below its first
-/// dozen characters and count).
+/// dozen characters).
 const STRIP_ICONTABS_W: f32 = 834.0;
 /// Below this width the toolbar buttons collapse into one "⋯" menu.
 const STRIP_MENU_W: f32 = 596.0;
@@ -205,14 +196,11 @@ impl QueryTab {
             } else {
                 t!("results.result_n", n = (i + 1).to_string()).into_owned()
             };
+            let head = format!("{label} · {}", fmt::rows(r.rows));
             tips.push(Some(if r.tip.is_empty() {
-                label.clone()
+                head
             } else {
-                format!(
-                    "{label}
-{}",
-                    r.tip
-                )
+                format!("{head}\n{}", r.tip)
             }));
             tabs.push((
                 StripAct::Result(i),
@@ -235,7 +223,7 @@ impl QueryTab {
         tabs.push((
             StripAct::Messages,
             t!("rt.messages").into_owned(),
-            Some(self.out.messages.len().to_string()),
+            None,
             matches!(pane, Pane::Messages),
         ));
         tabs.push((
@@ -252,7 +240,6 @@ impl QueryTab {
         let make_tab = |idx: usize,
                         act: StripAct,
                         label: String,
-                        count: Option<String>,
                         tip: Option<String>,
                         width: Option<f32>,
                         pad: f32,
@@ -263,34 +250,23 @@ impl QueryTab {
                 StripAct::Messages => "message",
                 _ => "bar-chart",
             });
-            let mut el = strip_tab(("rtab", idx), label, count, tip, width, pad, icon, on, cx);
+            let mut el = strip_tab(("rtab", idx), label, tip, width, pad, icon, on, cx);
             if matches!(act, StripAct::Messages) && errors {
                 el = el.child(div().size(px(S3)).rounded_full().bg(t.red));
             }
             el.on_click(cx.listener(move |this, _, _, cx| this.do_strip_act(act, cx)))
                 .test_support()
         };
-        // Natural width of a tab: padding, label, gap and count.
+        // Natural width of a tab: padding and label.
         let natural: Vec<f32> = tabs
             .iter()
-            .map(|(_, label, count, _)| {
-                2.0 * S5
-                    + locus_core::util::tabfit::text_w(label)
-                    + count
-                        .as_ref()
-                        .map_or(0.0, |c| S3 + locus_core::util::tabfit::text_w(c) * 0.85)
-            })
+            .map(|(_, label, ..)| 2.0 * S5 + locus_core::util::tabfit::text_w(label))
             .collect();
         let active_left = tabs.iter().position(|x| x.3);
-        // The active tab never gets less than its first dozen characters and the count.
+        // The active tab never gets less than its first dozen characters.
         let min_of = |i: usize| {
-            let (_, label, count, _) = &tabs[i];
-            let head: String = label.chars().take(12).collect();
-            2.0 * S5
-                + locus_core::util::tabfit::text_w(&head)
-                + count
-                    .as_ref()
-                    .map_or(0.0, |c| S3 + locus_core::util::tabfit::text_w(c) * 0.85)
+            let head: String = tabs[i].1.chars().take(12).collect();
+            2.0 * S5 + locus_core::util::tabfit::text_w(&head)
         };
         let active_min = active_left.map_or(0.0, min_of).min(220.0);
         let fit =
@@ -327,7 +303,7 @@ impl QueryTab {
                 .size_full()
             });
         for (idx, w) in fit.visible.iter().copied() {
-            let (act, label, count, on) = tabs[idx].clone();
+            let (act, label, _, on) = tabs[idx].clone();
             let tip = tips[idx].clone();
             // Names with a common start are cut in the middle so they stay apart.
             let label = if tabs
@@ -335,16 +311,11 @@ impl QueryTab {
                 .enumerate()
                 .any(|(j, o)| j != idx && locus_core::util::tabfit::shares_prefix(&label, &o.1))
             {
-                let room = w
-                    - 2.0 * S5
-                    - count
-                        .as_ref()
-                        .map_or(0.0, |c| S3 + locus_core::util::tabfit::text_w(c) * 0.85);
-                locus_core::util::tabfit::elide_middle(&label, room)
+                locus_core::util::tabfit::elide_middle(&label, w - 2.0 * S5)
             } else {
                 label
             };
-            left = left.child(make_tab(idx, act, label, count, tip, Some(w), S5, on, cx));
+            left = left.child(make_tab(idx, act, label, tip, Some(w), S5, on, cx));
         }
         if fit.hidden > 0 {
             left = left.child(
@@ -368,20 +339,8 @@ impl QueryTab {
             );
         }
         strip = strip.child(left);
-        for (i, ((act, label, count, on), tip)) in
-            right_tabs.into_iter().zip(right_tips).enumerate()
-        {
-            strip = strip.child(make_tab(
-                n_left + i,
-                act,
-                label,
-                count,
-                tip,
-                None,
-                rpad,
-                on,
-                cx,
-            ));
+        for (i, ((act, label, _, on), tip)) in right_tabs.into_iter().zip(right_tips).enumerate() {
+            strip = strip.child(make_tab(n_left + i, act, label, tip, None, rpad, on, cx));
         }
         strip
     }

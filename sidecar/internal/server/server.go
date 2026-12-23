@@ -197,7 +197,7 @@ func (s *Server) start(qid uint32, existing *query, r proto.Run) {
 	s.qs[qid] = q
 	s.mu.Unlock()
 	s.wg.Add(1)
-	go s.run(ctx, qid, q, r.SQL, r.Params, pin, int(batchRows))
+	go s.run(ctx, qid, q, r, pin, int(batchRows))
 }
 
 // openSession takes one connection out of the pool for the host. The
@@ -276,7 +276,7 @@ func (p *pinned) shut() {
 	p.sess.Close(true)
 }
 
-func (s *Server) run(ctx context.Context, qid uint32, q *query, sqlText string, params []proto.Param, pin *pinned, batchRows int) {
+func (s *Server) run(ctx context.Context, qid uint32, q *query, r proto.Run, pin *pinned, batchRows int) {
 	defer s.wg.Done()
 	defer func() { s.mu.Lock(); delete(s.qs, qid); s.mu.Unlock(); q.cancel() }()
 
@@ -349,7 +349,7 @@ func (s *Server) run(ctx context.Context, qid uint32, q *query, sqlText string, 
 	if pin != nil && !s.be.CancelsWithContext() {
 		qctx = context.WithoutCancel(ctx)
 	}
-	rows, err := sess.Query(qctx, sqlText, params)
+	rows, err := sess.Query(qctx, r.SQL, r.Params)
 	if err != nil {
 		s.endFailed(ctx, qid, q, err, killed)
 		return
@@ -358,7 +358,7 @@ func (s *Server) run(ctx context.Context, qid uint32, q *query, sqlText string, 
 	if n, ok := rows.(backend.Noticer); ok {
 		n.OnNotice(func(before bool, text string) {
 			s.send(proto.TypeNotice, qid, proto.EncodeNotice(before, text))
-		})
+		}, r.Output)
 	}
 
 	var credits uint32

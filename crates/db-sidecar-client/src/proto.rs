@@ -26,7 +26,10 @@ pub const READY: u8 = 20;
 pub const HELLO: u8 = 21;
 
 /// Protocol version in the hello and ready frames. 2: the hello frame.
-pub const VERSION: u16 = 2;
+/// 3: the notice frame and the flags of `run`.
+pub const VERSION: u16 = 3;
+/// `run` flag: read what the statement prints although it has bound values.
+pub const RUN_OUTPUT: u8 = 1;
 /// The build the hello frame must report: the workspace version, which
 /// `sidecar/build.ps1` stamps into the sidecar too.
 pub const BUILD: &str = env!("CARGO_PKG_VERSION");
@@ -62,15 +65,17 @@ pub fn run_frame(
     session: u32,
     timeout_ms: u32,
     batch_rows: u32,
+    flags: u8,
     sql: &str,
     params: &[Param],
 ) -> Option<Vec<u8>> {
     let count = u16::try_from(params.len()).ok()?;
     let mut p =
-        Vec::with_capacity(14 + sql.len() + params.iter().map(|a| 5 + a.len()).sum::<usize>());
+        Vec::with_capacity(15 + sql.len() + params.iter().map(|a| 5 + a.len()).sum::<usize>());
     p.extend_from_slice(&session.to_le_bytes());
     p.extend_from_slice(&timeout_ms.to_le_bytes());
     p.extend_from_slice(&batch_rows.to_le_bytes());
+    p.push(flags);
     p.extend_from_slice(&count.to_le_bytes());
     for a in params {
         match a {
@@ -333,12 +338,13 @@ mod tests {
 
     #[test]
     fn run_frame_layout_matches_go_side() {
-        // session 3, timeout 9, batch 7, params: text "x", null, bytes ff 00; sql "q".
+        // session 3, timeout 9, batch 7, output flag, params: text "x", null, bytes ff 00; sql "q".
         let f = run_frame(
             5,
             3,
             9,
             7,
+            RUN_OUTPUT,
             "q",
             &[
                 Param::Text("x".into()),
@@ -351,6 +357,7 @@ mod tests {
         for v in [3u32, 9, 7] {
             p.extend_from_slice(&v.to_le_bytes());
         }
+        p.push(1);
         p.extend_from_slice(&3u16.to_le_bytes());
         p.extend_from_slice(&[1, 1, 0, 0, 0, b'x', 0, 2, 2, 0, 0, 0, 0xff, 0, b'q']);
         assert_eq!(f, frame(RUN, 5, &p));

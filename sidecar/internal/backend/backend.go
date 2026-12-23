@@ -97,6 +97,7 @@ type Rows interface {
 type Noticer interface {
 	// OnNotice sets the receiver, before the first NextResult. It is called
 	// from NextResult; before = the text belongs to the result NextResult is
-	// about to select, not to the one it leaves.
-	OnNotice(f func(before bool, text string))
+	// about to select, not to the one it leaves. bound: also for statements
+	// with bound values where reading the text takes another round trip.
+	OnNotice(f func(before bool, text string), bound bool)
 }

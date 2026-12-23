@@ -62,6 +62,7 @@ async fn select_types_scripts_and_errors() {
     let mut h = d.query(
         "SELECT g, repeat('x', 50) FROM generate_series(1, 1000) g".into(),
         db_core::QueryOptions {
+            output: false,
             batch_rows: 100,
             timeout: None,
         },
@@ -456,6 +457,7 @@ async fn cancel_is_fast_and_the_backend_is_idle_afterwards() {
     let mut h = d.query(
         "SELECT pg_sleep(30)".into(),
         db_core::QueryOptions {
+            output: false,
             batch_rows: 1000,
             timeout: Some(Duration::from_millis(300)),
         },
@@ -492,6 +494,7 @@ async fn back_pressure_stops_the_server() {
     let mut h = d.query(
         "SELECT g, repeat('x', 100000) FROM generate_series(1, 1000) g".into(),
         db_core::QueryOptions {
+            output: false,
             batch_rows: 1,
             timeout: None,
         },

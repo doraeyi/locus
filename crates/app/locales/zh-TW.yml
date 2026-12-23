@@ -149,7 +149,9 @@ msg:
   truncated: "達到列數上限，截斷於 %{n} 列"
   cancelled: "在 %{n} 後取消"
   rows_kept: "保留 %{n}"
-  notices_dropped: "另有 %{n} 則輸出未顯示"
+  notices_hidden: "另有 %{n} 則輸出未顯示"
+  notices_kept: "只保留了前 %{n} 則"
+  notices_copy: 複製全部輸出
 grid:
   "null": "NULL"
   empty: 執行查詢後，結果會顯示在這裡。

@@ -149,7 +149,9 @@ msg:
   truncated: "%{n} 行で切り捨て（行数の上限）"
   cancelled: "%{n} の後でキャンセル"
   rows_kept: "%{n} 行を保持"
-  notices_dropped: "ほかに %{n} 件の出力は表示していません"
+  notices_hidden: "ほかに %{n} 件の出力は表示していません"
+  notices_kept: "保持したのは最初の %{n} 件のみです"
+  notices_copy: 出力をすべてコピー
 grid:
   "null": "NULL"
   empty: クエリを実行すると、ここに結果が表示されます。

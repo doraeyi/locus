@@ -149,7 +149,9 @@ msg:
   truncated: "Truncated at %{n} rows (row limit)"
   cancelled: "Cancelled after %{n}"
   rows_kept: "%{n} kept"
-  notices_dropped: "%{n} more printed lines are not shown"
+  notices_hidden: "%{n} more printed lines are not shown"
+  notices_kept: "only the first %{n} were kept"
+  notices_copy: Copy all output
 grid:
   "null": "NULL"
   empty: Run a query to see its results here.
