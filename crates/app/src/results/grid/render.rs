@@ -11,13 +11,17 @@ impl TableDelegate for ResultGrid {
         self.rows_count_all()
     }
 
-    fn column(&self, i: usize, _: &App) -> Column {
+    fn column(&self, i: usize, cx: &App) -> Column {
+        let zoom = crate::shell::theme::grid_zoom(cx);
         let name = &self.rs.columns()[i].name;
         let mut col = Column::new(
             SharedString::from(format!("c{i}")),
             SharedString::from(name.clone()),
         )
-        .width(px(self.widths.get(i).copied().unwrap_or(120.)))
+        .width(px(super::zoomed(
+            self.widths.get(i).copied().unwrap_or(120.),
+            zoom,
+        )))
         .resizable(true);
         if self.sortable {
             col = col.sortable();
@@ -146,19 +150,24 @@ impl TableDelegate for ResultGrid {
                     .items_baseline()
                     .child(
                         div()
+                            .id(("th-name", col_ix))
+                            .test_support()
                             .flex_shrink_0()
-                            .max_w(relative(0.7))
+                            // Room for the type, when there is one (an expression has none).
+                            .max_w(relative(if ty.is_empty() { 1. } else { 0.7 }))
                             .truncate()
                             .child(name),
                     )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_xs()
-                            .text_color(theme.muted_foreground.opacity(0.8))
-                            .child(ty),
-                    ),
+                    .when(!ty.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(super::small_text(cx)))
+                                .text_color(theme.muted_foreground.opacity(0.8))
+                                .child(ty),
+                        )
+                    }),
             )
             .children(lock)
             .children(menu)
@@ -187,7 +196,7 @@ impl TableDelegate for ResultGrid {
             .child(
                 div()
                     .flex_none()
-                    .w(px(GUTTER_W))
+                    .w(px(gutter_w(cx)))
                     .h_full()
                     .border_r_1()
                     .border_color(tk.ln),
@@ -264,7 +273,7 @@ impl TableDelegate for ResultGrid {
                 .border_color(gpui_kit::Hsla::default())
                 .pl(px(pl))
                 .pr(px(pr))
-                .child(input::bare(input))
+                .child(input::bare(input).text_size(px(crate::shell::theme::grid_size(cx))))
                 .into_any_element();
         }
         let staged = match self.source_row(r) {
@@ -291,10 +300,13 @@ impl TableDelegate for ResultGrid {
                         .gap_1()
                         .child(h)
                         .child(
-                            div().text_xs().text_color(theme.muted_foreground).child(
-                                t!("grid.bytes", n = locus_core::util::fmt::count(n as u64))
-                                    .to_string(),
-                            ),
+                            div()
+                                .text_size(px(super::small_text(cx)))
+                                .text_color(theme.muted_foreground)
+                                .child(
+                                    t!("grid.bytes", n = locus_core::util::fmt::count(n as u64))
+                                        .to_string(),
+                                ),
                         )
                         .into_any_element(),
                 },
@@ -420,7 +432,7 @@ impl TableDelegate for ResultGrid {
             .size_full()
             .items_center()
             .justify_center()
-            .text_sm()
+            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
             .text_color(cx.theme().muted_foreground)
             .child(t!("grid.no_rows").to_string())
     }
@@ -430,23 +442,25 @@ impl TableDelegate for ResultGrid {
     ///
     /// The horizontal scrollbar's track spans the whole table, the row-number gutter included,
     /// but the columns scroll in the space right of the gutter. Dragging the thumb to its end
-    /// therefore stops `GUTTER_W` short of the true end and leaves the last column that far
+    /// therefore stops [`gutter_w`] short of the true end and leaves the last column that far
     /// under the right panel (or the window edge). When there is something to scroll, the
     /// gutter's width is added here, so the drag reaches the last column too (the wheel then
     /// leaves a wider empty band after it, which hides nothing).
     fn render_last_empty_col(
         &mut self,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
+        let gutter = gutter_w(cx);
         let track = gpui_kit::component::scroll::Scrollbar::width();
-        let columns: f32 = self.widths.iter().sum();
-        let scrolls = columns + f32::from(track) > self.table_w - GUTTER_W;
+        let zoom = crate::shell::theme::grid_zoom(cx);
+        let columns: f32 = self.widths.iter().map(|w| super::zoomed(*w, zoom)).sum();
+        let scrolls = columns + f32::from(track) > self.table_w - gutter;
         div()
             .id("grid-end-gap")
             .test_support()
             .flex_none()
-            .w(if scrolls { track + px(GUTTER_W) } else { track })
+            .w(if scrolls { track + px(gutter) } else { track })
             .h_full()
     }
 
@@ -463,7 +477,7 @@ impl ResultGrid {
         let cell = div()
             .id(("gutter", r))
             .flex_none()
-            .w(px(GUTTER_W))
+            .w(px(gutter_w(cx)))
             .h_full()
             .px(px(crate::shell::scale::S3))
             .flex()
@@ -471,8 +485,8 @@ impl ResultGrid {
             .justify_end()
             .border_r_1()
             .border_color(tk.ln)
-            .text_size(px(crate::shell::scale::TX_XS))
-            .font_family(cx.theme().mono_font_family.clone());
+            .text_size(px(super::small_text(cx)))
+            .font_family(crate::shell::theme::ui_mono(cx));
         if r >= self.rows_count_all() {
             return cell;
         }

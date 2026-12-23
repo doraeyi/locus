@@ -582,7 +582,7 @@ impl QueryTab {
                     table.update(cx, |t, _| t.delegate_mut().on_cell_selected(r, c));
                 }
                 TableEvent::ColumnWidthsChanged(w) => {
-                    table.update(cx, |t, _| t.delegate_mut().set_widths(w))
+                    table.update(cx, |t, cx| t.delegate_mut().set_widths(w, cx))
                 }
                 TableEvent::DoubleClickedCell(r, c) => {
                     let (r, c) = (*r, *c);

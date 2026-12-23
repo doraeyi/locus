@@ -34,14 +34,18 @@ fn count(st: &TableStructure, s: Section) -> Option<usize> {
 }
 
 /// One table cell: fixed width, or the rest of the row when `w` is `None`.
-fn cell(text: impl Into<SharedString>, w: Option<f32>, color: Hsla, mono: bool) -> Div {
+fn cell(text: impl Into<SharedString>, w: Option<f32>, color: Hsla, mono: bool, cx: &App) -> Div {
     let d = div()
         .min_w_0()
         .truncate()
         .px(px(S3))
         .text_color(color)
         .child(text.into());
-    let d = if mono { d.font_family("monospace") } else { d };
+    let d = if mono {
+        d.font_family(crate::shell::theme::ui_mono(cx))
+    } else {
+        d
+    };
     match w {
         Some(w) => d.w(px(w)).flex_none(),
         None => d.flex_1(),
@@ -53,7 +57,7 @@ fn cell(text: impl Into<SharedString>, w: Option<f32>, color: Hsla, mono: bool) 
 fn fit<S: AsRef<str>>(header: &str, vals: impl IntoIterator<Item = S>, max: f32) -> f32 {
     let w = |s: &str| -> f32 {
         s.chars()
-            .map(|c| if (c as u32) > 0x2E80 { 12.5 } else { 7.3 })
+            .map(|c| if (c as u32) > 0x2E80 { 13.5 } else { 8.0 })
             .sum::<f32>()
     };
     let longest = vals
@@ -165,7 +169,7 @@ impl Tbl {
             .border_b_1()
             .border_color(t.ln)
             .bg(t.hv)
-            .text_size(px(TX_SM))
+            .text_size(text_rem(TX_SM))
             .font_weight(FontWeight::MEDIUM);
         let all_sized = cols.iter().all(|(_, w)| w.is_some());
         let cells = cols
@@ -177,7 +181,7 @@ impl Tbl {
                 } else {
                     *w
                 };
-                cell(label.clone(), w, t.tx2, false).into_any_element()
+                cell(label.clone(), w, t.tx2, false, cx).into_any_element()
             })
             .collect();
         self.split(base, cells).into_any_element()
@@ -193,7 +197,7 @@ impl Tbl {
                 .items_center()
                 .border_b_1()
                 .border_color(t.ln)
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx1),
             cells: Vec::new(),
             tbl: self.clone(),
@@ -319,13 +323,13 @@ fn bar_strike(
 ) -> gpui_kit::base::ObservedTextElement<Div> {
     let text = text.into();
     let d = div()
-        .text_size(px(size))
-        .line_height(px(crate::shell::bartext::LH_BAR))
+        .text_size(text_rem(size))
+        .line_height(crate::shell::bartext::line_height(cx))
         .whitespace_nowrap()
         .line_through()
         .text_color(color);
     let d = if mono {
-        d.font_family(cx.theme().mono_font_family.clone())
+        d.font_family(crate::shell::theme::ui_mono(cx))
     } else {
         d
     };
@@ -1078,8 +1082,8 @@ impl QueryTab {
                 "st-col-def",
                 t.tx2,
             );
-            let pk_cell = cell(flag(is_pk, cx), w[4], t.tx2, false);
-            let auto_cell = cell(flag(is_auto, cx), w[5], t.tx2, false);
+            let pk_cell = cell(flag(is_pk, cx), w[4], t.tx2, false, cx);
+            let auto_cell = cell(flag(is_auto, cx), w[5], t.tx2, false, cx);
             let cmt_cell = render_editable_cell(
                 ColField::Comment,
                 w[6],
@@ -1419,11 +1423,11 @@ impl QueryTab {
         for (i, x) in d.indexes.iter().enumerate() {
             rows.push(
                 tb.row(("st-idx", i), cx)
-                    .child(cell(x.name.clone(), Some(w[0]), t.tx1, false))
-                    .child(cell(x.columns.join(", "), Some(w[1]), t.tx2, true))
-                    .child(cell(flag(x.unique, cx), Some(w[2]), t.tx2, false))
-                    .child(cell(flag(x.primary, cx), Some(w[3]), t.tx2, false))
-                    .child(cell(x.kind.clone(), None, t.tx3, false))
+                    .child(cell(x.name.clone(), Some(w[0]), t.tx1, false, cx))
+                    .child(cell(x.columns.join(", "), Some(w[1]), t.tx2, true, cx))
+                    .child(cell(flag(x.unique, cx), Some(w[2]), t.tx2, false, cx))
+                    .child(cell(flag(x.primary, cx), Some(w[3]), t.tx2, false, cx))
+                    .child(cell(x.kind.clone(), None, t.tx3, false, cx))
                     .into_any_element(),
             );
         }
@@ -1472,11 +1476,11 @@ impl QueryTab {
                 tb.row(("st-fk", base + i), cx)
                     .cursor_pointer()
                     .hover(|h| h.bg(t.hv))
-                    .child(cell(k.name.clone(), Some(w[0]), t.tx1, false))
-                    .child(cell(local, Some(w[1]), t.tx2, true))
-                    .child(cell(remote, Some(w[2]), t.acc_text, true))
-                    .child(cell(k.on_delete.clone(), Some(w[3]), t.tx2, false))
-                    .child(cell(k.on_update.clone(), None, t.tx2, false))
+                    .child(cell(k.name.clone(), Some(w[0]), t.tx1, false, cx))
+                    .child(cell(local, Some(w[1]), t.tx2, true, cx))
+                    .child(cell(remote, Some(w[2]), t.acc_text, true, cx))
+                    .child(cell(k.on_delete.clone(), Some(w[3]), t.tx2, false, cx))
+                    .child(cell(k.on_update.clone(), None, t.tx2, false, cx))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(TabEvent::ShowStructure {
                             conn_id: conn.clone(),
@@ -1533,7 +1537,7 @@ impl QueryTab {
                 .px(px(S5))
                 .flex()
                 .items_center()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(t.tx2)
                 .child(text)
@@ -1599,12 +1603,13 @@ impl QueryTab {
                 tb.row(("st-trg", i), cx)
                     .cursor_pointer()
                     .hover(|h| h.bg(t.hv))
-                    .child(cell(x.name.clone(), Some(w[0]), t.acc_text, false))
+                    .child(cell(x.name.clone(), Some(w[0]), t.acc_text, false, cx))
                     .child(cell(
                         x.detail.clone().unwrap_or_default(),
                         None,
                         t.tx2,
                         false,
+                        cx,
                     ))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(TabEvent::OpenTrigger {
@@ -1639,8 +1644,8 @@ impl QueryTab {
         for (i, x) in d.checks.iter().enumerate() {
             rows.push(
                 tb.row(("st-chk", i), cx)
-                    .child(cell(x.name.clone(), Some(w[0]), t.tx1, false))
-                    .child(cell(x.expression.clone(), None, t.tx2, true))
+                    .child(cell(x.name.clone(), Some(w[0]), t.tx1, false, cx))
+                    .child(cell(x.expression.clone(), None, t.tx2, true, cx))
                     .into_any_element(),
             );
         }
@@ -1740,7 +1745,7 @@ impl Locus {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(TX_MD))
+                            .text_size(text_rem(TX_MD))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx1)
                             .child(tr.display_title(cx)),
@@ -1757,7 +1762,7 @@ impl Locus {
             .items_center()
             .border_b_1()
             .border_color(t.ln)
-            .text_size(px(TX_SM))
+            .text_size(text_rem(TX_SM))
             .child(self.sidebar_toggle(cx))
             .child(crumb)
             .child(
@@ -1807,7 +1812,7 @@ impl Locus {
             .border_t_1()
             .border_color(t.ln)
             .bg(t.foot)
-            .text_size(px(TX_XS))
+            .text_size(text_rem(TX_XS))
             .text_color(t.tx3)
             .whitespace_nowrap()
             .child(left)

@@ -115,7 +115,7 @@ impl SshForm {
             v = v
                 .child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx3)
                         .whitespace_normal()
                         .child(t!("ssh.note").to_string()),
@@ -171,7 +171,7 @@ impl SshForm {
                         input::field(&self.secret).id("ssh-secret"),
                     ))
                     .child(
-                        div().text_size(px(TX_SM)).text_color(t.tx3).child(
+                        div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(
                             if self.has_secret {
                                 t!("ssh.secret_keep")
                             } else {
@@ -184,7 +184,7 @@ impl SshForm {
                 .when(self.auth == SshAuth::Agent, |v| {
                     v.child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx3)
                             .child(t!("ssh.agent_note").to_string()),
                     )

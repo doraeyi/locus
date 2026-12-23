@@ -20,8 +20,8 @@ const POP_MAX_H: f32 = 320.;
 const POP_ROWS: usize = 12;
 /// Icon on a multi-line cell.
 const ICON: f32 = 14.;
-/// Width of one monospace character (px) when sizing the popup to its longest line.
-const MONO_W: f32 = 7.;
+/// Width of one monospace character against the font size, for sizing the popup to its longest line.
+const MONO_W: f32 = 0.6;
 
 /// Whether `s` has a line break.
 pub(super) fn has_break(s: &str) -> bool {
@@ -40,14 +40,14 @@ pub(super) fn keep_line_endings(old: &str, edited: &str) -> String {
 }
 
 /// Popup width for text whose longest line has `chars` characters.
-fn popup_width(text: &str) -> f32 {
+fn popup_width(text: &str, font_size: f32) -> f32 {
     let chars = text
         .split(['\n', '\r'])
         .map(|l| l.chars().count())
         .max()
         .unwrap_or(0)
         .min(100) as f32;
-    (chars * MONO_W + 2. * sc::S5 + 2.).clamp(POP_MIN_W, POP_MAX_W)
+    (chars * MONO_W * font_size + 2. * sc::S5 + 2.).clamp(POP_MIN_W, POP_MAX_W)
 }
 
 pub(super) enum EditInput {
@@ -142,7 +142,7 @@ impl ResultGrid {
         if self.editing.is_some() {
             self.commit_edit(cx);
         }
-        let width = popup_width(&text);
+        let width = popup_width(&text, crate::shell::theme::grid_size(cx));
         let state = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, POP_ROWS)
@@ -170,7 +170,7 @@ impl ResultGrid {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        let width = popup_width(&text);
+        let width = popup_width(&text, crate::shell::theme::grid_size(cx));
         let state = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, POP_ROWS)
@@ -345,7 +345,7 @@ impl ResultGrid {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(sc::TX_SM))
+                    .text_size(sc::text_rem(sc::TX_SM))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(tk.tx)
                     .child(column),
@@ -405,7 +405,7 @@ impl ResultGrid {
             .px(px(sc::S5))
             .pb(px(sc::S5))
             .font_family(mono)
-            .text_size(px(sc::TX_MONO))
+            .text_size(px(crate::shell::theme::grid_size(cx)))
             .text_color(tk.tx)
             .child(if editing {
                 input::area(&state)
@@ -476,9 +476,9 @@ mod tests {
 
     #[test]
     fn popup_width_follows_the_longest_line_within_the_range() {
-        assert_eq!(popup_width("a\nb"), POP_MIN_W);
-        assert_eq!(popup_width(&"x".repeat(300)), POP_MAX_W);
-        let w = popup_width(&format!("{}\nshort", "x".repeat(60)));
+        assert_eq!(popup_width("a\nb", 13.), POP_MIN_W);
+        assert_eq!(popup_width(&"x".repeat(300), 13.), POP_MAX_W);
+        let w = popup_width(&format!("{}\nshort", "x".repeat(60)), 13.);
         assert!(w > POP_MIN_W && w < POP_MAX_W, "{w}");
     }
 }

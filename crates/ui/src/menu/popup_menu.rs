@@ -878,7 +878,7 @@ impl PopupMenu {
                 .h(px(HEAD))
                 .pl(px(LABEL_X))
                 .pr(px(super::menu_item::PAD_R))
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(t.tx4)
                 .child(Self::label_cell(label.clone(), TX_SM, 0., cx))

@@ -94,8 +94,8 @@ impl SettingsPage {
                     .py(px(S1))
                     .rounded(px(R_SM))
                     .bg(t.hv)
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(px(TX_MONO))
+                    .font_family(crate::shell::theme::ui_mono(cx))
+                    .text_size(text_rem(TX_MONO))
                     .text_color(t.tx2)
                     .child(keys);
                 rows.push(self.row(
@@ -110,6 +110,8 @@ impl SettingsPage {
             rows = self.spaces_rows(q, cx);
         } else if cat == Cat::Connections {
             rows = self.conns_rows(q, cx);
+        } else if cat == Cat::Fonts {
+            rows = self.font_rows(q, cx);
         } else if cat == Cat::Mcp {
             rows = self.mcp_rows(q, cx);
         } else if cat == Cat::About {
@@ -162,8 +164,8 @@ impl SettingsPage {
                             .py(px(S1))
                             .rounded(px(R_SM))
                             .bg(t.hv)
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(TX_MONO))
+                            .font_family(crate::shell::theme::ui_mono(cx))
+                            .text_size(text_rem(TX_MONO))
                             .text_color(t.tx2)
                             .child(c),
                     )

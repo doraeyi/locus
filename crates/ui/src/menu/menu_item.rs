@@ -185,7 +185,7 @@ impl RenderOnce for MenuItemElement {
             .border(px(RING))
             .border_color(gpui_kit::transparent_black())
             .rounded(px(R_MD))
-            .text_size(px(TX_BASE))
+            .text_size(text_rem(TX_BASE))
             .text_color(colors.text)
             .when_some(self.on_hover, |this, on_hover| {
                 this.on_hover(move |hovered, window, cx| (on_hover)(hovered, window, cx))

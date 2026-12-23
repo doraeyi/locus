@@ -356,7 +356,7 @@ impl GitPanel {
         window.open_pop_dialog(cx, move |dialog, _, cx| {
             use crate::shell::scale::*;
             let t = crate::shell::theme::tokens(cx);
-            let mono = cx.theme().mono_font_family.clone();
+            let mono = crate::shell::theme::ui_mono(cx);
             let mut list = v_flex().gap(px(S3));
             for f in found.iter().take(12) {
                 let place = if f.line == 0 {
@@ -380,13 +380,13 @@ impl GitPanel {
                                 .child(
                                     div()
                                         .font_family(mono.clone())
-                                        .text_size(px(TX_SM))
+                                        .text_size(text_rem(TX_SM))
                                         .text_color(t.tx1)
                                         .child(place),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(TX_SM))
+                                        .text_size(text_rem(TX_SM))
                                         .text_color(t.yel_text)
                                         .child(what.into_owned()),
                                 ),
@@ -395,7 +395,7 @@ impl GitPanel {
                             d.child(
                                 div()
                                     .font_family(mono.clone())
-                                    .text_size(px(TX_XS))
+                                    .text_size(text_rem(TX_XS))
                                     .text_color(t.tx3)
                                     .truncate()
                                     .child(f.excerpt.clone()),
@@ -405,7 +405,7 @@ impl GitPanel {
             }
             if found.len() > 12 {
                 list =
-                    list.child(div().text_size(px(TX_SM)).text_color(t.tx3).child(
+                    list.child(div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(
                         t!("git.secret_more", n = (found.len() - 12).to_string()).into_owned(),
                     ));
             }
@@ -414,7 +414,7 @@ impl GitPanel {
                 .gap(px(S5))
                 .child(
                     div()
-                        .text_size(px(TX_BASE))
+                        .text_size(text_rem(TX_BASE))
                         .text_color(t.tx2)
                         .child(t!("git.secret_note").into_owned()),
                 )

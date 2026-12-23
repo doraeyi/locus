@@ -280,7 +280,7 @@ impl QueryTab {
                         .gap(px(sc::S4))
                         .child(
                             div()
-                                .text_size(px(sc::TX_BASE))
+                                .text_size(sc::text_rem(sc::TX_BASE))
                                 .text_color(cx.theme().muted_foreground)
                                 .child(t!("edit.preview_note").to_string()),
                         )

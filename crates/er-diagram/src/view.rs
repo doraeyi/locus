@@ -989,7 +989,7 @@ impl ErDiagram {
             warn: hex(t.warning),
         };
         let font = crate::export::css_font(&t.font_family, "sans-serif");
-        let mono = crate::export::css_font(&t.mono_font_family, "monospace");
+        let mono = crate::export::css_font(&locus_ui::theme::ui_mono(cx), "monospace");
         let mut cards = vec![];
         for (i, &keep) in take.iter().enumerate() {
             if !keep {
@@ -2065,9 +2065,9 @@ impl ErDiagram {
                 .border_color(t.border)
                 .bg(t.popover)
                 .shadow_md()
-                .text_xs()
+                .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                 .text_color(t.popover_foreground)
-                .child(div().font_family(t.mono_font_family.clone()).child(main))
+                .child(div().font_family(locus_ui::theme::ui_mono(cx)).child(main))
                 .when(!sub.is_empty(), |d| {
                     d.child(div().text_color(t.muted_foreground).child(sub))
                 })
@@ -2084,7 +2084,12 @@ impl ErDiagram {
         let key = self.nodes[i].key.clone();
         let t = cx.theme().clone();
         let l = &self.labels;
-        let small = |s: SharedString| div().text_xs().text_color(t.muted_foreground).child(s);
+        let small = |s: SharedString| {
+            div()
+                .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
+                .text_color(t.muted_foreground)
+                .child(s)
+        };
         let tag = |text: &'static str, c: Hsla| {
             div()
                 .flex_none()
@@ -2092,7 +2097,7 @@ impl ErDiagram {
                 .rounded_sm()
                 .bg(c.opacity(0.15))
                 .text_color(c)
-                .text_size(px(10.0))
+                .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_TINY))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text)
         };
@@ -2125,8 +2130,8 @@ impl ErDiagram {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .font_family(t.mono_font_family.clone())
-                                    .text_sm()
+                                    .font_family(locus_ui::theme::ui_mono(cx))
+                                    .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_SM))
                                     .child(col.name.clone()),
                             )
                             .child(tags),
@@ -2134,9 +2139,9 @@ impl ErDiagram {
                     .child(
                         h_flex()
                             .gap_2()
-                            .text_xs()
+                            .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                             .text_color(t.muted_foreground)
-                            .font_family(t.mono_font_family.clone())
+                            .font_family(locus_ui::theme::ui_mono(cx))
                             .child(col.type_name.clone())
                             .children(col.default.clone().map(|d| format!("= {d}"))),
                     )
@@ -2149,11 +2154,11 @@ impl ErDiagram {
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .text_xs()
+                    .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                     .child(
                         div()
                             .flex_none()
-                            .font_family(t.mono_font_family.clone())
+                            .font_family(locus_ui::theme::ui_mono(cx))
                             .child(ix.name.clone()),
                     )
                     .child(
@@ -2187,7 +2192,7 @@ impl ErDiagram {
                 .border_color(border)
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .text_xs()
+                .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                 .text_color(fg)
                 .child(glyph(g, muted, 12.0))
                 .child(div().min_w_0().truncate().child(text))
@@ -2341,7 +2346,7 @@ impl ErDiagram {
                 div()
                     .px_2()
                     .py_1()
-                    .text_xs()
+                    .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                     .text_color(t.muted_foreground)
                     .child(self.labels.choose_path.clone()),
             );
@@ -2353,7 +2358,7 @@ impl ErDiagram {
                     .py_1()
                     .rounded_sm()
                     .cursor_pointer()
-                    .text_sm()
+                    .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_SM))
                     .hover(|s| s.bg(t.muted))
                     .child(text.clone())
                     .on_click(cx.listener(move |this, _, _, cx| this.pick_path(k, cx))),
@@ -2380,7 +2385,7 @@ impl ErDiagram {
             .border_1()
             .border_color(t.border)
             .bg(t.popover.opacity(0.94))
-            .text_xs()
+            .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
             .text_color(t.popover_foreground);
         for (g, name) in self.groups.0.iter().enumerate().take(12) {
             col = col.child(
@@ -2443,7 +2448,13 @@ impl ErDiagram {
                         .min_w_0()
                         .child(input::bare(&s.input).h_6().px(px(8.0)).py(px(2.0))),
                 )
-                .child(div().flex_none().text_xs().text_color(muted).child(count))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
+                        .text_color(muted)
+                        .child(count),
+                )
                 .child(
                     div()
                         .id("er-search-close")

@@ -138,7 +138,7 @@ impl InfoPage {
 impl Render for InfoPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let names: Vec<String> = if self.all {
             self.sections.iter().map(|(n, _)| n.clone()).collect()
         } else {
@@ -159,7 +159,7 @@ impl Render for InfoPage {
                 .child(
                     div()
                         .mb(px(S3))
-                        .text_size(px(TX_MD))
+                        .text_size(text_rem(TX_MD))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(t.tx1)
                         .child(name.clone()),
@@ -179,7 +179,9 @@ impl Render for InfoPage {
                                 .flex_none()
                                 .w(px(240.))
                                 .font_family(mono.clone())
-                                .text_size(px(12.))
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_MONO,
+                                ))
                                 .text_color(t.tx3)
                                 .child(k),
                         )
@@ -187,7 +189,9 @@ impl Render for InfoPage {
                             div()
                                 .min_w_0()
                                 .font_family(mono.clone())
-                                .text_size(px(12.))
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_MONO,
+                                ))
                                 .text_color(t.tx)
                                 .whitespace_normal()
                                 .child(v),
@@ -317,13 +321,13 @@ impl SlowLog {
 impl Render for SlowLog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let mut list = v_flex().gap(px(S1)).p(px(S5));
         if self.rows.is_empty() && !self.loading {
             list = list.child(
                 div()
                     .text_color(t.tx3)
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .child(t!("redis2.slow_empty").into_owned()),
             );
         }
@@ -341,7 +345,7 @@ impl Render for SlowLog {
                 h_flex()
                     .gap(px(S5))
                     .font_family(mono.clone())
-                    .text_size(px(12.))
+                    .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                     .child(
                         div()
                             .flex_none()

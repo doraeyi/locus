@@ -10,7 +10,7 @@
 //!
 //! `Styled` calls on any of them (width, height, padding, text size, font) win over the look.
 use crate::icons::icon;
-use crate::scale::{H_COMPACT, H_CONTROL, R_SM, S4, TX_SM};
+use crate::scale::{H_COMPACT, H_CONTROL, R_SM, S4, TX_SM, text_rem};
 use crate::theme;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
@@ -135,16 +135,20 @@ impl RenderOnce for Field {
         }
         // `Styled::h`, not the kit's inherent `Input::h`, which only sizes multi-line fields.
         let mut input = match self.frame {
-            Frame::Boxed => Styled::h(frame(input, cx), px(H_CONTROL)).px(px(S4)).py_0(),
+            Frame::Boxed => Styled::h(frame(input, cx), px(H_CONTROL))
+                .px(px(S4))
+                .py_0()
+                .text_size(text_rem(TX_SM)),
             Frame::Compact => Styled::h(frame(input, cx), px(H_COMPACT))
                 .px(px(S4))
                 .py_0()
-                .text_size(px(TX_SM)),
+                .text_size(text_rem(TX_SM)),
             Frame::Bare => input
                 .appearance(false)
                 .bordered(false)
                 .focus_bordered(false)
                 .p_0()
+                .text_size(text_rem(TX_SM))
                 .h_auto()
                 .w_full(),
         };
@@ -178,7 +182,9 @@ impl RenderOnce for Area {
     fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         // Under the caller's own styles.
         let own = std::mem::take(self.0.style());
-        frame(self.0, cx).refine_style(&own)
+        frame(self.0, cx)
+            .text_size(text_rem(TX_SM))
+            .refine_style(&own)
     }
 }
 

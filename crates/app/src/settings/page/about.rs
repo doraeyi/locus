@@ -139,7 +139,7 @@ impl SettingsPage {
                     .gap(px(S1))
                     .child(
                         div()
-                            .text_size(px(TX_LG))
+                            .text_size(text_rem(TX_LG))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx1)
                             .child(name.to_string()),
@@ -158,7 +158,7 @@ impl SettingsPage {
                     .child(
                         div()
                             .mt(px(S2))
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .text_color(t.tx3)
                             .child(format!("{license} · AGPL-3.0-only")),
                     ),
@@ -269,7 +269,7 @@ impl SettingsPage {
                             .overflow_y_scroll()
                             .track_scroll(&self.notes_scroll)
                             .p(px(S6))
-                            .text_size(px(TX_BASE))
+                            .text_size(text_rem(TX_BASE))
                             .child(TextView::markdown("about-notes-md", md))
                             .test_support(),
                     )
@@ -293,14 +293,14 @@ impl SettingsPage {
                     .items_center()
                     .child(
                         div()
-                            .text_size(px(TX_MD))
+                            .text_size(text_rem(TX_MD))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx1)
                             .child(title),
                     )
                     .children(date.map(|d| {
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx3)
                             .child(t!("sp.about_notes_date", date = d).into_owned())
                     }))

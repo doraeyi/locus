@@ -13,6 +13,13 @@ const MAX_ROWS: usize = 5_000;
 /// Largest string fetched for display.
 const STR_MAX: usize = 256 * 1024;
 const ROW: f32 = 28.;
+
+/// [`ROW`], more for a grid font that needs it.
+fn row_h(cx: &App) -> f32 {
+    (crate::shell::theme::grid_size(cx) * 1.5 + 6.)
+        .round()
+        .max(ROW)
+}
 const MAX_LINES: usize = 4_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

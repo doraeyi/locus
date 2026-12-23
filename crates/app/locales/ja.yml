@@ -372,7 +372,6 @@ settings:
   theme_dark: ダーク
   row_limit: 新しいタブの行数上限
   row_limit_note: 既存のタブはそれぞれの上限を保持します（各タブのツールバー）。
-  font_size: フォントサイズ
   rows_cap: 結果がメモリに保持できる行数
   no_cap: 上限なし
   page_idle: 一時停止したページングクエリを解放するまでの時間
@@ -731,6 +730,26 @@ hp:
   open: 新しいクエリとして開く
   rerun: 再実行
   unknown_conn: 接続は削除されました
+font:
+  cat: "フォント"
+  family: "フォント"
+  size: "サイズ"
+  editor_name: "エディター"
+  editor_desc: "SQL エディターと、ほかの場所に表示される SQL。"
+  grid_name: "テーブル"
+  grid_desc: "クエリ結果と Redis のキーの値。"
+  ui_name: "インターフェース"
+  ui_desc: "サイドバー、メニュー、ダイアログなど、その他の文字。"
+  auto_is: "自動（%{name}）"
+  missing: "このコンピューターに「%{name}」がないため、%{used} を使用しています。"
+  ligatures: "合字"
+  ligatures_desc: "!=、<>、>= を 1 つの記号として表示します。表示だけが変わり、対応するフォントが必要です。"
+  reset: "既定に戻す"
+  search: "フォントを検索"
+  no_match: "一致するフォントがありません"
+  mono_only: "等幅フォントのみ表示"
+  smaller: "小さく"
+  larger: "大きく"
 sp:
   cat_spaces: スペース
   cat_connections: 接続
@@ -783,7 +802,6 @@ sp:
   about_notes_open: GitHub で完全な更新履歴を見る
   d_language: インターフェース全体の言語。
   d_theme: ライト、ダーク、または Windows に合わせます。
-  d_font: インターフェースとエディターの文字サイズ。
   d_motion: アニメーションが気になる場合はオフにします。
   new_tab_pos: 新しいタブの位置
   d_new_tab_pos: 新しく開いたタブをタブ一覧のどこに置くか。先頭に固定したタブは常に一番上に表示されます。

@@ -265,7 +265,7 @@ impl ListDelegate for PickerListDelegate {
                 .px(px(S4))
                 .flex()
                 .items_center()
-                .text_size(px(TX_XS))
+                .text_size(text_rem(TX_XS))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(t.tx3)
                 .child(
@@ -289,7 +289,7 @@ impl ListDelegate for PickerListDelegate {
             .and_then(|(_, items)| items.get(ix.row))?;
         let is_current = self.is_entry_current(entry, &self.current_value);
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let tag_color = t.tx3;
         let tag_text = entry.source.tag();
         let item_id = SharedString::from(format!("{}-{}-{}", self.item_id, ix.section, ix.row));
@@ -318,7 +318,7 @@ impl ListDelegate for PickerListDelegate {
                                 .min_w_0()
                                 .overflow_hidden()
                                 .font_family(mono)
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .truncate()
                                 .child(entry.label.clone())
                                 .test_text(entry.label.clone()),
@@ -329,7 +329,7 @@ impl ListDelegate for PickerListDelegate {
                                     .id(tag_id)
                                     .test_support()
                                     .flex_none()
-                                    .text_size(px(TX_XS))
+                                    .text_size(text_rem(TX_XS))
                                     .text_color(tag_color)
                                     .child(tag.clone())
                                     .test_text(tag),
@@ -363,7 +363,7 @@ impl ListDelegate for PickerListDelegate {
             .w_full()
             .py(px(S6))
             .px(px(S4))
-            .text_size(px(TX_SM))
+            .text_size(text_rem(TX_SM))
             .text_color(t.tx3)
             .text_center()
             .child(t!(self.empty_key).to_string())

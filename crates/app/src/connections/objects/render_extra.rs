@@ -50,7 +50,7 @@ impl ObjectTree {
                     r.child(
                         div()
                             .flex_none()
-                            .text_xs()
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                             .text_color(theme.muted_foreground)
                             .child(text),
                     )
@@ -107,7 +107,7 @@ impl ObjectTree {
                 .child(div().w(px(12.)).flex_none())
                 .child(
                     name_cell(("info-name", ix), format!("{} · {}", i.group, i.name))
-                        .text_xs()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                         .text_color(theme.muted_foreground)
                         .test_support(),
                 )
@@ -171,7 +171,7 @@ impl ObjectTree {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_xs()
+                    .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                     .text_color(theme.muted_foreground)
                     .child(msg),
             )

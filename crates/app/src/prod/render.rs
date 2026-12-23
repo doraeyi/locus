@@ -95,7 +95,7 @@ impl Locus {
                 .items_center()
                 .bg(bg)
                 .text_color(fg)
-                .text_size(px(crate::shell::scale::TX_SM))
+                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
                 .child(
                     crate::shell::icons::icon(if locked { "lock" } else { "unlock" }).size(px(12.)),
                 )

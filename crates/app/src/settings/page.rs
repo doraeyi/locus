@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 mod about;
 mod controls;
+mod fonts;
 mod manage;
 mod render;
 pub(crate) use manage::ManageEvent;
@@ -37,6 +38,8 @@ pub(crate) enum Cat {
     /// Every saved connection, each opening its dialog (`manage`).
     Connections,
     Appearance,
+    /// Font and size of the editor, the result grid and the interface (`fonts`).
+    Fonts,
     Editor,
     Queries,
     Production,
@@ -54,6 +57,7 @@ const CATS: &[(Cat, &str, &str)] = &[
     (Cat::Spaces, "sp.cat_spaces", "layers"),
     (Cat::Connections, "sp.cat_connections", "database"),
     (Cat::Appearance, "sp.cat_appearance", "panel-right"),
+    (Cat::Fonts, "font.cat", "case-sensitive"),
     (Cat::Editor, "sp.cat_editor", "query"),
     (Cat::Queries, "sp.cat_queries", "table"),
     (Cat::Production, "sp.cat_production", "lock"),
@@ -67,7 +71,8 @@ const CATS: &[(Cat, &str, &str)] = &[
 enum Ctl {
     Language,
     Theme,
-    FontSize,
+    /// Shown in Fonts, not through `DEFS`.
+    Ligatures,
     Motion,
     NewTabPos,
     Material,
@@ -106,6 +111,7 @@ impl Ctl {
         matches!(
             self,
             Ctl::Motion
+                | Ctl::Ligatures
                 | Ctl::GridStripes
                 | Ctl::Count
                 | Ctl::AutoPlan
@@ -128,12 +134,6 @@ impl Ctl {
 const DEFS: &[(Cat, &str, &str, Ctl)] = &[
     (Cat::General, "lang.label", "sp.d_language", Ctl::Language),
     (Cat::General, "settings.theme", "sp.d_theme", Ctl::Theme),
-    (
-        Cat::General,
-        "settings.font_size",
-        "sp.d_font",
-        Ctl::FontSize,
-    ),
     (Cat::General, "settings.motion", "sp.d_motion", Ctl::Motion),
     (
         Cat::General,
@@ -279,6 +279,8 @@ pub(crate) struct SettingsPage {
     search: Entity<InputState>,
     cat: Cat,
     query: String,
+    /// Settings › Fonts: the list of each of [`fonts::PLACES`].
+    fonts: [fonts::FontPicker; 3],
     /// Settings › Git: path of the git executable.
     git_path: Entity<InputState>,
     scroll: ScrollHandle,
@@ -347,8 +349,10 @@ impl SettingsPage {
             cx.notify();
         })
         .detach();
+        let fonts = fonts::PLACES.map(|p| fonts::FontPicker::new(p, window, cx));
         Self {
             s: crate::settings::get(cx).clone(),
+            fonts,
             search,
             git_path,
             _git_sub: git_sub,
@@ -425,7 +429,6 @@ mod tests {
         for ctl in [
             Ctl::Language,
             Ctl::Theme,
-            Ctl::FontSize,
             Ctl::Motion,
             Ctl::NewTabPos,
             Ctl::Material,

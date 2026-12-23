@@ -32,7 +32,7 @@ impl Render for Palette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
         let (scope, q) = self.effective(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let chips = self.palette_chips(scope, cx);
         let list = self.palette_list(scope, &q, cx);
         let hint = |keys: &'static str, what: String| {
@@ -77,7 +77,7 @@ impl Render for Palette {
                         div()
                             .flex_none()
                             .font_family(mono.clone())
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .text_color(t.tx3)
                             .child("Esc"),
                     ),
@@ -92,7 +92,7 @@ impl Render for Palette {
                     .py(px(S4))
                     .border_t_1()
                     .border_color(t.ln)
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .child(hint("↑ ↓", t!("pal.h_select").into_owned()))
                     .child(hint("Enter", t!("pal.h_open").into_owned()))
@@ -107,7 +107,7 @@ impl Palette {
     /// Scope chips under the input.
     fn palette_chips(&self, scope: Scope, cx: &mut Context<Self>) -> Div {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let mut chips = h_flex()
             .flex_none()
             .gap(px(4.))
@@ -126,7 +126,7 @@ impl Palette {
                     .items_center()
                     .rounded_full()
                     .cursor_pointer()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(if on { t.acc } else { t.tx3 })
                     .bg(if on { t.acc.opacity(0.16) } else { t.hv })
                     .child(t!(s.label_key()).into_owned())
@@ -160,7 +160,7 @@ impl Palette {
                             .px(px(S4))
                             .pt(px(9.))
                             .pb(px(4.))
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx3)
                             .child(h.to_uppercase()),
@@ -187,7 +187,7 @@ impl Palette {
                     .items_center()
                     .justify_center()
                     .px(px(S6))
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(t.tx3)
                     .text_center()
                     .child(msg),
@@ -204,7 +204,7 @@ impl Palette {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let it = item;
         let on = ri == self.sel;
         let icon: AnyElement = match it.badge {
@@ -230,7 +230,7 @@ impl Palette {
             .items_center()
             .rounded(px(R_MD))
             .cursor_pointer()
-            .text_size(px(TX_BASE))
+            .text_size(text_rem(TX_BASE))
             .text_color(t.tx)
             .when(on, |r| r.bg(t.acc.opacity(0.15)))
             .child(
@@ -259,7 +259,7 @@ impl Palette {
                     .items_center()
                     .bg(bg)
                     .text_color(fg)
-                    .text_size(px(9.5))
+                    .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(e.badge())
             }))
@@ -282,7 +282,7 @@ impl Palette {
                     .flex_none()
                     .max_w(px(220.))
                     .truncate()
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .child(it.detail.clone()),
             )
@@ -290,7 +290,7 @@ impl Palette {
                 div()
                     .flex_none()
                     .font_family(mono.clone())
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .child(it.keys.clone())
             }))

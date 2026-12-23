@@ -1676,6 +1676,141 @@ mod tests {
         );
     }
 
+    fn font_settings(ui: f32, editor: f32, grid: f32) -> locus_settings::Settings {
+        locus_settings::Settings {
+            font_size: Some(ui),
+            editor_font_size: Some(editor),
+            grid_font_size: Some(grid),
+            reduce_motion: true,
+            ..Default::default()
+        }
+    }
+
+    /// Settings › Fonts, and the main window, at the smallest, default and largest sizes.
+    #[gpui_kit::test]
+    fn layout_sweep_font_sizes(cx: &mut TestAppContext) {
+        for (ui, editor, grid) in [(12., 10., 10.), (14., 14., 13.), (16., 32., 24.)] {
+            let name = format!("sweep-fonts-{ui}");
+            sweep_after(cx, &format!("{name}-main"), |_, window, cx| {
+                cx.set_global(crate::settings::AppSettings(font_settings(
+                    ui, editor, grid,
+                )));
+                crate::shell::apply_theme(window, cx);
+            });
+            sweep_after(cx, &name, |l, window, cx| {
+                cx.set_global(crate::settings::AppSettings(font_settings(
+                    ui, editor, grid,
+                )));
+                crate::shell::apply_theme(window, cx);
+                l.open_settings_fonts(window, cx);
+            });
+            // Leave the shared settings as the other tests expect them.
+            cx.update(|cx| cx.set_global(crate::settings::AppSettings(Default::default())));
+        }
+    }
+
+    /// Width `text` takes on one line in the interface font.
+    fn natural_width(w: &mut Window, cx: &gpui_kit::App, text: &str, size: f32, bold: bool) -> f32 {
+        use gpui_kit::component::ActiveTheme as _;
+        let mut font = gpui_kit::font(cx.theme().font_family.clone());
+        if bold {
+            font.weight = gpui_kit::FontWeight::SEMIBOLD;
+        }
+        let run = gpui_kit::TextRun {
+            len: text.len(),
+            font,
+            color: Default::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = w.text_system().layout_line(text, px(size), &[run], None);
+        f32::from(line.width)
+    }
+
+    /// Short column names and the result tab are never cut, at the smallest, default and
+    /// largest fonts.
+    #[test]
+    fn short_labels_are_whole_at_every_font_size() {
+        use locus_core::connection::db::ColumnMeta;
+        for (ui, grid) in [(12., 10.), (14., 13.), (16., 15.), (16., 24.)] {
+            crate::shell::ui_tests::with_fallback_text(|cx| {
+                let (h, view) = locus(
+                    cx,
+                    1180.,
+                    vec![sqlite("d1", "demo", Env::Dev)],
+                    &["d1"],
+                    Some("d1"),
+                );
+                let names = ["id", "note", "amount", "客戶名稱"];
+                in_window(cx, h, |window, cx| {
+                    cx.set_global(crate::settings::AppSettings(font_settings(ui, 14., grid)));
+                    crate::shell::apply_theme(window, cx);
+                    let cols = |ty: &str| -> Vec<ColumnMeta> {
+                        names
+                            .iter()
+                            .map(|n| ColumnMeta {
+                                name: (*n).into(),
+                                type_name: ty.into(),
+                                nullable: None,
+                                origin: None,
+                            })
+                            .collect()
+                    };
+                    let tab = view.read(cx).active_tab(cx);
+                    tab.update(cx, |t, cx| t.test_push_columns(cols(""), window, cx));
+                    let table = tab.read(cx).current_table().unwrap().clone();
+                    table.update(cx, |t, cx| t.refresh(cx));
+                });
+                for _ in 0..4 {
+                    crate::shell::ui_tests::frame(cx, h);
+                }
+                in_window(cx, h, |w, cx| {
+                    dump_to_file(w, &format!("whole-labels-{ui}-{grid}"));
+                    for (i, n) in names.iter().enumerate() {
+                        let got = f32::from(w.find(("th-name", i)).bounds().size.width);
+                        let want = natural_width(w, cx, n, grid, false);
+                        assert!(got + 0.5 >= want, "{ui}/{grid} {n}: {got} of {want}");
+                    }
+                    let data = rust_i18n::t!("rt.data").to_string();
+                    let got = f32::from(text_bounds(w, &data).size.width);
+                    let want = natural_width(w, cx, &data, ui, true);
+                    assert!(got + 0.5 >= want, "{ui} {data}: {got} of {want}");
+                    // The Run button gives its shortcut's room to the connection state.
+                    let hint = texts(w)
+                        .iter()
+                        .any(|t| t.visible() && t.text() == "Ctrl+Enter");
+                    assert_eq!(hint, ui < 16., "{ui}: shortcut beside Run");
+                });
+                cx.update(|cx| cx.set_global(crate::settings::AppSettings(Default::default())));
+            });
+        }
+    }
+
+    /// Settings › Fonts: the controls of a place end on one line, and each stepper is a row
+    /// of buttons centred on its value.
+    #[gpui_kit::test]
+    fn font_controls_line_up(cx: &mut TestAppContext) {
+        let (h, view) = locus(cx, 1300., vec![], &[], None);
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| l.open_settings_fonts(window, cx))
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            for p in ["editor", "grid", "ui"] {
+                let id = |s: &str| gpui_kit::SharedString::from(format!("{s}-{p}"));
+                let family = w.find(id("font")).bounds();
+                let less = w.find(id("size-less")).bounds();
+                let value = w.find(id("size")).bounds();
+                let more = w.find(id("size-more")).bounds();
+                assert!((family.right() - more.right()).abs() <= px(0.5), "{p}");
+                assert_v_centers_aligned(&[("less", less), ("value", value), ("more", more)], 0.5);
+            }
+        });
+    }
+
     /// Automatic sweep: the main window with a query tab.
     #[gpui_kit::test]
     fn sweep_main_window(cx: &mut TestAppContext) {

@@ -19,7 +19,7 @@ pub(super) fn detail_cell(id: (&'static str, usize), text: String) -> Stateful<D
         .id(id)
         .max_w(px(DETAIL_MAX))
         .whitespace_nowrap()
-        .text_xs();
+        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS));
     if short {
         d.flex_none().child(text)
     } else {
@@ -73,7 +73,7 @@ impl ObjectTree {
             .pr(px(4.))
             .gap(px(ROW_GAP))
             .items_center()
-            .text_sm()
+            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
             .rounded_md();
         if matches!(
             row,
@@ -98,7 +98,7 @@ impl ObjectTree {
                     div()
                         .w(px(12.))
                         .flex_none()
-                        .text_xs()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                         .text_color(theme.warning)
                         .child(if c.primary_key {
                             crate::shell::icons::icon("key-round")
@@ -132,7 +132,7 @@ impl ObjectTree {
                 .tooltip(crate::shell::style::tip(e.clone()))
                 .into_any_element(),
             Row::Note(n) => base
-                .text_xs()
+                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                 .text_color(theme.muted_foreground)
                 .child(div().truncate().child(n.clone()))
                 .into_any_element(),

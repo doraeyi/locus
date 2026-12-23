@@ -314,7 +314,7 @@ impl Locus {
                     .flex_none()
                     .max_w(px(420.))
                     .truncate()
-                    .text_size(px(TX_MD))
+                    .text_size(text_rem(TX_MD))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(t.tx1)
                     .child(title),
@@ -324,7 +324,7 @@ impl Locus {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(hint),
             )
@@ -342,7 +342,7 @@ impl Locus {
                             .rounded(px(R_XS))
                             .bg(bg)
                             .text_color(fg)
-                            .text_size(px(10.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(c.env.badge()),
                     )

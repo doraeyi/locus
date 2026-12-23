@@ -43,7 +43,7 @@ impl Render for TabDrag {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(scale::TX_BASE))
+                            .text_size(scale::text_rem(scale::TX_BASE))
                             .text_color(t.tx1)
                             .truncate()
                             .child(self.title.clone()),
@@ -51,7 +51,7 @@ impl Render for TabDrag {
                     .when_some(self.conn.clone(), |v, c| {
                         v.child(
                             div()
-                                .text_size(px(scale::TX_SM))
+                                .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(t.tx3)
                                 .truncate()
                                 .child(c),
@@ -228,7 +228,7 @@ impl Locus {
             (Some((_, input, _)), true) => input::field(input)
                 .compact()
                 .id("tab-rename-input")
-                .text_size(px(scale::TX_BASE))
+                .text_size(scale::text_rem(scale::TX_BASE))
                 .w_full()
                 .into_any_element(),
             _ => v_flex()
@@ -236,7 +236,7 @@ impl Locus {
                 .gap(px(scale::S1))
                 .child(
                     div()
-                        .text_size(px(scale::TX_BASE))
+                        .text_size(scale::text_rem(scale::TX_BASE))
                         .line_height(relative(1.4))
                         .truncate()
                         .text_color(if focused { t.tx1 } else { t.tx2 })
@@ -250,7 +250,7 @@ impl Locus {
                     };
                     v.child(
                         div()
-                            .text_size(px(scale::TX_SM))
+                            .text_size(scale::text_rem(scale::TX_SM))
                             .line_height(relative(1.4))
                             .text_color(t.tx3)
                             .truncate()
@@ -588,14 +588,14 @@ impl Locus {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(scale::TX_SM))
+                                .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(if focused { t.tx1 } else { t.tx3 })
                                 .child(title),
                         )
                         .children(conn.map(|c| {
                             div()
                                 .flex_none()
-                                .text_size(px(scale::TX_SM))
+                                .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(t.tx4)
                                 .child(c.name)
                         }))
@@ -657,7 +657,7 @@ fn group_label(name: String, on: bool, zoomed: bool, n: usize, segs: Div, cx: &A
             h_flex()
                 .gap(px(scale::S3))
                 .min_w_0()
-                .text_size(px(scale::TX_BASE))
+                .text_size(scale::text_rem(scale::TX_BASE))
                 .child(
                     div()
                         .truncate()
@@ -677,7 +677,7 @@ fn group_label(name: String, on: bool, zoomed: bool, n: usize, segs: Div, cx: &A
         )
         .child(if on {
             div()
-                .text_size(px(scale::TX_SM))
+                .text_size(scale::text_rem(scale::TX_SM))
                 .text_color(t.tx3)
                 .truncate()
                 .child(t!("shell.split_group", n = n.to_string()).into_owned())

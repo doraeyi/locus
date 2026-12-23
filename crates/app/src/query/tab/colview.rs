@@ -170,7 +170,7 @@ impl QueryTab {
                 .border_1()
                 .border_color(theme.border)
                 .bg(theme.muted)
-                .text_size(px(sc::TX_SM))
+                .text_size(sc::text_rem(sc::TX_SM))
                 .child(div().max_w(px(360.)).truncate().child(text))
                 .child(
                     crate::shell::btn::icon(id, crate::shell::icons::icon("x"))

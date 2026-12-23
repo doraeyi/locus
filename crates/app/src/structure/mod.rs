@@ -463,7 +463,7 @@ impl Locus {
                     .gap(px(scale::S5))
                     .child(
                         div()
-                            .text_size(px(scale::TX_BASE))
+                            .text_size(scale::text_rem(scale::TX_BASE))
                             .whitespace_normal()
                             .child(body.clone()),
                     )
@@ -576,7 +576,7 @@ impl Locus {
                 )
                 .child(
                     div()
-                        .text_size(px(scale::TX_SM))
+                        .text_size(scale::text_rem(scale::TX_SM))
                         .text_color(t.tx3)
                         .child(tx_note.clone()),
                 );
@@ -605,7 +605,7 @@ impl Locus {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_size(px(scale::TX_SM))
+                                    .text_size(scale::text_rem(scale::TX_SM))
                                     .text_color(t.red_text)
                                     .whitespace_normal()
                                     .child(w.clone()),
@@ -628,7 +628,7 @@ impl Locus {
                 for u in &unsupported {
                     box_el = box_el.child(
                         div()
-                            .text_size(px(scale::TX_SM))
+                            .text_size(scale::text_rem(scale::TX_SM))
                             .text_color(t.yel_text)
                             .whitespace_normal()
                             .child(u.clone()),

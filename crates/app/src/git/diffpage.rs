@@ -213,7 +213,7 @@ impl DiffPage {
             .items_center()
             .border_b_1()
             .border_color(t.ln)
-            .text_size(px(TX_SM))
+            .text_size(text_rem(TX_SM))
             .child(
                 div()
                     .min_w_0()
@@ -261,7 +261,7 @@ impl DiffPage {
             .h(px(LINE_H))
             .items_center()
             .font_family(mono)
-            .text_size(px(TX_MONO));
+            .text_size(text_rem(TX_MONO));
         let tint = |k: LineKind| match k {
             LineKind::Add => Some(t.grn.opacity(if dark { 0.16 } else { 0.14 })),
             LineKind::Del => Some(t.red.opacity(if dark { 0.18 } else { 0.12 })),
@@ -310,7 +310,7 @@ impl DiffPage {
                 .gap(px(S4))
                 .bg(t.hv)
                 .font_family(cx.theme().font_family.clone())
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .child(
                     div()
                         .text_color(t.tx1)
@@ -471,7 +471,7 @@ impl Render for DiffPage {
         let note = |text: String, col: Hsla| -> AnyElement {
             div()
                 .p(px(S7))
-                .text_size(px(TX_BASE))
+                .text_size(text_rem(TX_BASE))
                 .text_color(col)
                 .whitespace_normal()
                 .child(text)

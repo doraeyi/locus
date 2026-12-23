@@ -65,7 +65,7 @@ impl ConnForm {
                     .px(px(S4))
                     .pt(px(S2))
                     .pb(px(S3))
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx4)
                     .child(t!("conn.kind").to_string()),
             );
@@ -92,7 +92,7 @@ impl ConnForm {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_size(px(10.5))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
                             .font_semibold()
                             .text_color(badge_fg)
                             .bg(crate::shell::theme::engine_color(
@@ -106,7 +106,12 @@ impl ConnForm {
                                 spec.badge_letter,
                             )),
                     )
-                    .child(div().text_sm().truncate().child(spec.label))
+                    .child(
+                        div()
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                            .truncate()
+                            .child(spec.label),
+                    )
                     .on_click(cx.listener(move |this, _, window, cx| this.set_kind(k, window, cx)))
                     .test_support()
                     .into_any_element(),
@@ -141,7 +146,7 @@ impl ConnForm {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(TX_BASE))
+                                .text_size(text_rem(TX_BASE))
                                 .child(c.name.clone()),
                         )
                         .on_click(cx.listener(move |_, _, _, cx| {
@@ -158,7 +163,7 @@ impl ConnForm {
                         .px(px(S4))
                         .pt(px(S2))
                         .pb(px(S3))
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx4)
                         .child(t!("t4.existing").to_string()),
                 )
@@ -240,12 +245,14 @@ impl ConnForm {
             .gap(px(S3))
             .child(input::field(&self.url).id("conn-url").cleanable(true))
             .when_some(self.url_note.clone(), |v, n| {
-                v.child(div().text_size(px(TX_SM)).text_color(t.tx3).child(n))
+                v.child(div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(n))
             });
-        let error = self
-            .error
-            .clone()
-            .map(|e| div().text_sm().text_color(theme.danger).child(e));
+        let error = self.error.clone().map(|e| {
+            div()
+                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                .text_color(theme.danger)
+                .child(e)
+        });
         let test = self.render_test_result(cx);
         let trust = self.trust.clone().map(|(host, port)| {
             crate::shell::btn::secondary("ssh-trust")
@@ -306,7 +313,7 @@ impl ConnForm {
                 .id("test-result")
                 .gap_2()
                 .items_start()
-                .text_sm()
+                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
                 .child(div().flex_none().mt_0p5().child(icon))
                 .child(div().flex_1().min_w_0().whitespace_normal().child(text))
         })

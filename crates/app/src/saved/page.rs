@@ -330,7 +330,7 @@ impl SavedPage {
                     .px(px(S4))
                     .pt(px(S4))
                     .pb(px(2.))
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(t.tx3)
                     .child(title),
@@ -351,14 +351,14 @@ impl SavedPage {
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(TX_MD))
+                                .text_size(text_rem(TX_MD))
                                 .text_color(t.tx)
                                 .child(q.name.clone()),
                         )
                         .child(
                             div()
                                 .truncate()
-                                .text_size(px(TX_XS))
+                                .text_size(text_rem(TX_XS))
                                 .text_color(t.tx3)
                                 .child(match (&conn, q.description.is_empty()) {
                                     (Some(c), false) => format!("{c} · {}", q.description),
@@ -390,7 +390,7 @@ impl SavedPage {
             .children((empty || none).then(|| {
                 div()
                     .p(px(S6))
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(if empty {
                         t!("sq.empty").to_string()
@@ -407,7 +407,7 @@ impl SavedPage {
             None => div()
                 .flex_1()
                 .p(px(S6))
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .child(t!("sq.pick").to_string())
                 .into_any_element(),
@@ -461,7 +461,7 @@ impl SavedPage {
                             div()
                                 .w(px(84.))
                                 .flex_none()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx3)
                                 .child(label),
                         )
@@ -484,7 +484,7 @@ impl SavedPage {
                                 div()
                                     .w(px(84.))
                                     .flex_none()
-                                    .text_size(px(TX_SM))
+                                    .text_size(text_rem(TX_SM))
                                     .text_color(t.tx3)
                                     .child(t!("sq.f_conn").to_string()),
                             )
@@ -580,8 +580,8 @@ impl SavedPage {
                         div()
                             .w(px(64.))
                             .flex_none()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(TX_SM))
+                            .font_family(crate::shell::theme::ui_mono(cx))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx)
                             .child(s.prefix.clone()),
                     )
@@ -590,13 +590,13 @@ impl SavedPage {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx3)
                             .child(s.description.clone()),
                     )
                     .children(builtin.then(|| {
                         div()
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .text_color(t.tx4)
                             .child(t!("sq.builtin").to_string())
                     }))
@@ -622,7 +622,7 @@ impl SavedPage {
                     div()
                         .w(px(84.))
                         .flex_none()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx3)
                         .child(label),
                 )
@@ -636,7 +636,7 @@ impl SavedPage {
             .gap(px(S4))
             .child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(t!("sq.snip_hint").to_string()),
             )

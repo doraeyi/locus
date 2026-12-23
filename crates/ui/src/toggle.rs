@@ -8,7 +8,7 @@
 //! new value back in `on_change`. Click, Space / Enter, focus and the accessibility
 //! role and state come from `gpui_kit::base`; this file only draws them.
 use crate::bartext::bar_text;
-use crate::scale::{H_BADGE, R_XS, S1, S4, S5, TX_BASE};
+use crate::scale::{H_BADGE, R_XS, S1, S4, S5, TX_BASE, text_rem};
 use crate::theme;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -235,7 +235,7 @@ impl RenderOnce for Toggle {
                     .items_center()
                     .gap(px(S4))
                     .group(HOVER)
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(t.tx)
                     .when(!disabled, |d| d.cursor_pointer())
                     .when(disabled, |d| d.opacity(0.45))

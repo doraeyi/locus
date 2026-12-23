@@ -16,9 +16,27 @@ pub struct Settings {
     /// Row limit of new tabs; 0 = unlimited; missing = 100,000.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row_limit: Option<u64>,
-    /// UI and editor font size in pixels.
+    /// Interface font size in pixels; read it with `ui_font_size()`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f32>,
+    /// Interface font family; missing = automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_font: Option<String>,
+    /// SQL editor font family; missing = automatic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor_font: Option<String>,
+    /// SQL editor font size in pixels; missing = the interface size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor_font_size: Option<f32>,
+    /// Draw `!=`, `<>`, `>=` as one sign when the editor font can (default off).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor_ligatures: Option<bool>,
+    /// Result grid font family; missing = the interface font.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_font: Option<String>,
+    /// Result grid font size in pixels; missing = one below the interface size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_font_size: Option<f32>,
     /// Share (0..1) of a query pane the editor takes, as last dragged; missing = default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor_split: Option<f32>,
@@ -280,6 +298,52 @@ impl Settings {
     }
 }
 
+/// Interface font size unless the user picks another.
+pub const UI_FONT_SIZE: f32 = 14.0;
+/// Interface font sizes that fit the layout.
+pub const UI_FONT_SIZES: std::ops::RangeInclusive<f32> = 12.0..=16.0;
+/// Editor font sizes.
+pub const EDITOR_FONT_SIZES: std::ops::RangeInclusive<f32> = 10.0..=32.0;
+/// Result grid font sizes.
+pub const GRID_FONT_SIZES: std::ops::RangeInclusive<f32> = 10.0..=24.0;
+
+/// `size` kept inside `range`; `or` when it is missing or not a number.
+fn font_size_in(size: Option<f32>, or: f32, range: std::ops::RangeInclusive<f32>) -> f32 {
+    size.filter(|s| s.is_finite())
+        .unwrap_or(or)
+        .clamp(*range.start(), *range.end())
+}
+
+impl Settings {
+    /// Interface font size in use. The file keeps what it holds, also a size out of range.
+    pub fn ui_font_size(&self) -> f32 {
+        font_size_in(self.font_size, UI_FONT_SIZE, UI_FONT_SIZES)
+    }
+
+    /// Editor font size in use.
+    pub fn editor_font_size(&self) -> f32 {
+        font_size_in(
+            self.editor_font_size,
+            self.ui_font_size(),
+            EDITOR_FONT_SIZES,
+        )
+    }
+
+    /// Result grid font size in use.
+    pub fn grid_font_size(&self) -> f32 {
+        font_size_in(
+            self.grid_font_size,
+            self.ui_font_size() - 1.0,
+            GRID_FONT_SIZES,
+        )
+    }
+
+    /// Whether the editor draws ligatures.
+    pub fn editor_ligatures(&self) -> bool {
+        self.editor_ligatures.unwrap_or(false)
+    }
+}
+
 /// Choices of the translucency setting: how much more see-through than the default.
 pub const TRANSLUCENCY_CHOICES: [f32; 4] = [0.0, 0.1, 0.2, 0.3];
 
@@ -393,6 +457,38 @@ mod tests {
         assert_eq!(normalize("JA"), "ja");
         assert_eq!(normalize("ZH-tw"), "zh-TW");
         assert_eq!(normalize("zh-cn"), "zh-CN");
+    }
+
+    #[test]
+    fn font_sizes_follow_the_interface_and_stay_in_range() {
+        let s = Settings::default();
+        assert_eq!(
+            (s.ui_font_size(), s.editor_font_size(), s.grid_font_size()),
+            (14.0, 14.0, 13.0)
+        );
+        assert!(!serde_json::to_string(&s).unwrap().contains("font"));
+        // A file from before the three places: one size for all.
+        let old: Settings = serde_json::from_str(r#"{"font_size":13}"#).unwrap();
+        assert_eq!(
+            (
+                old.ui_font_size(),
+                old.editor_font_size(),
+                old.grid_font_size()
+            ),
+            (13.0, 13.0, 12.0)
+        );
+        let far: Settings =
+            serde_json::from_str(r#"{"font_size":18,"editor_font_size":99,"grid_font_size":2}"#)
+                .unwrap();
+        assert_eq!(
+            (
+                far.ui_font_size(),
+                far.editor_font_size(),
+                far.grid_font_size()
+            ),
+            (16.0, 32.0, 10.0)
+        );
+        assert_eq!(far.font_size, Some(18.0));
     }
 
     #[test]

@@ -33,7 +33,7 @@ impl ImportWizard {
                 div()
                     .w(px(130.))
                     .flex_none()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(label),
             )
@@ -62,7 +62,7 @@ impl ImportWizard {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx2)
                         .child(shown),
                 ),
@@ -78,7 +78,7 @@ impl ImportWizard {
                 self.field(
                     t!("imp.target").to_string(),
                     div()
-                        .text_size(px(TX_BASE))
+                        .text_size(text_rem(TX_BASE))
                         .child(format!("{}.{}", self.schema, tb)),
                     cx,
                 ),
@@ -208,7 +208,7 @@ impl ImportWizard {
                 .h(px(H_COMPACT))
                 .flex()
                 .items_center()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .when(head, |d| {
@@ -232,7 +232,7 @@ impl ImportWizard {
             .gap(px(S2))
             .child(
                 div()
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .child(t!("imp.preview", n = pv.rows.len().to_string()).to_string()),
             )
@@ -279,14 +279,14 @@ impl ImportWizard {
                             div()
                                 .w(px(180.))
                                 .truncate()
-                                .text_size(px(TX_BASE))
+                                .text_size(text_rem(TX_BASE))
                                 .child(self.names[i].clone()),
                         )
                         .child(
                             div()
                                 .w(px(140.))
                                 .truncate()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx3)
                                 .child(sample(&self.pv, i)),
                         )
@@ -313,7 +313,7 @@ impl ImportWizard {
                             div()
                                 .w(px(150.))
                                 .truncate()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx3)
                                 .child(format!("{} · {}", self.names[i], sample(&self.pv, i))),
                         )
@@ -352,7 +352,12 @@ impl ImportWizard {
         };
         v_flex()
             .gap(px(S5))
-            .child(div().text_size(px(TX_SM)).text_color(t.tx3).child(hint))
+            .child(
+                div()
+                    .text_size(text_rem(TX_SM))
+                    .text_color(t.tx3)
+                    .child(hint),
+            )
             .child(
                 div()
                     .id("imp-map-scroll")
@@ -472,7 +477,7 @@ impl ImportWizard {
         if self.confirm_clear {
             b = b.child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.red_text)
                     .child(t!("imp.clear_confirm", table = self.table_name(cx)).to_string()),
             );
@@ -489,7 +494,7 @@ impl ImportWizard {
             .map(|d| format!("  ·  ETA {}s", d.as_secs()))
             .unwrap_or_default();
         b = b.child(
-            div().text_size(px(TX_BASE)).child(
+            div().text_size(text_rem(TX_BASE)).child(
                 t!(
                     "imp.progress",
                     read = p.read.to_string(),
@@ -539,7 +544,7 @@ impl ImportWizard {
             let bad = r.fatal.is_some();
             b = b.child(
                 div()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .font_weight(FontWeight::MEDIUM)
                     .when(bad, |d| d.text_color(t.red_text))
                     .child(line),
@@ -547,7 +552,7 @@ impl ImportWizard {
             if let Some(p) = &r.error_log {
                 b = b.child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx3)
                         .child(t!("imp.errors_saved", path = p.display().to_string()).to_string()),
                 );
@@ -555,7 +560,7 @@ impl ImportWizard {
             for e in r.errors.iter().take(8) {
                 b = b.child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx2)
                         .truncate()
                         .child(format!("{}: {}", e.line, e.message)),
@@ -583,7 +588,7 @@ impl Render for ImportWizard {
         ];
         let crumbs = h_flex().gap(px(S5)).children(titles.iter().map(|(s, k)| {
             div()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(if *s == self.step { t.tx } else { t.tx4 })
                 .when(*s == self.step, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .child(t!(*k).to_string())
@@ -665,7 +670,7 @@ impl Render for ImportWizard {
         if let Some(e) = &self.err {
             root = root.child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.red_text)
                     .child(e.clone()),
             );

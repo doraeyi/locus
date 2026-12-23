@@ -76,20 +76,9 @@ impl SettingsPage {
                 })
                 .collect()
             }
-            Ctl::FontSize => {
-                let cur = s.font_size.unwrap_or(crate::shell::theme::UI_FONT_SIZE);
-                [12.0f32, 13.0, 14.0, 15.0, 16.0, 18.0]
-                    .into_iter()
-                    .map(|f| {
-                        c!(
-                            format!("font-{f}"),
-                            format!("{f}"),
-                            (cur - f).abs() < 0.1,
-                            move |s: &mut Settings| s.font_size = Some(f)
-                        )
-                    })
-                    .collect()
-            }
+            Ctl::Ligatures => Self::on_off("ligatures", s.editor_ligatures(), |s, on| {
+                s.editor_ligatures = Some(on)
+            }),
             Ctl::Motion => {
                 let rm = s.reduce_motion;
                 vec![
@@ -542,7 +531,7 @@ impl SettingsPage {
                     .child(div().text_color(t.tx).child(label))
                     .children((!desc.is_empty()).then(|| {
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .line_height(px(18.))
                             .text_color(t.tx3)
                             .whitespace_normal()
@@ -622,7 +611,7 @@ impl SettingsPage {
             .children(show_title.then(|| {
                 div()
                     .pb(px(S4))
-                    .text_size(px(TX_LG))
+                    .text_size(text_rem(TX_LG))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(t.tx1)
                     .child(Self::cat_name(cat))

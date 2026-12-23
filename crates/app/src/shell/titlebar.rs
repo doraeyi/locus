@@ -32,7 +32,7 @@ impl Locus {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(scale::TX_BASE))
+                            .text_size(scale::text_rem(scale::TX_BASE))
                             .text_color(t.tx2)
                             .child(title),
                     ),

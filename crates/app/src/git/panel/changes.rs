@@ -15,7 +15,7 @@ impl GitPanel {
             .pr(px(S5))
             .gap(px(S2))
             .items_center()
-            .text_size(px(TX_BASE))
+            .text_size(text_rem(TX_BASE))
             .rounded(px(R_MD));
         match row {
             Row::Empty => base
@@ -79,7 +79,7 @@ impl GitPanel {
             });
         base.group(gname)
             .pl(px(S4))
-            .text_size(px(TX_XS))
+            .text_size(text_rem(TX_XS))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if group == Group::Conflicts {
                 t.red_text
@@ -178,8 +178,8 @@ impl GitPanel {
                     .flex_none()
                     .w(px(16.))
                     .text_center()
-                    .font_family(cx.theme().mono_font_family.clone())
-                    .text_size(px(TX_XS))
+                    .font_family(crate::shell::theme::ui_mono(cx))
+                    .text_size(text_rem(TX_XS))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(col)
                     .child(letter.to_string()),
@@ -206,7 +206,7 @@ impl GitPanel {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .text_color(t.tx3)
                             .child(dir),
                     ),
@@ -274,14 +274,14 @@ impl GitPanel {
                 .gap(px(S5))
                 .child(
                     div()
-                        .text_size(px(TX_BASE))
+                        .text_size(text_rem(TX_BASE))
                         .text_color(t.tx1)
                         .whitespace_normal()
                         .child(t!("git.discard_body", what = what.clone()).into_owned()),
                 )
                 .child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx3)
                         .whitespace_normal()
                         .child(if del > 0 {

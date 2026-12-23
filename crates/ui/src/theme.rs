@@ -328,16 +328,122 @@ fn pick(installed: &[String], list: &[&str]) -> Option<SharedString> {
 static FONTS: std::sync::OnceLock<(Option<SharedString>, Option<SharedString>)> =
     std::sync::OnceLock::new();
 
-/// (UI, mono) families picked from what is installed.
+/// (UI, mono) families picked from what is installed: the "Automatic" choices.
 pub fn fonts(cx: &App) -> &'static (Option<SharedString>, Option<SharedString>) {
     FONTS.get_or_init(|| {
-        let installed = cx.text_system().all_font_names();
-        (pick(&installed, UI_FONTS), pick(&installed, MONO_FONTS))
+        let installed = installed_fonts(cx);
+        (pick(installed, UI_FONTS), pick(installed, MONO_FONTS))
     })
 }
 
-/// Default UI font size (the mockup's 12.5 px rounds to 13).
-pub const UI_FONT_SIZE: f32 = 13.0;
+/// Families of the system, sorted by name. Read once: GPUI does not see a font installed
+/// while the app runs either.
+pub fn installed_fonts(cx: &App) -> &'static [String] {
+    static NAMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    NAMES.get_or_init(|| {
+        let mut names = cx.text_system().all_font_names();
+        names.sort_by_key(|n| n.to_lowercase());
+        names.dedup();
+        names
+    })
+}
+
+/// `name` when it is installed. Windows would draw a missing one in a font of its choice,
+/// which is not even monospaced for the editor.
+fn installed(name: &str, cx: &App) -> Option<SharedString> {
+    installed_fonts(cx)
+        .iter()
+        .find(|n| n.eq_ignore_ascii_case(name))
+        .map(|n| SharedString::from(n.as_str()))
+}
+
+/// The fonts of the three places that have their own; `None` or a font that is not
+/// installed = automatic (the grid then uses the interface font).
+#[derive(Clone, Copy, Debug)]
+pub struct FontChoice<'a> {
+    /// Interface family.
+    pub ui: Option<&'a str>,
+    /// Interface size: the window's rem.
+    pub ui_size: f32,
+    /// SQL editor family; also used for SQL shown elsewhere.
+    pub editor: Option<&'a str>,
+    /// SQL editor size.
+    pub editor_size: f32,
+    /// Result grid family.
+    pub grid: Option<&'a str>,
+    /// Result grid size.
+    pub grid_size: f32,
+}
+
+impl Default for FontChoice<'_> {
+    fn default() -> Self {
+        Self {
+            ui: None,
+            ui_size: UI_FONT_SIZE,
+            editor: None,
+            editor_size: UI_FONT_SIZE,
+            grid: None,
+            grid_size: GRID_FONT_SIZE,
+        }
+    }
+}
+
+/// What the component theme has no field for.
+struct Fonts {
+    ui_mono: SharedString,
+    grid: SharedString,
+    grid_size: f32,
+}
+impl Global for Fonts {}
+
+/// The monospaced font of the interface (shortcuts, counters, badges). It does not follow
+/// the editor font, which `Theme::mono_font_family` holds.
+pub fn ui_mono(cx: &App) -> SharedString {
+    match cx.try_global::<Fonts>() {
+        Some(f) => f.ui_mono.clone(),
+        None => cx.theme().mono_font_family.clone(),
+    }
+}
+
+/// Font family of the result grid.
+pub fn grid_font(cx: &App) -> SharedString {
+    match cx.try_global::<Fonts>() {
+        Some(f) => f.grid.clone(),
+        None => cx.theme().font_family.clone(),
+    }
+}
+
+/// Font size of the result grid in pixels.
+pub fn grid_size(cx: &App) -> f32 {
+    cx.try_global::<Fonts>()
+        .map_or(GRID_FONT_SIZE, |f| f.grid_size)
+}
+
+/// [`grid_size`] against the default one: what column widths grow by.
+pub fn grid_zoom(cx: &App) -> f32 {
+    grid_size(cx) / GRID_FONT_SIZE
+}
+
+/// Height of a grid row: 32 px, more for a font that needs it.
+pub fn grid_row_height(cx: &App) -> f32 {
+    (grid_size(cx) * 1.5 + 8.0).round().max(crate::scale::H_ROW)
+}
+
+/// Draws the text in it without ligatures: `!=` and `<>` stay two characters. GPUI's own
+/// `FontFeatures::disable_ligatures` leaves the `liga` ones on.
+pub fn no_ligatures<T: Styled>(mut element: T) -> T {
+    element.style().text.font_features = Some(FontFeatures(std::sync::Arc::new(vec![
+        ("calt".into(), 0),
+        ("clig".into(), 0),
+        ("liga".into(), 0),
+    ])));
+    element
+}
+
+/// Default UI font size.
+pub const UI_FONT_SIZE: f32 = crate::scale::TX_BASE;
+/// Default font size of the result grid.
+pub const GRID_FONT_SIZE: f32 = crate::scale::TX_SM;
 
 // ---- motion ------------------------------------------------------------------------
 
@@ -367,9 +473,15 @@ pub fn reduce_motion(cx: &App) -> bool {
 // ---- applying to gpui-component --------------------------------------------------
 
 /// Copies the tokens onto the component theme (after `Theme::change`).
-pub fn apply(font_size: Option<f32>, cx: &mut App) {
+pub fn apply(choice: FontChoice<'_>, cx: &mut App) {
     let t = tokens(cx);
-    let (ui, mono) = fonts(cx).clone();
+    let (auto_ui, auto_mono) = fonts(cx).clone();
+    let ui = choice.ui.and_then(|n| installed(n, cx)).or(auto_ui);
+    let editor = choice
+        .editor
+        .and_then(|n| installed(n, cx))
+        .or(auto_mono.clone());
+    let grid = choice.grid.and_then(|n| installed(n, cx));
     let none = gpui_kit::transparent_black();
     Theme::update(cx, |th| {
         // The default (`Scrolling`) hides scrollbars until the wheel moves, so the
@@ -471,13 +583,17 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
         if let Some(f) = ui {
             th.font_family = f;
         }
-        if let Some(f) = mono {
+        if let Some(f) = editor {
             th.mono_font_family = f;
         }
-        let size = font_size
-            .filter(|f| (10.0..=24.0).contains(f))
-            .unwrap_or(UI_FONT_SIZE);
-        th.font_size = px(size);
-        th.mono_font_size = px(size);
+        th.font_size = px(choice.ui_size);
+        th.mono_font_size = px(choice.editor_size);
     });
+    let th = cx.theme();
+    let fonts = Fonts {
+        ui_mono: auto_mono.unwrap_or_else(|| th.mono_font_family.clone()),
+        grid: grid.unwrap_or_else(|| th.font_family.clone()),
+        grid_size: choice.grid_size,
+    };
+    cx.set_global(fonts);
 }

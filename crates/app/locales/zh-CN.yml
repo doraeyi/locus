@@ -372,7 +372,6 @@ settings:
   theme_dark: 深色
   row_limit: 新标签页的行数上限
   row_limit_note: 已有标签页保留各自的上限（在标签页的工具栏设置）。
-  font_size: 字体大小
   rows_cap: 每个结果最多保留在内存的行数
   no_cap: 不限制
   page_idle: 暂停中的分页查询在多久后释放
@@ -731,6 +730,26 @@ hp:
   open: 在新查询中打开
   rerun: 重新执行
   unknown_conn: 连接已删除
+font:
+  cat: "字体"
+  family: "字体"
+  size: "大小"
+  editor_name: "编辑器"
+  editor_desc: "SQL 编辑器，以及其他地方显示的 SQL。"
+  grid_name: "表格"
+  grid_desc: "查询结果与 Redis 的键值表。"
+  ui_name: "界面"
+  ui_desc: "侧边栏、菜单、对话框等其他文字。"
+  auto_is: "自动（%{name}）"
+  missing: "这台电脑没有“%{name}”，目前使用 %{used}。"
+  ligatures: "连字"
+  ligatures_desc: "把 !=、<>、>= 画成一个符号，只影响显示。需要字体支持。"
+  reset: "恢复默认"
+  search: "搜索字体"
+  no_match: "没有匹配的字体"
+  mono_only: "只显示等宽字体"
+  smaller: "缩小"
+  larger: "放大"
 sp:
   cat_spaces: Spaces
   cat_connections: 连接
@@ -783,7 +802,6 @@ sp:
   about_notes_open: 在 GitHub 查看完整日志
   d_language: 整个界面的语言。
   d_theme: 浅色、深色，或跟随 Windows。
-  d_font: 界面与编辑器文字的大小。
   d_motion: 动画让你分心时可以关闭。
   new_tab_pos: 新标签页位置
   d_new_tab_pos: 新打开的标签页放在标签页列表的哪里。固定的标签页始终在最上方。

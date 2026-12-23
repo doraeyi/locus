@@ -68,7 +68,7 @@ impl Locus {
             .pr(px(scale::S5))
             .gap(px(scale::S2))
             .items_center()
-            .text_size(px(scale::TX_XS))
+            .text_size(scale::text_rem(scale::TX_XS))
             .font_weight(FontWeight::MEDIUM)
             .text_color(t.tx3)
             .child(div().flex_1().child(t!(spec.title).to_uppercase()))

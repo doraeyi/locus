@@ -143,7 +143,7 @@ impl Locus {
 
 /// The dialog line for the current state of the count; nothing for `Unknown`.
 pub(super) fn estimate_line(e: Estimate, t: &crate::shell::theme::Tokens) -> Option<Div> {
-    let line = div().text_size(px(TX_BASE));
+    let line = div().text_size(text_rem(TX_BASE));
     Some(match e {
         Estimate::Counting => line
             .text_color(t.tx3)

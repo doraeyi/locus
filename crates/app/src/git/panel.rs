@@ -146,7 +146,7 @@ impl GitPanel {
             )
             .child(
                 div()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(t.tx1)
                     .text_center()
@@ -154,7 +154,7 @@ impl GitPanel {
             )
             .child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .text_center()
                     .whitespace_normal()
@@ -245,7 +245,7 @@ impl GitPanel {
         let (ahead, behind, upstream) = st
             .map(|s| (s.branch.ahead, s.branch.behind, s.branch.upstream.is_some()))
             .unwrap_or((0, 0, false));
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         h_flex()
             .flex_none()
             .h(px(H_COMPACT))
@@ -263,7 +263,7 @@ impl GitPanel {
                     .items_center()
                     .rounded(px(R_SM))
                     .cursor_pointer()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(t.tx1)
                     .hover(|h| h.bg(t.hv))
                     .tooltip(tip(t!("git.branches_tip").into_owned()))
@@ -287,7 +287,7 @@ impl GitPanel {
                     .flex_none()
                     .gap(px(S3))
                     .font_family(mono)
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .when(upstream, |d| {
                         d.child(format!("↑{ahead}")).child(format!("↓{behind}"))
@@ -318,7 +318,7 @@ impl GitPanel {
                     .items_center()
                     .rounded(px(R_SM))
                     .bg(t.hv)
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx2)
                     .child(crate::shell::style::spinner(t.tx3))
                     .child(div().flex_1().min_w_0().truncate().child(b.label.clone()))
@@ -352,8 +352,8 @@ impl GitPanel {
                         .min_w_0()
                         .max_h(px(120.))
                         .overflow_y_scroll()
-                        .font_family(cx.theme().mono_font_family.clone())
-                        .text_size(px(TX_MONO))
+                        .font_family(crate::shell::theme::ui_mono(cx))
+                        .text_size(text_rem(TX_MONO))
                         .text_color(col)
                         .whitespace_normal()
                         .child(n.text.clone()),

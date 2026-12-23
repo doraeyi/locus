@@ -143,7 +143,7 @@ impl Render for ToastHost {
                     spread_radius: px(0.),
                     inset: false,
                 }])
-                .text_size(px(TX_BASE))
+                .text_size(text_rem(TX_BASE))
                 .text_color(t.tx)
                 .child(div().flex_1().min_w_0().child(item.text.clone()))
                 .child(

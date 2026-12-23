@@ -158,7 +158,7 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
         let text = text.clone();
         let sides = v_flex()
             .gap(px(2.))
-            .text_size(px(TX_BASE))
+            .text_size(text_rem(TX_BASE))
             .text_color(t.tx2)
             .children(heads.iter().map(|h| div().child(h.clone())));
         let report = v_flex()
@@ -171,7 +171,7 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
             .border_1()
             .border_color(t.ln)
             .bg(t.hv)
-            .text_size(px(12.))
+            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
             .children(lines.iter().map(|l| {
                 let row = div()
                     .pl(px(16. * l.indent as f32))

@@ -256,11 +256,11 @@ impl Render for RedisTab {
                 )
                 .child(
                     div()
-                        .text_size(px(TX_BASE))
+                        .text_size(text_rem(TX_BASE))
                         .child(t!("redis2.pick_key").into_owned()),
                 )
                 .children(count.map(|n| {
-                    div().text_size(px(TX_XS)).child(
+                    div().text_size(text_rem(TX_XS)).child(
                         t!(
                             "redis2.db_keys",
                             db = self.ctx.cfg.db,

@@ -234,7 +234,17 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
         "dark" => Theme::change(ThemeMode::Dark, Some(window), cx),
         _ => Theme::sync_system_appearance(Some(window), cx),
     }
-    crate::shell::theme::apply(s.font_size, cx);
+    crate::shell::theme::apply(
+        crate::shell::theme::FontChoice {
+            ui: s.ui_font.as_deref(),
+            ui_size: s.ui_font_size(),
+            editor: s.editor_font.as_deref(),
+            editor_size: s.editor_font_size(),
+            grid: s.grid_font.as_deref(),
+            grid_size: s.grid_font_size(),
+        },
+        cx,
+    );
     if s.reduce_motion {
         // Reduce motion: gpui-component's own transitions (dialogs, menus,
         // handles) become instant too.

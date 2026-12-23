@@ -27,7 +27,7 @@ fn strip_tab(
         .gap(px(S3))
         .items_center()
         .whitespace_nowrap()
-        .text_size(px(TX_BASE))
+        .text_size(text_rem(TX_BASE))
         .font_weight(if on {
             FontWeight::SEMIBOLD
         } else {
@@ -62,6 +62,24 @@ fn strip_tab(
                     )
                 }),
         )
+}
+
+/// Width of a tab label in the interface font. A character the font lacks (CJK) is one em wide.
+fn label_w(s: &str, cx: &App) -> f32 {
+    use gpui_kit::component::ActiveTheme as _;
+    let mut font = font(cx.theme().font_family.clone());
+    font.weight = FontWeight::SEMIBOLD;
+    let size = cx.theme().font_size;
+    let text = cx.text_system();
+    let id = text.resolve_font(&font);
+    let w: f32 = s
+        .chars()
+        .map(|c| match text.advance(id, size, c) {
+            Ok(a) if (c as u32) < 0x2E80 => f32::from(a.width),
+            _ => f32::from(size),
+        })
+        .sum();
+    w.ceil() + 1.0
 }
 
 /// A tab of the strip, as data so it can be drawn inline or in the overflow menu.
@@ -257,16 +275,18 @@ impl QueryTab {
             el.on_click(cx.listener(move |this, _, _, cx| this.do_strip_act(act, cx)))
                 .test_support()
         };
-        // Natural width of a tab: padding and label.
+        // Natural width of a tab: padding and label, which follows the interface font size.
+        let zoom = f32::from(gpui_kit::component::ActiveTheme::theme(&**cx).font_size) / TX_BASE;
+        let text_w = |s: &str| label_w(s, cx);
         let natural: Vec<f32> = tabs
             .iter()
-            .map(|(_, label, ..)| 2.0 * S5 + locus_core::util::tabfit::text_w(label))
+            .map(|(_, label, ..)| 2.0 * S5 + text_w(label))
             .collect();
         let active_left = tabs.iter().position(|x| x.3);
         // The active tab never gets less than its first dozen characters.
         let min_of = |i: usize| {
             let head: String = tabs[i].1.chars().take(12).collect();
-            2.0 * S5 + locus_core::util::tabfit::text_w(&head)
+            2.0 * S5 + text_w(&head)
         };
         let active_min = active_left.map_or(0.0, min_of).min(220.0);
         let fit =
@@ -311,7 +331,7 @@ impl QueryTab {
                 .enumerate()
                 .any(|(j, o)| j != idx && locus_core::util::tabfit::shares_prefix(&label, &o.1))
             {
-                locus_core::util::tabfit::elide_middle(&label, w - 2.0 * S5)
+                locus_core::util::tabfit::elide_middle(&label, (w - 2.0 * S5) / zoom)
             } else {
                 label
             };
@@ -595,11 +615,11 @@ impl QueryTab {
                         .flex_none(),
                 )
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .pl(px(S2))
-                        .child(input::bare(&self.ui.filter_input).text_xs().cleanable(true)),
+                    div().flex_1().min_w_0().pl(px(S2)).child(
+                        input::bare(&self.ui.filter_input)
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
+                            .cleanable(true),
+                    ),
                 ),
         );
         strip

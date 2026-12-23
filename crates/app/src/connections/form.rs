@@ -619,7 +619,7 @@ pub(super) fn field(cx: &App, label: String, input: impl IntoElement) -> Div {
         .min_w_0()
         .child(
             div()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(crate::shell::theme::tokens(cx).tx2)
                 .child(label),
         )
@@ -640,7 +640,7 @@ pub fn badge(name: &str, color: Hsla, icon: Option<Icon>, size: f32) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .text_xs()
+        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
         .font_semibold()
         .text_color(gpui_kit::white())
         .bg(color)

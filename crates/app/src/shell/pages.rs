@@ -47,6 +47,11 @@ impl Locus {
     }
 
     /// Settings › MCP (the status-bar MCP item).
+    #[cfg(test)]
+    pub(crate) fn open_settings_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_cat(crate::settings::page::Cat::Fonts, window, cx);
+    }
+
     pub(crate) fn open_settings_mcp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings_cat(crate::settings::page::Cat::Mcp, window, cx);
     }
@@ -355,7 +360,7 @@ impl Locus {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(scale::TX_MD))
+                    .text_size(scale::text_rem(scale::TX_MD))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(t.tx1)
                     .child(title.into_owned()),
@@ -365,7 +370,7 @@ impl Locus {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(scale::TX_SM))
+                    .text_size(scale::text_rem(scale::TX_SM))
                     .text_color(t.tx3)
                     .child(hint.into_owned()),
             )

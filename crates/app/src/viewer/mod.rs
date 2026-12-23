@@ -223,7 +223,7 @@ impl ValueViewer {
             .gap(px(S2))
             .items_center()
             .font_family(mono)
-            .text_size(px(TX_MONO))
+            .text_size(text_rem(TX_MONO))
             .cursor_pointer()
             .when(sel, |d| d.bg(t.sel))
             .when(!sel, |d| d.hover(|h| h.bg(t.hv)))
@@ -336,7 +336,7 @@ impl ValueViewer {
             .child(
                 div()
                     .h(px(18.))
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .overflow_hidden()
                     .whitespace_nowrap()
@@ -364,7 +364,7 @@ impl ValueViewer {
                             .px(px(S4))
                             .gap(px(S6))
                             .font_family(mono.clone())
-                            .text_size(px(TX_MONO))
+                            .text_size(text_rem(TX_MONO))
                             .child(div().text_color(t.tx4).child(off))
                             .child(div().whitespace_nowrap().child(hex))
                             .child(div().text_color(t.tx3).child(ascii))
@@ -415,11 +415,16 @@ impl ValueViewer {
                             .object_fit(ObjectFit::Contain),
                     ),
             )
-            .child(div().text_size(px(TX_XS)).text_color(t.tx3).child(format!(
-                "{} · {dims}{}",
-                kind.name(),
-                locus_core::redis::redis::fmt_bytes(bytes)
-            )))
+            .child(
+                div()
+                    .text_size(text_rem(TX_XS))
+                    .text_color(t.tx3)
+                    .child(format!(
+                        "{} · {dims}{}",
+                        kind.name(),
+                        locus_core::redis::redis::fmt_bytes(bytes)
+                    )),
+            )
             .into_any_element()
     }
 
@@ -451,7 +456,7 @@ impl ValueViewer {
                             .px(px(S4))
                             .gap(px(S6))
                             .font_family(mono.clone())
-                            .text_size(px(TX_MONO))
+                            .text_size(text_rem(TX_MONO))
                             .child(
                                 div()
                                     .w(px(digits * 8.))
@@ -581,7 +586,12 @@ impl Render for ValueViewer {
             )
             .child(div().h(px(360.)).child(body))
             .when(!info.is_empty(), |d| {
-                d.child(div().text_size(px(TX_XS)).text_color(t.tx3).child(info))
+                d.child(
+                    div()
+                        .text_size(text_rem(TX_XS))
+                        .text_color(t.tx3)
+                        .child(info),
+                )
             })
             .into_any_element()
     }

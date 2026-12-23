@@ -127,7 +127,10 @@ impl Locus {
             let valid = collect(cx).is_some();
             let rows = param_rows(&names, n_vars, &types, &inputs, cx);
             let run_btn = run_btn.clone();
-            let mut hint = v_flex().gap(px(S2)).text_size(px(TX_SM)).text_color(t.tx3);
+            let mut hint = v_flex()
+                .gap(px(S2))
+                .text_size(text_rem(TX_SM))
+                .text_color(t.tx3);
             if n_vars < names.len() {
                 hint = hint.child(t!("qp.hint").into_owned());
             }
@@ -206,7 +209,7 @@ fn param_rows(
                         .w(px(W_KIND))
                         .flex_none()
                         .truncate()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .text_color(t.tx3)
                         .child(kind),
                 )
@@ -216,7 +219,7 @@ fn param_rows(
                         .flex_none()
                         .truncate()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .child(label),
                 )
                 .child(
@@ -242,7 +245,7 @@ fn param_rows(
                 .children(bad.then(|| {
                     div()
                         .flex_none()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .text_color(t.red_text)
                         .child(t!("qp.not_number").into_owned())
                 })),

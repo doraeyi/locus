@@ -545,7 +545,7 @@ impl RenderOnce for Btn {
             .border_color(c.border)
             .bg(bg)
             .text_color(fg)
-            .text_size(px(text_size))
+            .text_size(crate::scale::text_rem(text_size))
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .when(interactive, |b| b.cursor_pointer())

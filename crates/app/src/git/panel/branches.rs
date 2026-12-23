@@ -128,7 +128,7 @@ impl Render for BranchPicker {
                     .items_center()
                     .rounded(px(R_MD))
                     .cursor_pointer()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(t.tx)
                     .when(b.current, |d| d.bg(t.on))
                     .hover(|h| h.bg(t.hv))
@@ -144,7 +144,7 @@ impl Render for BranchPicker {
                         d.child(
                             div()
                                 .flex_none()
-                                .text_size(px(TX_XS))
+                                .text_size(text_rem(TX_XS))
                                 .text_color(t.tx3)
                                 .child(t!("git.remote").into_owned()),
                         )
@@ -153,7 +153,7 @@ impl Render for BranchPicker {
                         d.child(
                             div()
                                 .flex_none()
-                                .text_size(px(TX_XS))
+                                .text_size(text_rem(TX_XS))
                                 .text_color(t.tx3)
                                 .child(u),
                         )
@@ -175,7 +175,7 @@ impl Render for BranchPicker {
                     .items_center()
                     .rounded(px(R_MD))
                     .cursor_pointer()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(t.acc_text)
                     .hover(|h| h.bg(t.hv))
                     .child(

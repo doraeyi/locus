@@ -68,7 +68,7 @@ impl HistoryPage {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .line_height(relative(1.4))
                     .text_color(t.tx3)
                     .child(info),
@@ -136,7 +136,7 @@ impl HistoryPage {
                             .rounded(px(R_SM))
                             .bg(t.red.opacity(0.12))
                             .text_color(t.red_text)
-                            .text_size(px(12.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                             .whitespace_normal()
                             .child(e.error.clone().unwrap_or_default())
                     }))
@@ -158,7 +158,7 @@ impl HistoryPage {
                             .gap(px(2.))
                             .child(
                                 div()
-                                    .text_size(px(TX_XS))
+                                    .text_size(text_rem(TX_XS))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(t.tx3)
                                     .child(t!("hp2.params").into_owned()),
@@ -166,7 +166,7 @@ impl HistoryPage {
                             .child(
                                 div()
                                     .font_family(mono.clone())
-                                    .text_size(px(TX_SM))
+                                    .text_size(text_rem(TX_SM))
                                     .text_color(t.tx2)
                                     .whitespace_normal()
                                     .child(list),
@@ -175,7 +175,7 @@ impl HistoryPage {
                     .child(
                         div()
                             .font_family(mono)
-                            .text_size(px(TX_BASE))
+                            .text_size(text_rem(TX_BASE))
                             .line_height(px(19.))
                             .text_color(t.tx)
                             .child(highlighted(text, t.dark)),

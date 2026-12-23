@@ -2,7 +2,7 @@
 //! multiples of 2 on a 4 px base.
 //!
 //! Use the constants instead of literals: `.p(px(S6))`, `.gap(px(S4))`,
-//! `.h(px(H_CONTROL))`, `.rounded(px(R_MD))`, `.text_size(px(TX_SM))`.
+//! `.h(px(H_CONTROL))`, `.rounded(px(R_MD))`, `.text_size(text_rem(TX_SM))`.
 //! Convert call sites file by file when you touch them; do not mass-replace
 //! (Lucide icon sizes and the grid's own `ROW_H` are separate metrics).
 //!
@@ -16,7 +16,8 @@
 //! * Radii: `R_XS` kbd / badge / segmented item (4), `R_SM` buttons / icon buttons / inputs /
 //!   selects / segmented outer (6), `R_MD` cards / popovers / rows / tabs (8),
 //!   `R_LG` dialogs (12); `rounded_full` only for status dots and avatars.
-//! * Text: 11 / 12 / 13 (body) / 14 / 16, mono 11.5 for kbd and code. CJK text: 12 minimum.
+//! * Text: 12 / 13 / 14 (body) / 15 / 17, mono 12.5 for code, 11 for badges and kbd. CJK text:
+//!   12 minimum. Always through [`text_rem`], so it follows the font size in Settings.
 //! * Widths: rail `W_RAIL` 40, dialogs `W_DLG_S` / `_M` / `_L` = 480 / 560 / 720.
 
 /// Hairline gaps and segment padding.
@@ -62,18 +63,26 @@ pub const R_LG: f32 = 12.0;
 /// Dialogs, cards and the welcome card.
 pub const R_XL: f32 = 16.0;
 
-/// Text size 11.
-pub const TX_XS: f32 = 11.0;
+/// Badges and keyboard hints: Latin letters and digits only.
+pub const TX_TINY: f32 = 11.0;
 /// Text size 12.
-pub const TX_SM: f32 = 12.0;
-/// Body text size 13.
-pub const TX_BASE: f32 = 13.0;
-/// Text size 14.
-pub const TX_MD: f32 = 14.0;
-/// Text size 16.
-pub const TX_LG: f32 = 16.0;
-/// Mono size of kbd and code.
-pub const TX_MONO: f32 = 11.5;
+pub const TX_XS: f32 = 12.0;
+/// Text size 13.
+pub const TX_SM: f32 = 13.0;
+/// Body text size 14.
+pub const TX_BASE: f32 = 14.0;
+/// Text size 15.
+pub const TX_MD: f32 = 15.0;
+/// Text size 17.
+pub const TX_LG: f32 = 17.0;
+/// Mono size of code.
+pub const TX_MONO: f32 = 12.5;
+
+/// A text size that follows the interface font size in Settings. The `TX_*` values are the
+/// sizes at the default one, [`TX_BASE`]; the window's rem is the size the user picked.
+pub fn text_rem(size: f32) -> gpui_kit::Rems {
+    gpui_kit::rems(size / TX_BASE)
+}
 
 /// Width of the right rail.
 pub const W_RAIL: f32 = 40.0;

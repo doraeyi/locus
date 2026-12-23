@@ -401,7 +401,7 @@ impl ActivityPage {
             row = row
                 .child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx3)
                         .child(t!("act.auto").to_string()),
                 )
@@ -435,8 +435,13 @@ impl ActivityPage {
             )
             .to_string(),
         };
-        row.child(div().text_size(px(TX_SM)).text_color(t.tx3).child(count))
-            .into_any_element()
+        row.child(
+            div()
+                .text_size(text_rem(TX_SM))
+                .text_color(t.tx3)
+                .child(count),
+        )
+        .into_any_element()
     }
 
     fn pairs(&self) -> Option<&Vec<(String, String)>> {
@@ -449,7 +454,7 @@ impl ActivityPage {
 
     fn sessions_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let cols: [(SortKey, &str, Option<f32>); 7] = [
             (SortKey::Id, "act.col_id", Some(90.)),
             (SortKey::User, "act.col_user", Some(110.)),
@@ -482,7 +487,7 @@ impl ActivityPage {
                 .when_some(w, |d, w| d.flex_none().w(px(w)))
                 .when(w.is_none(), |d| d.flex_1().min_w_0())
                 .cursor_pointer()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(t.tx2)
                 .on_click(cx.listener(move |this, _, _, cx| this.sort_by(key, cx)))
@@ -513,7 +518,7 @@ impl ActivityPage {
                     .items_center()
                     .cursor_pointer()
                     .font_family(mono.clone())
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(if long { t.red_text } else { t.tx })
                     .when(s.mine, |d| d.text_color(t.grn_text))
                     .when(sel, |d| d.bg(t.on))
@@ -541,7 +546,7 @@ impl ActivityPage {
             div()
                 .p(px(S7))
                 .text_color(t.tx3)
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .child(
                     if self.loading {
                         t!("act.loading")
@@ -586,7 +591,7 @@ impl ActivityPage {
                 .py(px(S4))
                 .border_t_1()
                 .border_color(t.ln)
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .child(t!("act.pick").to_string())
                 .into_any_element();
@@ -601,7 +606,7 @@ impl ActivityPage {
         let mut bar = h_flex().gap(px(S4)).items_center();
         bar = bar.child(
             div()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(t.tx1)
                 .child(format!("{} · {} · {}", s.label(), s.user, s.host)),
@@ -658,7 +663,7 @@ impl ActivityPage {
                     .max_h(px(140.))
                     .overflow_y_scroll()
                     .font_family(mono)
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx)
                     .whitespace_normal()
                     .child(if sql.is_empty() {
@@ -672,12 +677,12 @@ impl ActivityPage {
 
     fn pairs_body(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let Some(rows) = self.pairs() else {
             return div()
                 .p(px(S7))
                 .text_color(t.tx3)
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .child(
                     if self.loading {
                         t!("act.loading")
@@ -708,7 +713,7 @@ impl ActivityPage {
                     .gap(px(S5))
                     .cursor_pointer()
                     .font_family(mono.clone())
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .hover(|h| h.bg(t.hv))
                     .tooltip(tip(t!("act.click_copy").to_string()))
                     .on_click(cx.listener(move |_, _, _, cx| Self::copy(both.clone(), cx)))

@@ -45,8 +45,18 @@ impl Locus {
                 .text_color(t.tx2)
                 .hover(|st| st.bg(t.hv).text_color(t.tx))
                 .child(Icon::new(icon).small().text_color(t.tx3))
-                .child(div().flex_1().text_sm().child(label))
-                .child(div().text_xs().text_color(t.tx4).child(keys))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
+                        .text_color(t.tx4)
+                        .child(keys),
+                )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.perform(s, false, window, cx);
                 }))
@@ -74,14 +84,21 @@ impl Locus {
                     .child(
                         div()
                             .mb(px(scale::S2))
-                            .text_lg()
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_LG))
                             .font_semibold()
                             .text_color(t.tx1)
                             .child(t!("welcome.title").to_string()),
                     )
-                    .child(div().mb(px(18.)).text_sm().text_color(t.tx3).child(
-                        t!("welcome.subtitle", space = self.space().name.clone()).to_string(),
-                    )),
+                    .child(
+                        div()
+                            .mb(px(18.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                            .text_color(t.tx3)
+                            .child(
+                                t!("welcome.subtitle", space = self.space().name.clone())
+                                    .to_string(),
+                            ),
+                    ),
             )
             .child(
                 h_flex().justify_center().mb(px(scale::S5)).child(

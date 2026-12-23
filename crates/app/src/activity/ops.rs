@@ -217,13 +217,13 @@ impl Locus {
                         .gap(px(S5))
                         .child(
                             div()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .whitespace_normal()
                                 .child(body.clone()),
                         )
                         .child(
                             div()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx3)
                                 .whitespace_normal()
                                 .child(cmd.text()),
@@ -233,7 +233,7 @@ impl Locus {
                                 .gap(px(S3))
                                 .child(
                                     div()
-                                        .text_size(px(TX_SM))
+                                        .text_size(text_rem(TX_SM))
                                         .text_color(t.red_text)
                                         .child(t!("act.oracle_type", name = n.clone()).to_string()),
                                 )

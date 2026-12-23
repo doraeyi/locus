@@ -75,14 +75,16 @@ impl ConnForm {
                         )
                         .child(
                             div()
-                                .text_xs()
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_XS,
+                                ))
                                 .text_color(t.tx4)
                                 .child(t!("sqlite.read_only_note").to_string()),
                         ),
                 )
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                         .text_color(t.tx4)
                         .child(t!("sqlite.note").to_string()),
                 )
@@ -148,7 +150,7 @@ impl ConnForm {
                 div()
                     .col_span(4)
                     .mt(px(-6.))
-                    .text_size(px(11.5))
+                    .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                     .text_color(t.tx4)
                     .child(
                         if self.has_password {
@@ -194,7 +196,7 @@ impl ConnForm {
                 .border_1()
                 .border_color(theme.warning)
                 .bg(theme.warning.opacity(0.12))
-                .text_sm()
+                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
                 .child(
                     Icon::new(IconName::TriangleAlert)
                         .text_color(theme.warning)
@@ -245,7 +247,7 @@ impl ConnForm {
                             )
                             .child(
                                 div()
-                                    .text_size(px(TX_SM))
+                                    .text_size(text_rem(TX_SM))
                                     .text_color(crate::shell::theme::tokens(cx).tx3)
                                     .child(t!("conn.tls_legacy_certs_note").to_string()),
                             ),
@@ -255,7 +257,7 @@ impl ConnForm {
             .when_some(engine::spec(self.kind).tls_note_key, |v, key| {
                 v.child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(crate::shell::theme::tokens(cx).tx3)
                         .child(t!(key).to_string()),
                 )
@@ -281,7 +283,7 @@ impl ConnForm {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .text_sm()
+            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
             .hover(|s| s.bg(theme.muted))
             .tooltip(|w, cx| {
                 crate::shell::style::Tip::new(t!("conn.icon_initials").to_string()).build(w, cx)
@@ -361,10 +363,16 @@ impl ConnForm {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(div().text_sm().font_medium().truncate().child(name))
                     .child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                            .font_medium()
+                            .truncate()
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .text_size(text_rem(TX_SM))
                             .text_color(crate::shell::theme::tokens(cx).tx3)
                             .truncate()
                             .child(sub),
@@ -490,13 +498,13 @@ impl ConnForm {
             .gap(px(S3))
             .child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx2)
                     .child(t!("mcp.form_label").into_owned()),
             )
             .child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .whitespace_normal()
                     .child(t!("mcp.form_help").into_owned()),
@@ -507,7 +515,7 @@ impl ConnForm {
                     .p(px(S4))
                     .rounded(px(R_MD))
                     .bg(if warn { t.red.opacity(0.10) } else { t.hv })
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(if warn { t.red_text } else { t.tx2 })
                     .whitespace_normal()
                     .child(t!(desc).into_owned()),
@@ -566,7 +574,7 @@ impl ConnForm {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.red_text)
                         .truncate()
                         .child(t!(desc).to_string()),
@@ -577,7 +585,7 @@ impl ConnForm {
             div()
                 .id("env-hint")
                 .mt(px(S2))
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx4)
                 .truncate()
                 .child(t!(desc).to_string())
@@ -589,7 +597,7 @@ impl ConnForm {
             .gap(px(5.))
             .child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx2)
                     .child(t!("prod.env").into_owned()),
             )

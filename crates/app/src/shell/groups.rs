@@ -228,13 +228,20 @@ impl Locus {
                     v_flex()
                         .gap_3()
                         .child(
-                            div().text_sm().whitespace_normal().child(
-                                t!("split2.full_body", n = MAX_PANES.to_string()).to_string(),
-                            ),
+                            div()
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_SM,
+                                ))
+                                .whitespace_normal()
+                                .child(
+                                    t!("split2.full_body", n = MAX_PANES.to_string()).to_string(),
+                                ),
                         )
                         .child(
                             div()
-                                .text_sm()
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_SM,
+                                ))
                                 .whitespace_normal()
                                 .child(t!("split2.full_ask", name = name.clone()).to_string()),
                         )

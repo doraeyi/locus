@@ -227,7 +227,7 @@ impl Demo {
                     div()
                         .w(px(44.))
                         .text_center()
-                        .text_sm()
+                        .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_SM))
                         .child(format!("{}%", self.zoom_pct)),
                 )
                 .child(btn("zin", "+".into()).on_click(
@@ -341,7 +341,7 @@ impl Demo {
         bar.child(
             div()
                 .ml_2()
-                .text_xs()
+                .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                 .text_color(theme.muted_foreground)
                 .child(format!("{nvis} tables · {nrel} FK · {}", self.status)),
         )

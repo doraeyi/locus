@@ -372,7 +372,6 @@ settings:
   theme_dark: Dark
   row_limit: Row limit of new tabs
   row_limit_note: Existing tabs keep their own limit (toolbar of each tab).
-  font_size: Font size
   rows_cap: Rows a result may keep in memory
   no_cap: No cap
   page_idle: A paused paged query is released after
@@ -731,6 +730,26 @@ hp:
   open: Open as new query
   rerun: Re-run
   unknown_conn: Connection removed
+font:
+  cat: "Fonts"
+  family: "Font"
+  size: "Size"
+  editor_name: "Editor"
+  editor_desc: "The SQL editor, and SQL shown elsewhere."
+  grid_name: "Table"
+  grid_desc: "Query results and the key values of Redis."
+  ui_name: "Interface"
+  ui_desc: "The sidebar, menus, dialogs and all other text."
+  auto_is: "Automatic (%{name})"
+  missing: "\"%{name}\" is not on this computer; %{used} is used."
+  ligatures: "Ligatures"
+  ligatures_desc: "Draw !=, <> and >= as one sign. Only the display changes, and the font has to have them."
+  reset: "Back to default"
+  search: "Search fonts"
+  no_match: "No matching font"
+  mono_only: "Monospaced fonts only"
+  smaller: "Smaller"
+  larger: "Larger"
 sp:
   cat_spaces: Spaces
   cat_connections: Connections
@@ -783,7 +802,6 @@ sp:
   about_notes_open: View on GitHub
   d_language: Language of the whole interface.
   d_theme: Light, dark, or follow Windows.
-  d_font: Size of the interface and editor text.
   d_motion: Turn animations off if they distract you.
   new_tab_pos: "New tab position"
   d_new_tab_pos: Where a newly opened tab goes in the tab list. Pinned tabs stay above either way.

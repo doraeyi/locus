@@ -318,7 +318,7 @@ pub fn prompt(
                     .gap(px(S3))
                     .child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx2)
                             .child(label.clone()),
                     )
@@ -376,7 +376,12 @@ pub fn confirm(
         dialog.title(title.clone()).w(px(W_DLG_S)).child(
             v_flex()
                 .gap_3()
-                .child(div().text_sm().whitespace_normal().child(body.clone()))
+                .child(
+                    div()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                        .whitespace_normal()
+                        .child(body.clone()),
+                )
                 .child(
                     h_flex()
                         .items_center()
@@ -423,7 +428,7 @@ pub fn type_pill(ty: &str, cx: &App) -> Div {
         .rounded(px(R_XS))
         .bg(t.hv)
         .text_color(type_color(ty, cx))
-        .text_size(px(10.))
+        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
         .font_weight(FontWeight::SEMIBOLD)
         .child(locus_core::redis::redis::type_badge(ty).to_string())
 }
@@ -439,7 +444,7 @@ pub fn error_box(text: &str, cx: &App) -> Div {
         .rounded(px(R_SM))
         .bg(t.red.opacity(0.12))
         .text_color(t.red_text)
-        .text_size(px(12.))
+        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
         .whitespace_normal()
         .child(text.to_string())
 }

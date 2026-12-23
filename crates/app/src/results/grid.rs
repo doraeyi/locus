@@ -32,7 +32,9 @@ mod view;
 
 pub use menu::{MenuEdit, grid_menu, header_menu};
 pub use nav::{FkCtx, GridUp, NavItem};
+#[cfg(test)]
 pub use rowsel::GUTTER_W;
+pub use rowsel::gutter_w;
 use rowsel::{RowId, RowSel};
 use valuepop::{CellEdit, EditInput};
 
@@ -102,6 +104,7 @@ pub fn param_text(p: &Param) -> String {
 
 pub struct ResultGrid {
     pub rs: ResultSet,
+    /// Column widths at the default font size (drawn times `theme::grid_zoom`).
     widths: Vec<f32>,
     widths_from_data: bool,
     /// Width of the table, the row-number gutter included, as last painted (0 before the first frame).
@@ -219,7 +222,11 @@ impl ResultGrid {
         // Header shows name and type: size for both (type text is smaller).
         self.widths = columns
             .iter()
-            .map(|c| width_for(c.name.chars().count() + c.type_name.chars().count() * 3 / 4 + 4))
+            .map(|c| {
+                // 0.5: the gap between name and type.
+                let text = text_units(&c.name) + text_units(&c.type_name) * 0.9 + 0.5;
+                (text * UNIT_W + HEAD_ROOM).clamp(MIN_COL_W, MAX_COL_W)
+            })
             .collect();
         self.insert_table = columns
             .iter()
@@ -259,15 +266,15 @@ impl ResultGrid {
         let mut relayout = false;
         if !self.widths_from_data && batch.rows() > 0 {
             for (c, w) in self.widths.iter_mut().enumerate() {
-                let mut chars = 0usize;
+                let mut units = 0f32;
                 for r in 0..batch.rows().min(200) {
-                    chars = chars.max(match batch.cell(r, c) {
-                        Cell::Null => 4,
-                        Cell::Text(s) => s.chars().take(60).count(),
-                        Cell::Bytes(b) => (b.len() * 2 + 12).min(60),
+                    units = units.max(match batch.cell(r, c) {
+                        Cell::Null => 4.0,
+                        Cell::Text(s) => text_units(s),
+                        Cell::Bytes(b) => (b.len() * 2 + 12).min(60) as f32,
                     });
                 }
-                *w = w.max(width_for(chars + 1));
+                *w = w.max(width_for(units + 1.0));
             }
             self.widths_from_data = true;
             relayout = true;
@@ -277,10 +284,11 @@ impl ResultGrid {
     }
 
     /// User-resized widths, kept across refreshes (and the end of the query).
-    pub fn set_widths(&mut self, w: &[Pixels]) {
+    pub fn set_widths(&mut self, w: &[Pixels], cx: &App) {
+        let zoom = crate::shell::theme::grid_zoom(cx);
         for (i, p) in w.iter().enumerate() {
             if let Some(x) = self.widths.get_mut(i) {
-                *x = f32::from(*p);
+                *x = unzoomed(f32::from(*p), zoom);
             }
         }
         self.widths_from_data = true;
@@ -695,8 +703,38 @@ pub fn truncate_batch(batch: &Batch, keep: usize) -> Batch {
     b.finish()
 }
 
-fn width_for(chars: usize) -> f32 {
-    (chars as f32 * 8.0 + 20.0).clamp(64.0, 360.0)
+/// Width of the first line of `s` (60 characters at most) in Latin characters; a CJK one
+/// takes the room of 1.6 of them.
+fn text_units(s: &str) -> f32 {
+    s.chars()
+        .take_while(|c| !matches!(c, '\n' | '\r'))
+        .take(60)
+        .map(|c| if (c as u32) >= 0x2E80 { 1.65 } else { 1.0 })
+        .sum()
+}
+
+/// Width of a Latin character at the default font size, a little generous.
+const UNIT_W: f32 = 8.0;
+const MIN_COL_W: f32 = 64.0;
+const MAX_COL_W: f32 = 360.0;
+/// What a header holds beside its text, at any font size: the cell padding (16), the sort
+/// icon (16), the menu arrow (24, kept free while hidden) and its gap (4).
+const HEAD_ROOM: f32 = 60.0;
+
+/// Column width for `units` Latin characters at the default font size.
+fn width_for(units: f32) -> f32 {
+    (units * UNIT_W + 20.0).clamp(MIN_COL_W, MAX_COL_W)
+}
+
+/// A column width at the current grid font. A smaller font takes nothing from
+/// [`HEAD_ROOM`]: the icons keep their size.
+fn zoomed(w: f32, zoom: f32) -> f32 {
+    w * zoom + HEAD_ROOM * (1.0 - zoom).max(0.0)
+}
+
+/// The inverse of [`zoomed`].
+fn unzoomed(w: f32, zoom: f32) -> f32 {
+    (w - HEAD_ROOM * (1.0 - zoom).max(0.0)) / zoom
 }
 
 pub enum Display {
@@ -726,13 +764,18 @@ fn short(s: &str) -> SharedString {
     out.into()
 }
 
+/// Size of the secondary text in the grid: types, row numbers, the NULL badge.
+fn small_text(cx: &App) -> f32 {
+    crate::shell::theme::grid_size(cx) - 1.0
+}
+
 fn null_badge(cx: &App) -> AnyElement {
     let theme = cx.theme();
     div()
         .px_1()
         .rounded_sm()
         .bg(theme.muted)
-        .text_xs()
+        .text_size(px(small_text(cx)))
         .italic()
         .text_color(theme.muted_foreground)
         .child(t!("grid.null").to_string())

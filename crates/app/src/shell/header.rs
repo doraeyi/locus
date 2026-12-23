@@ -7,6 +7,9 @@ use crate::ui::menu::Tick;
 /// Below this header width the database picker and Explain show their icon
 /// only (the name and label move to the tooltip).
 const HEAD_TIGHT_W: f32 = 1040.0;
+/// Below this one the Run button drops its shortcut (the tooltip has it) and the breadcrumb
+/// the tab title (the sidebar has it), so the connection state keeps its full text.
+const HEAD_NO_HINT_W: f32 = 860.0;
 
 impl Locus {
     pub(crate) fn render_card_header(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -41,8 +44,17 @@ impl Locus {
         let is_table_view = tr.table_mode.is_some();
         let conn = self.active_conn(cx).cloned();
         let col = self.space().accent(cx);
-        let tight = self.card_head_w.get() < HEAD_TIGHT_W;
-        let crumb = self.header_crumb(conn.as_ref(), (title, kind, col, modified), tight, cx);
+        // A larger interface font needs the room sooner.
+        let zoom = f32::from(cx.theme().font_size) / scale::TX_BASE;
+        let (tight_w, no_hint_w) = (HEAD_TIGHT_W * zoom, HEAD_NO_HINT_W * zoom);
+        let hint = self.card_head_w.get() >= no_hint_w;
+        let tight = self.card_head_w.get() < tight_w;
+        let crumb = self.header_crumb(
+            conn.as_ref(),
+            (title, kind, col, modified),
+            (tight, hint),
+            cx,
+        );
 
         let chip = conn.as_ref().map(|c| self.render_mode_chip(c, cx));
         let tx_controls = conn.as_ref().map(|c| self.render_tx_controls(&tab, c, cx));
@@ -82,7 +94,7 @@ impl Locus {
         } else if is_table_view {
             self.header_refresh_button(&tab, cx)
         } else {
-            self.header_run_split(&tab, prod, can_run, can_explain, cx)
+            self.header_run_split(&tab, prod, (can_run, can_explain), hint, cx)
         };
 
         let probe = self.card_head_w.clone();
@@ -105,7 +117,8 @@ impl Locus {
                     move |bounds, window, cx| {
                         let w = f32::from(bounds.size.width);
                         let old = probe.replace(w);
-                        if (old < HEAD_TIGHT_W) != (w < HEAD_TIGHT_W)
+                        if (old < tight_w) != (w < tight_w)
+                            || (old < no_hint_w) != (w < no_hint_w)
                             || statusbar::steps(old) != statusbar::steps(w)
                         {
                             // A notify while drawing is lost: the bar would keep the old width.
@@ -132,7 +145,7 @@ impl Locus {
         &self,
         conn: Option<&SavedConnection>,
         (title, kind, col, modified): (String, crate::shell::theme::TabKind, Hsla, bool),
-        tight: bool,
+        (tight, show_title): (bool, bool),
         cx: &mut Context<Self>,
     ) -> Div {
         let t = crate::shell::theme::tokens(cx);
@@ -243,35 +256,37 @@ impl Locus {
             .child(picker)
             .child(chevron())
             .child(db_picker)
-            .child(
-                h_flex()
-                    .id("crumb-title")
-                    // Never narrower than chevron + icon: a clipped icon reads as a stray "[".
-                    .min_w(px(10. + 14. + scale::S3))
-                    .flex_shrink(20.)
-                    .overflow_hidden()
-                    .gap(px(scale::S3))
-                    .items_center()
-                    .tooltip(tip(if modified {
-                        format!("{title} · {}", t!("shell.unsaved"))
-                    } else {
-                        title.clone()
-                    }))
-                    .child(chevron())
-                    .child(kind_icon(kind).size(px(14.)).text_color(col).flex_none())
-                    .child(
-                        bar_text(title, scale::TX_BASE, cx)
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1),
-                    )
-                    // Unsaved: just the dot; the words live in the tooltip.
-                    .when(modified, |c| {
-                        c.child(div().flex_none().size(px(7.)).rounded_full().bg(t.acc))
-                    })
-                    .test_support(),
-            )
+            .when(show_title, |d| {
+                d.child(
+                    h_flex()
+                        .id("crumb-title")
+                        // Never narrower than chevron + icon: a clipped icon reads as a stray "[".
+                        .min_w(px(10. + 14. + scale::S3))
+                        .flex_shrink(20.)
+                        .overflow_hidden()
+                        .gap(px(scale::S3))
+                        .items_center()
+                        .tooltip(tip(if modified {
+                            format!("{title} · {}", t!("shell.unsaved"))
+                        } else {
+                            title.clone()
+                        }))
+                        .child(chevron())
+                        .child(kind_icon(kind).size(px(14.)).text_color(col).flex_none())
+                        .child(
+                            bar_text(title, scale::TX_BASE, cx)
+                                .min_w_0()
+                                .truncate()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.tx1),
+                        )
+                        // Unsaved: just the dot; the words live in the tooltip.
+                        .when(modified, |c| {
+                            c.child(div().flex_none().size(px(7.)).rounded_full().bg(t.acc))
+                        })
+                        .test_support(),
+                )
+            })
     }
 
     /// The red Stop button shown while a query runs.
@@ -317,8 +332,8 @@ impl Locus {
         &self,
         tab: &Entity<QueryTab>,
         prod: bool,
-        can_run: bool,
-        can_explain: bool,
+        (can_run, can_explain): (bool, bool),
+        hint: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -397,7 +412,7 @@ impl Locus {
                     .gap(px(scale::S3))
                     .items_center()
                     .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(scale::TX_BASE))
+                    .text_size(scale::text_rem(scale::TX_BASE))
                     .when(can_run, |d| {
                         d.cursor_pointer()
                             .hover(move |s| s.bg(if prod { t.hv } else { t.acc_hover }))
@@ -406,7 +421,9 @@ impl Locus {
                     .tooltip(tip(t!("toolbar.run_hint").into_owned()))
                     .child(crate::shell::icons::icon("play").size(px(14.)))
                     .child(bar_text(t!("toolbar.run").into_owned(), scale::TX_BASE, cx))
-                    .child(bar_mono("Ctrl+Enter", scale::TX_XS, cx).opacity(0.55))
+                    .when(hint, |d| {
+                        d.child(bar_mono("Ctrl+Enter", scale::TX_XS, cx).opacity(0.55))
+                    })
                     .when(can_run, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
                             this.run_tab(tab_a.clone(), RunMode::Current, None, window, cx)

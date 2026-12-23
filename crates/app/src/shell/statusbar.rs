@@ -31,7 +31,7 @@ impl Locus {
             .flex_shrink(8.)
             .overflow_hidden();
         let tr = tab.read(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let s = self.space();
         let unsaved = s.tabs.iter().filter(|x| x.read(cx).doc.modified).count();
 
@@ -58,7 +58,7 @@ impl Locus {
             .border_t_1()
             .border_color(t.ln)
             .bg(t.foot)
-            .text_size(px(scale::TX_XS))
+            .text_size(scale::text_rem(scale::TX_XS))
             .text_color(t.tx3)
             .whitespace_nowrap()
             .overflow_hidden()
@@ -70,7 +70,7 @@ impl Locus {
                         .id("status-caret")
                         .test_support()
                         .flex_none()
-                        .text_size(px(scale::TX_XS))
+                        .text_size(scale::text_rem(scale::TX_XS))
                         .font_family(mono.clone())
                         .child(tr.caret.clone()),
                 )
@@ -79,7 +79,7 @@ impl Locus {
                 h.child(
                     div()
                         .flex_none()
-                        .text_size(px(scale::TX_XS))
+                        .text_size(scale::text_rem(scale::TX_XS))
                         .font_family(mono)
                         .child("UTF-8"),
                 )

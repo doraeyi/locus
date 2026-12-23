@@ -432,13 +432,14 @@ impl Locus {
                 }
             }),
         );
-        // Settings saved in one window: theme and motion in all of them.
+        // Settings saved in one window: theme, fonts and motion in all of them.
         self._subs
             .push(cx.observe_global_in::<crate::settings::AppSettings>(
                 window,
                 |this, window, cx| {
                     this.reduce_motion = crate::settings::get(cx).reduce_motion;
                     apply_theme(window, cx);
+                    this.refresh_grids(cx);
                     cx.notify();
                 },
             ));

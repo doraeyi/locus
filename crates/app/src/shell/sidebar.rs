@@ -48,7 +48,7 @@ impl Locus {
             .flex_none()
             .w(px(self.sidebar_width))
             .h_full()
-            .text_size(px(scale::TX_BASE))
+            .text_size(scale::text_rem(scale::TX_BASE))
             .child(self.animate_content(body))
             .child(self.render_sidebar_footer(cx))
             .into_any_element()
@@ -293,7 +293,7 @@ impl Locus {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(scale::TX_SM))
+                            .text_size(scale::text_rem(scale::TX_SM))
                             .child(title),
                     )
                     .on_click(
@@ -381,7 +381,7 @@ impl Locus {
             .pl(px(scale::S6 + scale::S1))
             .pr(px(scale::S4))
             .items_center()
-            .text_size(px(scale::TX_XS))
+            .text_size(scale::text_rem(scale::TX_XS))
             .font_weight(FontWeight::MEDIUM)
             .text_color(t.tx3)
             .child(bar_text(t!("sidebar.tabs").into_owned(), scale::TX_XS, cx))

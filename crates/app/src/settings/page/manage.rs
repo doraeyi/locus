@@ -136,7 +136,7 @@ impl SettingsPage {
                     )
                     .child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx3)
                             .overflow_hidden()
                             .whitespace_nowrap()
@@ -218,7 +218,7 @@ impl SettingsPage {
             rows.push(
                 div()
                     .pb(px(S3))
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(t!("sp.m_all_conns", n = all.len().to_string()).into_owned())
                     .into_any_element(),
@@ -243,7 +243,7 @@ impl SettingsPage {
                 .rounded(px(4.))
                 .bg(ebg)
                 .text_color(efg)
-                .text_size(px(TX_XS))
+                .text_size(text_rem(TX_XS))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(c.env.badge())
                 .into_any_element();

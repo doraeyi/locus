@@ -102,7 +102,7 @@ impl Locus {
                                 .flex_none()
                                 .truncate()
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .child(format!("${{{name}}}")),
                         )
                         .child(div().flex_1().min_w_0().child(input::field(&inputs[i])))
@@ -128,7 +128,7 @@ impl Locus {
             }
             let empty = vars.is_empty().then(|| {
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(t!("vars.empty").into_owned())
             });
@@ -167,7 +167,7 @@ impl Locus {
                 .gap(px(S5))
                 .child(
                     div()
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.tx3)
                         .child(t!("vars.hint").into_owned()),
                 )

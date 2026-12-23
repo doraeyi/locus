@@ -372,7 +372,6 @@ settings:
   theme_dark: 深色
   row_limit: 新分頁的列數上限
   row_limit_note: 既有分頁保留各自的上限（在分頁的工具列設定）。
-  font_size: 字型大小
   rows_cap: 每個結果最多保留在記憶體的列數
   no_cap: 不限制
   page_idle: 暫停中的分頁查詢在多久後釋放
@@ -731,6 +730,26 @@ hp:
   open: 開啟為新查詢
   rerun: 重新執行
   unknown_conn: 連線已刪除
+font:
+  cat: "字型"
+  family: "字型"
+  size: "大小"
+  editor_name: "編輯器"
+  editor_desc: "SQL 編輯器，以及其他地方顯示的 SQL。"
+  grid_name: "表格"
+  grid_desc: "查詢結果與 Redis 的鍵值表。"
+  ui_name: "介面"
+  ui_desc: "側邊欄、選單、對話框等其他文字。"
+  auto_is: "自動（%{name}）"
+  missing: "這台電腦沒有「%{name}」，目前使用 %{used}。"
+  ligatures: "連字"
+  ligatures_desc: "把 !=、<>、>= 畫成一個符號，只影響顯示。需要字型支援。"
+  reset: "還原預設"
+  search: "搜尋字型"
+  no_match: "沒有符合的字型"
+  mono_only: "只顯示等寬字型"
+  smaller: "縮小"
+  larger: "放大"
 sp:
   cat_spaces: Spaces
   cat_connections: 連線
@@ -783,7 +802,6 @@ sp:
   about_notes_open: 在 GitHub 查看完整日誌
   d_language: 整個介面的語言。
   d_theme: 淺色、深色，或跟隨 Windows。
-  d_font: 介面與編輯器文字的大小。
   d_motion: 動畫讓你分心時可以關閉。
   new_tab_pos: 新分頁位置
   d_new_tab_pos: 新開啟的分頁要放在分頁清單的哪裡。釘選的分頁一律在最上方。

@@ -183,7 +183,7 @@ impl QueryTab {
                     .flex_none()
                     .min_w(px(48.))
                     .px(px(S2))
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(count_col)
                     .child(if has_query { label } else { String::new() }),
             )

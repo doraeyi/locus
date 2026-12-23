@@ -63,7 +63,7 @@ impl KeyView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::grid_font(cx);
         // Padding and the negative margin cancel: the highlight reaches past the text, nothing moves.
         let el = div()
             .id(("redis-cell", ix * 2 + col as usize))
@@ -71,7 +71,7 @@ impl KeyView {
             .mx(px(-3.))
             .rounded(px(R_XS))
             .font_family(mono)
-            .text_size(px(12.));
+            .text_size(px(crate::shell::theme::grid_size(cx)));
         if let Some(c) = self.cell.as_ref().filter(|c| c.ix == ix && c.col == col) {
             return el
                 .on_action(
@@ -98,13 +98,13 @@ impl KeyView {
 
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::grid_font(cx);
         if let Body::Str { lines, .. } = &self.body {
             return div()
-                .h(px(ROW - 6.))
+                .h(px(row_h(cx) - 6.))
                 .px(px(S6))
                 .font_family(mono)
-                .text_size(px(12.))
+                .text_size(px(crate::shell::theme::grid_size(cx)))
                 .text_color(t.tx)
                 .whitespace_nowrap()
                 .child(lines.get(ix).cloned().unwrap_or_default())
@@ -122,7 +122,7 @@ impl KeyView {
         h_flex()
             .id(("redis-row", ix))
             .w_full()
-            .h(px(ROW))
+            .h(px(row_h(cx)))
             .px(px(S6))
             .gap(px(S5))
             .items_center()
@@ -228,7 +228,7 @@ impl KeyView {
         let ty = meta.as_ref().map(|m| m.ty.clone()).unwrap_or_default();
         let locked = self.ctx.locked();
         let have = !ty.is_empty() && ty != "none";
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let chip = |text: String| {
             div()
                 .flex_none()
@@ -238,7 +238,7 @@ impl KeyView {
                 .items_center()
                 .rounded(px(R_XS))
                 .bg(t.hv)
-                .text_size(px(TX_XS))
+                .text_size(text_rem(TX_XS))
                 .text_color(t.tx2)
                 .child(text)
         };
@@ -266,7 +266,7 @@ impl KeyView {
                     .truncate()
                     .cursor_pointer()
                     .font_family(mono)
-                    .text_size(px(TX_MD))
+                    .text_size(text_rem(TX_MD))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(t.tx1)
                     .tooltip(tip(write_tip(t!("redis2.click_rename").into_owned())))
@@ -344,7 +344,7 @@ impl KeyView {
                     .gap(px(S3))
                     .rounded(px(R_XS))
                     .bg(t.red.opacity(0.12))
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.red_text)
                     .child(crate::shell::icons::icon("lock").size(px(10.)))
                     .child(t!("redis2.locked").into_owned()),
@@ -405,7 +405,7 @@ impl KeyView {
                     .child(div().flex_1())
                     .when(len as usize > STR_MAX, |h| {
                         h.child(
-                            div().text_size(px(TX_XS)).text_color(t.tx3).child(
+                            div().text_size(text_rem(TX_XS)).text_color(t.tx3).child(
                                 t!("redis.str_capped", n = core::fmt_bytes(STR_MAX as u64))
                                     .into_owned(),
                             ),
@@ -426,7 +426,7 @@ impl KeyView {
                         h.when(dirty, |h| {
                             h.child(
                                 div()
-                                    .text_size(px(TX_XS))
+                                    .text_size(text_rem(TX_XS))
                                     .text_color(t.yel)
                                     .child(format!("● {}", t!("redis2.modified"))),
                             )
@@ -571,7 +571,7 @@ impl KeyView {
                                 ),
                         )
                         .child(
-                            div().text_size(px(TX_XS)).text_color(t.tx3).child(
+                            div().text_size(text_rem(TX_XS)).text_color(t.tx3).child(
                                 t!(
                                     "redis.range",
                                     from = from,
@@ -597,7 +597,7 @@ impl KeyView {
                         )
                     })
                     .child(
-                        div().text_size(px(TX_XS)).text_color(t.tx3).child(
+                        div().text_size(text_rem(TX_XS)).text_color(t.tx3).child(
                             t!(
                                 "redis.shown",
                                 n = n,

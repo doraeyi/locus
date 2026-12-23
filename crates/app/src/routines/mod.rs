@@ -285,7 +285,7 @@ impl QueryTab {
             .px(px(S5))
             .py(px(S2))
             .items_center()
-            .text_size(px(TX_SM))
+            .text_size(text_rem(TX_SM))
             .border_b_1()
             .border_color(t.ln)
             .child(
@@ -401,7 +401,7 @@ impl QueryTab {
                         .size_full()
                         .overflow_y_scroll()
                         .p(px(S5))
-                        .text_size(px(TX_SM))
+                        .text_size(text_rem(TX_SM))
                         .text_color(t.red_text)
                         .whitespace_normal()
                         .child(text.clone())
@@ -424,7 +424,7 @@ impl QueryTab {
             .id("src-errors")
             .size_full()
             .overflow_y_scroll()
-            .text_size(px(TX_SM));
+            .text_size(text_rem(TX_SM));
         list =
             list.child(
                 div().px(px(S5)).py(px(S2)).text_color(t.tx3).child(
@@ -458,7 +458,7 @@ impl QueryTab {
                         div()
                             .flex_none()
                             .w(px(72.))
-                            .font_family("monospace")
+                            .font_family(crate::shell::theme::ui_mono(cx))
                             .text_color(t.tx3)
                             .child(format!("{}:{}", e.line, e.col)),
                     )

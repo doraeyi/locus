@@ -536,7 +536,7 @@ impl Locus {
             .border_t_1()
             .border_color(t.ln)
             .bg(t.foot)
-            .text_size(px(TX_XS))
+            .text_size(text_rem(TX_XS))
             .text_color(t.tx3)
             .whitespace_nowrap()
             .overflow_hidden()

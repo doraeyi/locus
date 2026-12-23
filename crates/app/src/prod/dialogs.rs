@@ -137,14 +137,16 @@ impl Locus {
             let mut body = v_flex().gap_3().child(target);
             if info.count > 1 || info.keywords.len() > 1 {
                 body = body.child(
-                    div().text_sm().child(
-                        t!(
-                            "prod.confirm_multi",
-                            n = info.count.to_string(),
-                            kws = keywords_text(&info)
-                        )
-                        .into_owned(),
-                    ),
+                    div()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
+                        .child(
+                            t!(
+                                "prod.confirm_multi",
+                                n = info.count.to_string(),
+                                kws = keywords_text(&info)
+                            )
+                            .into_owned(),
+                        ),
                 );
             }
             if info.missing_where {
@@ -165,7 +167,7 @@ impl Locus {
             if prod {
                 body = body.child(
                     div()
-                        .text_xs()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                         .text_color(t.tx3)
                         .child(t!("gate.fn_note").into_owned()),
                 );
@@ -180,7 +182,9 @@ impl Locus {
                         .gap_1()
                         .child(
                             div()
-                                .text_sm()
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_SM,
+                                ))
                                 .text_color(t.tx3)
                                 .child(t!("prod.confirm_type", kw = keyword.clone()).into_owned()),
                         )
@@ -287,7 +291,7 @@ impl Locus {
                 .child(sql_preview(&g.preview, t, cx))
                 .child(
                     div()
-                        .text_xs()
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
                         .text_color(t.tx3)
                         .child(t!("mcp.confirm_timeout", n = secs.to_string()).into_owned()),
                 )
@@ -394,7 +398,12 @@ impl Locus {
             let field = |label: String, child: AnyElement| {
                 v_flex()
                     .gap(px(S3))
-                    .child(div().text_size(px(TX_SM)).text_color(t.tx2).child(label))
+                    .child(
+                        div()
+                            .text_size(text_rem(TX_SM))
+                            .text_color(t.tx2)
+                            .child(label),
+                    )
                     .child(child)
             };
             dialog
@@ -496,7 +505,7 @@ fn warn_box(icon: &str, text: String, t: &crate::shell::theme::Tokens, _cx: &App
                 .flex_1()
                 .min_w_0()
                 .whitespace_normal()
-                .text_size(px(TX_BASE))
+                .text_size(text_rem(TX_BASE))
                 .child(text),
         )
 }
@@ -516,7 +525,7 @@ fn name_to_type(
         .flex_wrap()
         .gap(px(S3))
         .items_center()
-        .text_size(px(TX_SM))
+        .text_size(text_rem(TX_SM))
         .child(
             div()
                 .text_color(t.tx2)
@@ -582,7 +591,7 @@ fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> Stateful
         .border_1()
         .border_color(t.ln)
         .bg(t.hv)
-        .text_size(px(12.))
+        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
         .font_family(cx.theme().mono_font_family.clone())
         .children(
             lines
@@ -608,7 +617,7 @@ fn confirm_target(g: &Gated, maria: bool, db: &str, cx: &App) -> Div {
     let (ebg, efg) = crate::shell::theme::env_colors(g.conn.env, cx);
     h_flex()
         .gap(px(S4))
-        .text_size(px(TX_SM))
+        .text_size(text_rem(TX_SM))
         .items_center()
         .child(
             div()
@@ -628,7 +637,7 @@ fn confirm_target(g: &Gated, maria: bool, db: &str, cx: &App) -> Div {
                 .rounded(px(4.))
                 .bg(ebg)
                 .text_color(efg)
-                .text_size(px(TX_XS))
+                .text_size(text_rem(TX_XS))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(g.conn.env.badge()),
         )

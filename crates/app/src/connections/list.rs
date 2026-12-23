@@ -93,7 +93,7 @@ impl Locus {
                             .rounded(px(4.))
                             .bg(env_bg)
                             .text_color(env_fg)
-                            .text_size(px(10.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
                             .font_weight(FontWeight::SEMIBOLD)
                             .group_hover(group.clone(), |s| s.invisible())
                             .child(c.env.badge()),

@@ -49,7 +49,7 @@ impl ErDiagram {
                 key: t.warning,
                 info: t.info,
                 line: t.muted_foreground,
-                mono: t.mono_font_family.clone(),
+                mono: locus_ui::theme::ui_mono(cx),
                 tints: [t.blue, t.green, t.yellow, t.magenta, t.cyan, t.red],
                 warn: t.warning,
             }

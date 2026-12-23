@@ -49,7 +49,7 @@ impl QueryTab {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(sc::TX_BASE))
+                    .text_size(sc::text_rem(sc::TX_BASE))
                     .font_medium()
                     .child(if hidden > 0 {
                         t!("grid.rows_picked_hidden", n = count, m = hidden.to_string()).to_string()
@@ -62,7 +62,7 @@ impl QueryTab {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(sc::TX_SM))
+                    .text_size(sc::text_rem(sc::TX_SM))
                     .text_color(theme.muted_foreground)
                     .child(t!("grid.rows_pick_hint").to_string()),
             )
@@ -137,7 +137,7 @@ impl QueryTab {
                 .rounded(px(sc::R_SM))
                 .bg(tone.opacity(0.16))
                 .text_color(tone)
-                .text_size(px(sc::TX_SM))
+                .text_size(sc::text_rem(sc::TX_SM))
                 .font_medium()
                 .child(t!(key, n = n.to_string()).to_string())
         };
@@ -208,7 +208,7 @@ impl QueryTab {
                 v.child(
                     div()
                         .id("apply-error")
-                        .text_size(px(sc::TX_BASE))
+                        .text_size(sc::text_rem(sc::TX_BASE))
                         .text_color(theme.danger)
                         .whitespace_normal()
                         .child(e),

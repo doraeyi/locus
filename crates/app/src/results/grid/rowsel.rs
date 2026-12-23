@@ -13,8 +13,13 @@ pub enum RowId {
     New(usize),
 }
 
-/// Width of the row-number gutter (and of the header cell above it).
+/// Width of the row-number gutter (and of the header cell above it) at the default font size.
 pub const GUTTER_W: f32 = 48.;
+
+/// [`GUTTER_W`] at the grid's font size.
+pub fn gutter_w(cx: &App) -> f32 {
+    (GUTTER_W * crate::shell::theme::grid_zoom(cx)).max(GUTTER_W)
+}
 
 #[derive(Default)]
 pub struct RowSel {

@@ -476,7 +476,7 @@ impl Browser {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(if r.is_folder { t.tx2 } else { t.tx })
                     .tooltip(tip(r.path.clone()))
                     .child(r.label.clone()),
@@ -485,7 +485,7 @@ impl Browser {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .text_color(t.tx4)
                         .child(format!(
                             "({})",
@@ -497,7 +497,7 @@ impl Browser {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .text_color(if ttl == "∞" { t.tx4 } else { t.tx2 })
                         .child(ttl),
                 )
@@ -677,7 +677,7 @@ impl Browser {
                     .border_1()
                     .border_color(if on { t.tx4 } else { t.ln })
                     .cursor_pointer()
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(if on { t.tx } else { t.tx2 })
                     .when(on, |d| d.bg(t.on).font_weight(FontWeight::MEDIUM))
                     .hover(|d| d.bg(t.hv))
@@ -744,7 +744,7 @@ impl Browser {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(TX_BASE))
+                .text_size(text_rem(TX_BASE))
                 .text_color(t.tx3)
                 .child(text)
                 .into_any_element()
@@ -809,7 +809,12 @@ impl Browser {
                 )
             })
             .when(selected_n == 0, |f| {
-                f.child(div().text_size(px(TX_XS)).text_color(t.tx3).child(scanned))
+                f.child(
+                    div()
+                        .text_size(text_rem(TX_XS))
+                        .text_color(t.tx3)
+                        .child(scanned),
+                )
             })
             .child(div().flex_1())
             .when(!self.done, |f| {
@@ -828,7 +833,7 @@ impl Browser {
             .when(self.done && self.keys.len() >= MAX_KEYS, |f| {
                 f.child(
                     div()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .text_color(t.tx3)
                         .child(t!("redis.capped", n = MAX_KEYS).into_owned()),
                 )

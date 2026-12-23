@@ -13,6 +13,13 @@ impl Locus {
         if self.store.persists() {
             crate::settings::update(cx, |s| s.language = Some(lang.to_string()));
         }
+        self.refresh_grids(cx);
+        window.set_window_title(&t!("app.title"));
+        cx.refresh_windows();
+    }
+
+    /// Reads the columns of every result again: their texts and widths follow the settings.
+    pub(crate) fn refresh_grids(&self, cx: &mut Context<Self>) {
         let tables: Vec<_> = self
             .spaces
             .iter()
@@ -22,8 +29,6 @@ impl Locus {
         for t in tables {
             t.update(cx, |t, cx| t.refresh(cx));
         }
-        window.set_window_title(&t!("app.title"));
-        cx.refresh_windows();
     }
 }
 

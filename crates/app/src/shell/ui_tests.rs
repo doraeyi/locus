@@ -370,7 +370,7 @@ fn toolbar_seg_stays_sized_by_its_labels(cx: &mut TestAppContext) {
 /// vertical glyph position per pixel).
 fn painted_baseline(window: &Window, t: &TextSnapshot, size: f32, mono: bool, cx: &App) -> f32 {
     let family = if mono {
-        cx.theme().mono_font_family.clone()
+        crate::shell::theme::ui_mono(cx)
     } else {
         cx.theme().font_family.clone()
     };
@@ -382,23 +382,25 @@ fn painted_baseline(window: &Window, t: &TextSnapshot, size: f32, mono: bool, cx
         underline: None,
         strikethrough: None,
     };
+    // `size` is the one at the default interface font (`scale::text_rem`).
+    let size = px(size) * (f32::from(cx.theme().font_size) / scale::TX_BASE);
     let l = window
         .text_system()
-        .layout_line(t.text(), px(size), &[run], None);
+        .layout_line(t.text(), size, &[run], None);
     let lh = f32::from(t.bounds().size.height);
     let (a, d) = (f32::from(l.ascent), f32::from(l.descent));
     let s = window.scale_factor();
     ((f32::from(t.bounds().top()) + (lh - a - d) / 2. + a) * s - 0.5).ceil() / s
 }
 
-/// A 28 px bar of labels: Latin, CJK only, mixed, a 12 px chip text and a mono hint.
+/// A 28 px bar of labels: Latin, CJK only, mixed, a small chip text and a mono hint.
 const BAR: [(&str, f32, bool); 6] = [
-    ("Explain", 13., false),
-    ("手動", 13., false),
-    ("已連線 · 9 ms", 13., false),
-    ("Production · 唯讀", 12., false),
-    ("關聯 · ac", 14., false),
-    ("Ctrl+Enter", 11., true),
+    ("Explain", scale::TX_BASE, false),
+    ("手動", scale::TX_BASE, false),
+    ("已連線 · 9 ms", scale::TX_BASE, false),
+    ("Production · 唯讀", scale::TX_SM, false),
+    ("關聯 · ac", scale::TX_MD, false),
+    ("Ctrl+Enter", scale::TX_XS, true),
 ];
 
 struct Bar {
@@ -414,7 +416,7 @@ impl Render for Bar {
                 // Before bar_text: text straight in the row.
                 div()
                     .text_size(px(size))
-                    .when(mono, |d| d.font_family(cx.theme().mono_font_family.clone()))
+                    .when(mono, |d| d.font_family(crate::shell::theme::ui_mono(cx)))
                     .child(text)
                     .test_text(text)
                     .into_any_element()
@@ -513,13 +515,13 @@ fn header_labels_share_one_baseline_with_cjk_metrics() {
         in_window(cx, h, |window, cx| {
             let chip = t!("prod.chip_ro").into_owned();
             let labels = [
-                ("示範 · blog", 13., false),
-                ("demo.db", 13., false),
-                ("SELECT 1;", 13., false),
-                (chip.as_str(), 12., false),
-                (t!("txn.mode_auto").as_ref(), 13., false),
-                (t!("toolbar.run").as_ref(), 13., false),
-                ("Ctrl+Enter", 11., true),
+                ("示範 · blog", scale::TX_BASE, false),
+                ("demo.db", scale::TX_BASE, false),
+                ("SELECT 1;", scale::TX_BASE, false),
+                (chip.as_str(), scale::TX_SM, false),
+                (t!("txn.mode_auto").as_ref(), scale::TX_BASE, false),
+                (t!("toolbar.run").as_ref(), scale::TX_BASE, false),
+                ("Ctrl+Enter", scale::TX_XS, true),
             ]
             .map(|(s, z, m)| (s.to_string(), z, m));
             let mut found = Vec::new();

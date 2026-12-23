@@ -11,7 +11,7 @@ impl GitPanel {
                 .h(px(COMMIT_H))
                 .px(px(S5))
                 .items_center()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .child(if self.commits_end {
                     String::new()
@@ -28,7 +28,7 @@ impl GitPanel {
         let on = self.sel_commit == Some(ix);
         let (subject, short, author) = (c.subject.clone(), c.short.clone(), c.author.clone());
         let (hash, root) = (c.hash.clone(), self.root_string().unwrap_or_default());
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         v_flex()
             .id(("git-commit", ix))
             .w_full()
@@ -43,7 +43,7 @@ impl GitPanel {
             .child(
                 div()
                     .truncate()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .text_color(t.tx)
                     .child(if subject.is_empty() {
                         t!("git.no_subject").into_owned()
@@ -55,7 +55,7 @@ impl GitPanel {
                 h_flex()
                     .gap(px(S3))
                     .min_w_0()
-                    .text_size(px(TX_XS))
+                    .text_size(text_rem(TX_XS))
                     .text_color(t.tx3)
                     .child(
                         div()
@@ -118,15 +118,15 @@ impl GitPanel {
                     .items_center()
                     .rounded(px(R_MD))
                     .cursor_pointer()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .hover(|h| h.bg(t.hv))
                     .child(
                         div()
                             .flex_none()
                             .w(px(16.))
                             .text_center()
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(TX_XS))
+                            .font_family(crate::shell::theme::ui_mono(cx))
+                            .text_size(text_rem(TX_XS))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(letter_color(f.letter, t))
                             .child(f.letter.to_string()),
@@ -148,7 +148,7 @@ impl GitPanel {
                                 div()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(TX_XS))
+                                    .text_size(text_rem(TX_XS))
                                     .text_color(t.tx3)
                                     .child(dir.to_string()),
                             ),
@@ -171,7 +171,7 @@ impl GitPanel {
                         .pl(px(S5))
                         .pr(px(S4))
                         .items_center()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(t.tx3)
                         .child(
@@ -215,7 +215,7 @@ impl GitPanel {
                 .items_center()
                 .rounded(px(R_SM))
                 .bg(t.hv)
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx2)
                 .child(
                     div()
@@ -237,7 +237,7 @@ impl GitPanel {
             div()
                 .px(px(S6))
                 .py(px(S5))
-                .text_size(px(TX_BASE))
+                .text_size(text_rem(TX_BASE))
                 .text_color(t.tx3)
                 .child(t!("git.no_commits").into_owned())
                 .into_any_element()

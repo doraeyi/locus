@@ -2,7 +2,6 @@
 //! badges and connection states. The general tokens are `locus_ui::theme`,
 //! re-exported here.
 
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use locus_core::connection::store::{DbKind, Env};
 pub(crate) use locus_ui::theme::*;
@@ -82,7 +81,7 @@ pub fn engine_chip(kind: DbKind, mariadb: bool, size: ChipSize, cx: &App) -> Any
         .text_color(fg)
         .text_size(px(size.text))
         .font_weight(FontWeight::SEMIBOLD)
-        .font_family(cx.theme().mono_font_family.clone())
+        .font_family(crate::shell::theme::ui_mono(cx))
         .child(crate::shell::icons::engine_mark(
             kind,
             mariadb,

@@ -210,7 +210,7 @@ impl Render for Console {
         if self.out.is_empty() {
             lines = lines.child(
                 div()
-                    .text_size(px(TX_SM))
+                    .text_size(text_rem(TX_SM))
                     .text_color(t.tx3)
                     .child(t!("redis.console_empty").into_owned()),
             );
@@ -223,7 +223,7 @@ impl Render for Console {
                     .child(
                         div()
                             .font_family(mono.clone())
-                            .text_size(px(12.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx1)
                             .child(format!("> {}", e.cmd)),
@@ -231,7 +231,7 @@ impl Render for Console {
                     .when(e.ms > 0, |h| {
                         h.child(
                             div()
-                                .text_size(px(TX_XS))
+                                .text_size(text_rem(TX_XS))
                                 .text_color(t.tx4)
                                 .child(format!("{} ms", e.ms)),
                         )
@@ -251,7 +251,7 @@ impl Render for Console {
                         .pl(px(S5 + l.depth as f32 * 16.))
                         .gap(px(S3))
                         .font_family(mono.clone())
-                        .text_size(px(12.))
+                        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                         .when(!l.label.is_empty(), |h| {
                             h.child(div().flex_none().text_color(t.tx4).child(l.label.clone()))
                         })
@@ -313,7 +313,7 @@ impl Render for Console {
                         div()
                             .flex_none()
                             .font_family(mono)
-                            .text_size(px(12.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                             .text_color(t.tx3)
                             .child(format!("{}[{db}]>", self.ctx.name)),
                     )

@@ -243,7 +243,7 @@ impl Locus {
                         .gap(px(S5))
                         .child(
                             div()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx2)
                                 .whitespace_normal()
                                 .child(t!("routines.conflict_body").into_owned()),
@@ -357,14 +357,14 @@ impl Locus {
                         .gap(px(S5))
                         .child(
                             div()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.red_text)
                                 .whitespace_normal()
                                 .child(text),
                         )
                         .child(
                             div()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx3)
                                 .child(t!("wavea.shared_type", name = r.name.clone()).into_owned()),
                         )
@@ -420,7 +420,7 @@ impl Locus {
                         .gap(px(S5))
                         .child(
                             div()
-                                .text_size(px(TX_SM))
+                                .text_size(text_rem(TX_SM))
                                 .text_color(t.tx2)
                                 .whitespace_normal()
                                 .child(t!("routines.drop_create_body").into_owned()),

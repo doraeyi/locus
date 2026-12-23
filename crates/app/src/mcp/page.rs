@@ -18,8 +18,8 @@ fn mono_chip(text: String, cx: &App) -> Div {
         .px(px(S4))
         .rounded(px(R_SM))
         .bg(t.hv)
-        .font_family(cx.theme().mono_font_family.clone())
-        .text_size(px(TX_MONO))
+        .font_family(crate::shell::theme::ui_mono(cx))
+        .text_size(text_rem(TX_MONO))
         .text_color(t.tx2)
         .child(text)
 }
@@ -217,8 +217,8 @@ impl SettingsPage {
                 .border_1()
                 .border_color(t.ln)
                 .bg(t.hv)
-                .font_family(cx.theme().mono_font_family.clone())
-                .text_size(px(TX_MONO))
+                .font_family(crate::shell::theme::ui_mono(cx))
+                .text_size(text_rem(TX_MONO))
                 .text_color(t.tx2)
                 .whitespace_normal()
                 .children(shown.lines().map(|l| {
@@ -266,14 +266,14 @@ impl SettingsPage {
                     .gap(px(S1))
                     .child(
                         div()
-                            .text_size(px(TX_BASE))
+                            .text_size(text_rem(TX_BASE))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx1)
                             .child(l),
                     )
                     .child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx3)
                             .whitespace_normal()
                             .child(d),
@@ -334,7 +334,7 @@ impl SettingsPage {
                                     .rounded(px(4.))
                                     .bg(ebg)
                                     .text_color(efg)
-                                    .text_size(px(TX_XS))
+                                    .text_size(text_rem(TX_XS))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(c.env.badge()),
                             ),

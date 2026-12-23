@@ -195,7 +195,7 @@ impl Locus {
                         div()
                             .w(px(84.))
                             .flex_none()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .text_color(t.tx3)
                             .child(label),
                     )

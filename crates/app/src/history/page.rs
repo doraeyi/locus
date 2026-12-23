@@ -305,7 +305,7 @@ impl HistoryPage {
             .items_center()
             .bg(bg)
             .text_color(fg)
-            .text_size(px(9.5))
+            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
             .font_weight(FontWeight::SEMIBOLD)
             .child(env.badge())
             .into_any_element()
@@ -321,7 +321,7 @@ impl HistoryPage {
                 .flex()
                 .items_end()
                 .pb(px(4.))
-                .text_size(px(TX_XS))
+                .text_size(text_rem(TX_XS))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(t.tx3)
                 .child(Self::day_label(d))
@@ -339,7 +339,7 @@ impl HistoryPage {
                 };
                 let conn = self.conn(&e.conn_id);
                 let dark = t.dark;
-                let mono = cx.theme().mono_font_family.clone();
+                let mono = crate::shell::theme::ui_mono(cx);
                 let result: AnyElement = match status {
                     Status::Failed => div()
                         .text_color(t.red_text)
@@ -366,7 +366,7 @@ impl HistoryPage {
                         .w(px(w))
                         .gap(px(S3))
                         .items_center()
-                        .text_size(px(TX_XS))
+                        .text_size(text_rem(TX_XS))
                         .text_color(t.tx3)
                         .whitespace_nowrap()
                         .overflow_hidden()
@@ -402,7 +402,7 @@ impl HistoryPage {
                             .rounded(px(4.))
                             .bg(t.acc.opacity(0.14))
                             .text_color(t.acc_text)
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .font_weight(FontWeight::SEMIBOLD)
                             .tooltip(crate::shell::tip(
                                 t!("mcp.history_tip", client = client.clone()).into_owned(),
@@ -415,7 +415,7 @@ impl HistoryPage {
                             .min_w_0()
                             .truncate()
                             .font_family(mono.clone())
-                            .text_size(px(12.))
+                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))
                             .text_color(t.tx)
                             .child(sql_el),
                     )
@@ -540,7 +540,7 @@ impl Render for HistoryPage {
             })
             .child(div().flex_1())
             .child(
-                div().text_size(px(TX_XS)).text_color(t.tx3).child(
+                div().text_size(text_rem(TX_XS)).text_color(t.tx3).child(
                     t!(
                         "hp.count",
                         n = locus_core::util::fmt::count(self.count as u64)
@@ -556,7 +556,7 @@ impl Render for HistoryPage {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(TX_BASE))
+                .text_size(text_rem(TX_BASE))
                 .text_color(t.tx3)
                 .child(if self.rows.is_empty() {
                     t!("hp.empty").into_owned()

@@ -3,24 +3,32 @@
 //! GPUI centres a line's ascent + descent in its line box, and on Windows those
 //! come from DirectWrite's line metrics, which include the fallback font. A label
 //! with CJK characters ("手動") therefore sits about 2 px off a Latin one, and a
-//! 12 px label off a 13 px one, even when both are centred in the same row.
+//! 13 px label off a 14 px one, even when both are centred in the same row.
 //!
-//! [`bar_text`] gives every label the same even line box ([`LH_BAR`]) and moves it by
-//! whole pixels so its baseline lands on the pixel row of a 13 px Latin label's. The app's root render
+//! [`bar_text`] gives every label the same even line box ([`line_height`]) and moves it by
+//! whole pixels so its baseline lands on the pixel row of a body-size Latin label's. The app's root render
 //! (which has the window) calls [`measure`] each frame to record the metrics;
 //! `bar_text` only reads them, so it works in any render function.
-use crate::scale::{TX_BASE, TX_MD, TX_MONO, TX_SM, TX_XS};
+use crate::scale::{H_BADGE, TX_BASE, TX_MD, TX_MONO, TX_SM, TX_TINY, TX_XS, text_rem};
 use gpui_kit::base::TestTextExt as _;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use std::collections::HashMap;
 
-/// Line box of every bar label. Even, so a label centred in an even row (20 / 24 / 28)
-/// starts on a whole pixel.
-pub const LH_BAR: f32 = 16.0;
+/// The interface font size against the default one.
+fn zoom(cx: &App) -> f32 {
+    f32::from(cx.theme().font_size) / TX_BASE
+}
+
+/// Line box of every bar label: 20 px, 16 for the smallest interface font. A multiple of 4,
+/// like the rows (20 / 24 / 28), so a centred label starts on a whole device pixel at 150 %
+/// too. Never higher than the lowest row.
+pub fn line_height(cx: &App) -> Pixels {
+    px(((H_BADGE * zoom(cx) / 4.0).round() * 4.0).min(H_BADGE))
+}
 
 /// Sizes measured up front; any other size falls back to the nearest one.
-const SIZES: [f32; 6] = [10.5, TX_XS, TX_MONO, TX_SM, TX_BASE, TX_MD];
+const SIZES: [f32; 6] = [TX_TINY, TX_XS, TX_MONO, TX_SM, TX_BASE, TX_MD];
 
 /// Which fonts a line uses, as DirectWrite measures it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -75,8 +83,9 @@ fn key(size: f32) -> u32 {
 pub fn measure(window: &mut Window, cx: &mut App) {
     let families = [
         (false, cx.theme().font_family.clone()),
-        (true, cx.theme().mono_font_family.clone()),
+        (true, crate::theme::ui_mono(cx)),
     ];
+    let zoom = zoom(cx);
     let mut m = HashMap::new();
     for (mono, family) in families {
         for size in SIZES {
@@ -90,7 +99,9 @@ pub fn measure(window: &mut Window, cx: &mut App) {
                     underline: None,
                     strikethrough: None,
                 };
-                let l = window.text_system().layout_line(s, px(size), &[run], None);
+                let l = window
+                    .text_system()
+                    .layout_line(s, px(size * zoom), &[run], None);
                 m.insert(
                     (key(size), mono, mix),
                     f32::from(l.ascent - l.descent) / 2.0,
@@ -125,7 +136,8 @@ fn nudge(text: &str, size: f32, mono: bool, cx: &App) -> f32 {
         // fractional nudge would be rounded away by layout.
         (Some(b), Some(o)) => {
             let s = *scale;
-            let snap = |half: f32| ((LH_BAR / 2.0 + half) * s - 0.5).ceil();
+            let mid = f32::from(line_height(cx)) / 2.0;
+            let snap = |half: f32| ((mid + half) * s - 0.5).ceil();
             (snap(b) - snap(o)) / s
         }
         _ => 0.0,
@@ -298,7 +310,7 @@ fn wrap_bar_text(inner: gpui_kit::base::ObservedTextElement<Div>, _dy: f32) -> B
     }
 }
 
-/// A one-line label for a bar: `size` px text in a [`LH_BAR`] line box, on the
+/// A one-line label for a bar: `size` px text in a [`line_height`] line box, on the
 /// shared baseline. Add `.min_w_0().truncate()` where it may shrink.
 pub fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
@@ -306,8 +318,8 @@ pub fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let inner = div()
         .relative()
         .top(px(dy))
-        .text_size(px(size))
-        .line_height(px(LH_BAR))
+        .text_size(text_rem(size))
+        .line_height(line_height(cx))
         .whitespace_nowrap()
         .child(text.clone())
         .test_text(text);
@@ -321,10 +333,10 @@ pub fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let inner = div()
         .relative()
         .top(px(dy))
-        .text_size(px(size))
-        .line_height(px(LH_BAR))
+        .text_size(text_rem(size))
+        .line_height(line_height(cx))
         .whitespace_nowrap()
-        .font_family(cx.theme().mono_font_family.clone())
+        .font_family(crate::theme::ui_mono(cx))
         .child(text.clone())
         .test_text(text);
     wrap_bar_text(inner, dy)

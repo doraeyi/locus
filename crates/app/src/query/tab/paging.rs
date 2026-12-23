@@ -188,7 +188,7 @@ impl QueryTab {
                 .px(px(sc::S4))
                 .py(px(sc::S2))
                 .items_center()
-                .text_size(px(sc::TX_SM))
+                .text_size(sc::text_rem(sc::TX_SM))
                 .border_t_1()
                 .border_color(theme.border)
                 .child(

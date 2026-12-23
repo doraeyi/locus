@@ -186,13 +186,13 @@ impl ExportForm {
                     }))
                     .child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format_name(f)),
                     )
                     .child(
                         div()
-                            .text_size(px(TX_XS))
+                            .text_size(text_rem(TX_XS))
                             .text_color(t.tx3)
                             .whitespace_normal()
                             .child(format_desc(f)),
@@ -238,7 +238,7 @@ impl ExportForm {
         }
         let note = |s: String| {
             div()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .whitespace_normal()
                 .child(s)
@@ -263,7 +263,7 @@ impl ExportForm {
         let t = crate::shell::theme::tokens(cx);
         let note = |s: String| {
             div()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .whitespace_normal()
                 .child(s)
@@ -281,7 +281,7 @@ impl ExportForm {
                                 .gap(px(S2))
                                 .child(
                                     div()
-                                        .text_size(px(TX_SM))
+                                        .text_size(text_rem(TX_SM))
                                         .text_color(t.tx2)
                                         .child(t!("exp2.table_name").into_owned()),
                                 )
@@ -293,7 +293,7 @@ impl ExportForm {
                                 .gap(px(S2))
                                 .child(
                                     div()
-                                        .text_size(px(TX_SM))
+                                        .text_size(text_rem(TX_SM))
                                         .text_color(t.tx2)
                                         .child(t!("exp2.batch_rows").into_owned()),
                                 )
@@ -586,7 +586,7 @@ impl QueryTab {
                 .px(px(S5))
                 .py(px(S2))
                 .items_center()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .border_b_1()
                 .border_color(theme.border)
                 .child(div().flex_none().child(label))

@@ -64,7 +64,13 @@ are ignored, so older settings files remain usable. The `"log"` field uses the s
 | `language` | string | OS language (`en`, `zh-TW`, `zh-CN`, or `ja`) | Interface language. |
 | `theme` | string | system | `light`, `dark`, or `system`. |
 | `row_limit` | integer | `100000` | Row limit for new tabs; `0` means unlimited. |
-| `font_size` | number | `13` px | UI and editor font size. |
+| `font_size` | number | `14` px | Interface font size, 12 to 16. |
+| `ui_font` | string | automatic | Interface font family. |
+| `editor_font` | string | automatic | Font family of the SQL editor and of SQL shown elsewhere. |
+| `editor_font_size` | number | `font_size` | SQL editor font size, 10 to 32. |
+| `editor_ligatures` | boolean | `false` | Draw signs such as `!=` and `<>` as one when the editor font can. |
+| `grid_font` | string | the interface font | Font family of query results and Redis key values. |
+| `grid_font_size` | number | `font_size` - 1 | Font size of query results and Redis key values, 10 to 24. |
 | `max_rows` | integer | `1000000` | Maximum rows retained per query; `0` means unlimited. |
 | `page_idle_minutes` | integer | `10` | How long a paused, paged query keeps its server cursor. |
 | `reduce_motion` | boolean | `false` | Turns UI transitions off. |

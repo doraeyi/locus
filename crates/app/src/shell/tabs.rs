@@ -356,7 +356,9 @@ impl Locus {
                         .gap_3()
                         .child(
                             div()
-                                .text_sm()
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_SM,
+                                ))
                                 .whitespace_normal()
                                 .child(t!("file.close_body").to_string()),
                         )

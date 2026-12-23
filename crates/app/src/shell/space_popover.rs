@@ -303,7 +303,7 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let label = |text: String| {
             div()
-                .text_size(px(scale::TX_XS))
+                .text_size(scale::text_rem(scale::TX_XS))
                 .font_semibold()
                 .text_color(t.tx3)
                 .child(text.to_uppercase())

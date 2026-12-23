@@ -120,7 +120,7 @@ impl QueryTab {
                     .px(px(sc::S5))
                     .py(px(sc::S2))
                     .items_center()
-                    .text_size(px(sc::TX_SM))
+                    .text_size(sc::text_rem(sc::TX_SM))
                     .text_color(theme.muted_foreground)
                     .border_b_1()
                     .border_color(theme.border)
@@ -141,10 +141,16 @@ impl QueryTab {
             DataTable::new(&r.table)
                 .bordered(false)
                 .stripe(crate::settings::get(cx).grid_stripes())
+                .with_size(gpui_kit::component::Size::Size(px(
+                    crate::shell::theme::grid_row_height(cx),
+                )))
                 .into_any_element()
         };
         let pager = self.render_pager(r.rows, cx);
-        col.child(Self::grid_actions(div().flex_1().min_h_0(), cx).child(body))
+        let grid = crate::shell::theme::no_ligatures(div().flex_1().min_h_0())
+            .font_family(crate::shell::theme::grid_font(cx))
+            .text_size(px(crate::shell::theme::grid_size(cx)));
+        col.child(Self::grid_actions(grid, cx).child(body))
             .children(pager)
             .into_any_element()
     }
@@ -168,7 +174,7 @@ impl QueryTab {
                     .py(px(sc::S2))
                     .rounded_md()
                     .bg(theme.muted.opacity(0.4))
-                    .text_size(px(sc::TX_BASE))
+                    .text_size(sc::text_rem(sc::TX_BASE))
                     .child(
                         div()
                             .flex_none()
@@ -248,7 +254,7 @@ impl QueryTab {
                         h_flex()
                             .gap(px(sc::S4))
                             .items_center()
-                            .text_size(px(sc::TX_BASE))
+                            .text_size(sc::text_rem(sc::TX_BASE))
                             .child(
                                 div()
                                     .flex_none()
@@ -263,13 +269,13 @@ impl QueryTab {
                                     .min_w_0()
                                     .truncate()
                                     .text_color(theme.muted_foreground)
-                                    .font_family("monospace")
+                                    .font_family(theme.mono_font_family.clone())
                                     .child(sql),
                             )
                             .child(
                                 div()
                                     .flex_none()
-                                    .text_size(px(sc::TX_SM))
+                                    .text_size(sc::text_rem(sc::TX_SM))
                                     .text_color(theme.muted_foreground)
                                     .child(fmt::duration(m.elapsed)),
                             ),
@@ -285,7 +291,9 @@ impl QueryTab {
                             h_flex()
                                 .gap(px(crate::shell::scale::S3))
                                 .items_start()
-                                .text_size(px(crate::shell::scale::TX_SM))
+                                .text_size(crate::shell::scale::text_rem(
+                                    crate::shell::scale::TX_SM,
+                                ))
                                 .children(code.map(|c| {
                                     div()
                                         .flex_none()
@@ -312,7 +320,7 @@ impl QueryTab {
                                 .min_w_0()
                                 .whitespace_normal()
                                 .font_family(theme.mono_font_family.clone())
-                                .text_size(px(sc::TX_SM))
+                                .text_size(sc::text_rem(sc::TX_SM))
                                 .text_color(tk.tx1)
                                 .child(text),
                         )
@@ -338,7 +346,7 @@ impl QueryTab {
                     .gap(px(sc::S4))
                     .items_center()
                     .px(px(sc::S4))
-                    .text_size(px(sc::TX_SM))
+                    .text_size(sc::text_rem(sc::TX_SM))
                     .text_color(tk.tx3)
                     .child(
                         div()
@@ -423,6 +431,13 @@ impl QueryTab {
                                         },
                                     ))
                                     .size_full()
+                                    .map(|d| {
+                                        if crate::settings::get(cx).editor_ligatures() {
+                                            d
+                                        } else {
+                                            crate::shell::theme::no_ligatures(d)
+                                        }
+                                    })
                                     .child(Editor::new(&editor).bordered(false).h_full()),
                             ),
                         )
@@ -470,10 +485,15 @@ pub(crate) fn empty_with_hint(text: String, hint: Option<String>, cx: &App) -> A
         .items_center()
         .justify_center()
         .gap(px(S3))
-        .text_size(px(TX_SM))
+        .text_size(text_rem(TX_SM))
         .text_color(t.tx3)
         .child(text)
-        .children(hint.map(|h| div().text_size(px(TX_MONO)).text_color(t.tx4).child(h)))
+        .children(hint.map(|h| {
+            div()
+                .text_size(text_rem(TX_MONO))
+                .text_color(t.tx4)
+                .child(h)
+        }))
         .into_any_element()
 }
 
@@ -492,7 +512,7 @@ pub(super) fn line_bar(
         .px(px(sc::S5))
         .py(px(sc::S2))
         .items_center()
-        .text_size(px(sc::TX_SM))
+        .text_size(sc::text_rem(sc::TX_SM))
         .border_b_1()
         .border_color(theme.border)
         .child(Icon::new(icon).xsmall().flex_none().text_color(color))

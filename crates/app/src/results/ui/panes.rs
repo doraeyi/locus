@@ -11,7 +11,7 @@ fn pane_footer(text: String, cx: &App) -> impl IntoElement {
         .items_center()
         .border_t_1()
         .border_color(t.ln)
-        .text_size(px(TX_XS))
+        .text_size(text_rem(TX_XS))
         .text_color(t.tx3)
         .child(div().min_w_0().truncate().child(text))
 }
@@ -23,11 +23,11 @@ impl QueryTab {
             .items_center()
             .justify_center()
             .gap(px(S3))
-            .text_size(px(TX_SM))
+            .text_size(text_rem(TX_SM))
             .text_color(t.tx3)
             .child(
                 div()
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(t.tx2)
                     .child(t!("rt.no_result_title").to_string()),
@@ -53,18 +53,18 @@ impl QueryTab {
 
     pub fn render_plan(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         let centered = |title: String, body: Option<String>, color: Hsla| {
             v_flex()
                 .size_full()
                 .items_center()
                 .justify_center()
                 .gap(px(S3))
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .child(
                     div()
-                        .text_size(px(TX_BASE))
+                        .text_size(text_rem(TX_BASE))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(color)
                         .child(title),
@@ -117,7 +117,7 @@ impl QueryTab {
                 list = list.child(
                     div()
                         .pb(px(8.))
-                        .text_size(px(TX_MONO))
+                        .text_size(text_rem(TX_MONO))
                         .font_family(mono.clone())
                         .text_color(t.tx4)
                         .truncate()
@@ -139,13 +139,13 @@ impl QueryTab {
 
     pub fn render_stats(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let mono = cx.theme().mono_font_family.clone();
+        let mono = crate::shell::theme::ui_mono(cx);
         if !self.has_run {
             return v_flex()
                 .size_full()
                 .items_center()
                 .justify_center()
-                .text_size(px(TX_SM))
+                .text_size(text_rem(TX_SM))
                 .text_color(t.tx3)
                 .child(t!("stats.never").to_string())
                 .into_any_element();
@@ -236,7 +236,7 @@ impl QueryTab {
                     .child(div().text_color(t.tx3).child(k))
                     .child(
                         div()
-                            .text_size(px(TX_SM))
+                            .text_size(text_rem(TX_SM))
                             .font_family(mono.clone())
                             .child(v),
                     ),
@@ -258,7 +258,7 @@ impl QueryTab {
                     .overflow_y_scroll()
                     .px(px(S6))
                     .py(px(S4))
-                    .text_size(px(TX_BASE))
+                    .text_size(text_rem(TX_BASE))
                     .child(grid),
             )
             .child(pane_footer(footer, cx))
@@ -311,7 +311,7 @@ fn plan_node_row(
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(TX_MONO))
+                .text_size(text_rem(TX_MONO))
                 .font_family(mono.clone())
                 .text_color(t.tx3)
                 .child(n.detail.clone()),
@@ -340,7 +340,7 @@ fn plan_node_row(
                 .flex_none()
                 .w(px(40.))
                 .text_right()
-                .text_size(px(TX_XS))
+                .text_size(text_rem(TX_XS))
                 .font_family(mono.clone())
                 .text_color(t.tx3)
                 .child(
