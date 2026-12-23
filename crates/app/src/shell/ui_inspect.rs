@@ -2009,13 +2009,36 @@ mod tests {
             for _ in 0..3 {
                 crate::shell::ui_tests::frame(cx, h);
             }
-            in_window(cx, h, |w, _| {
+            in_window(cx, h, |w, cx| {
                 dump_to_file(w, name);
                 assert_clean(w, name);
                 for tag in w.find_all("tab-prod") {
                     assert!(
                         f32::from(tag.bounds().right()) < 270.,
                         "{name}: PROD tag cut off"
+                    );
+                }
+                if name == "sweep-tab-groups" {
+                    // The line hangs from the dot; the tabs stand under the name.
+                    let at = |id: ElementId| w.find(id).bounds();
+                    let first = view.read(cx).listed_tabs(cx)[0].1.read(cx).id.clone();
+                    let dot = at(("tab-group-dot", 0usize).into());
+                    let line = at(("tab-group-line", 0usize).into());
+                    let off = f32::from(dot.center().x - line.center().x).abs();
+                    assert!(off <= 0.5, "line {off} px beside its dot");
+                    assert!(line.top() >= dot.bottom(), "the line runs into the dot");
+                    let icon = at(gpui_kit::SharedString::from(format!("tab-icon-{first}")).into());
+                    let head = at(("tab-group-name", 0usize).into());
+                    assert_left_aligned(&[("name", head), ("tab icon", icon)], 0.5);
+                    let row = at(gpui_kit::SharedString::from(format!("tab-{first}")).into());
+                    assert!(row.left() > line.right(), "a tab lies on the line");
+                    assert_v_centers_aligned(
+                        &[
+                            ("dot", dot),
+                            ("name", head),
+                            ("chevron", at(("tab-group-chevron", 0usize).into())),
+                        ],
+                        0.6,
                     );
                 }
             });

@@ -148,8 +148,11 @@ impl Locus {
                     this.move_tab_before(&d.id, &target, cx)
                 }
             }));
-        // The glyph says what the tab is, its colour which connection it is on.
+        // The glyph says what the tab is, its colour which connection it is on, unless the
+        // header above and the line below it do.
+        let under_head = grouped && !collapsed;
         let tint = match &conn {
+            _ if under_head => t.tx3,
             Some(_) => marker,
             None if focused => col,
             None => kind.color(cx),
@@ -185,8 +188,7 @@ impl Locus {
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
         let row_el = row
-            // Grouped, one line runs beside all tabs of the connection instead.
-            .when(conn.is_some() && !grouped, |r| r.child(edge_bar(marker)))
+            .when(conn.is_some() && !under_head, |r| r.child(edge_bar(marker)))
             .child(
                 h_flex()
                     .flex_1()
@@ -195,11 +197,17 @@ impl Locus {
                     .pl(px(scale::S4))
                     .gap(px(scale::S4))
                     .items_center()
-                    .child(div().flex_none().child(icon))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("tab-icon-{id}")))
+                            .test_support()
+                            .flex_none()
+                            .child(icon),
+                    )
                     .child(div().flex_1().min_w_0().child(label)),
             )
             // The header above says it otherwise.
-            .when(prod && !grouped, |r| r.child(prod_tag(cx)))
+            .when(prod && !under_head, |r| r.child(prod_tag(cx)))
             .children(self.git_tab_marker(tab, cx))
             .child(close);
         let menu = self.tab_context_menu(&id, me, cx);
@@ -618,9 +626,12 @@ impl Locus {
                                 .into_any_element()
                         })
                         .child(
+                            // The title comes first; the connection gets the room it leaves.
                             div()
-                                .flex_1()
-                                .min_w_0()
+                                .map(|d| match &conn {
+                                    Some(_) => d.flex_none().max_w(relative(0.6)),
+                                    None => d.flex_1().min_w_0(),
+                                })
                                 .truncate()
                                 .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(if focused { t.tx1 } else { t.tx3 })
@@ -628,7 +639,10 @@ impl Locus {
                         )
                         .children(conn.map(|c| {
                             div()
-                                .flex_none()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_right()
                                 .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(t.tx4)
                                 .child(c.name)
@@ -699,7 +713,7 @@ fn drop_line(to: Option<String>) -> Div {
         })
 }
 
-/// Coloured bar in the margin left of a sidebar row, or of all rows of a connection group.
+/// Coloured bar in the margin left of a sidebar row.
 pub(crate) fn edge_bar(color: Hsla) -> Div {
     div()
         .absolute()

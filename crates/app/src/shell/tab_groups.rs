@@ -2,6 +2,12 @@
 //! (its colour, name, tab count and a "new query here" button), its tabs below.
 use super::*;
 
+/// Colour dot in a group header and the line that runs down from it.
+const GROUP_DOT: f32 = 8.0;
+const GROUP_LINE: f32 = 2.0;
+/// How far the tabs of a group are set in: their icons stand under the name in the header.
+const GROUP_INDENT: f32 = GROUP_DOT + scale::S4;
+
 /// Order of the connection groups: the Space's connections in their sidebar
 /// order, then connections from other Spaces as the tabs meet them, and tabs
 /// without a connection (`""`) last.
@@ -142,7 +148,43 @@ impl Locus {
         !self.tab_search_text.trim().is_empty() || !self.folded_tab_groups.contains(key)
     }
 
-    /// Header of one connection group: chevron, colour dot, name, tab count and,
+    /// Colour of connection group `key`, grey for tabs without a connection.
+    fn tab_group_color(&self, key: &str, cx: &App) -> Hsla {
+        match self.conns.iter().find(|c| c.id == key) {
+            Some(c) => self.conn_color(&c.id, cx),
+            None => crate::shell::theme::tokens(cx).tx5,
+        }
+    }
+
+    /// The rows of an open connection group: set in so that their icons stand under the name
+    /// in the header, with a line down from the header's dot.
+    pub(crate) fn render_tab_group_rows(
+        &self,
+        ix: usize,
+        key: &str,
+        rows: Vec<AnyElement>,
+        cx: &App,
+    ) -> Div {
+        v_flex()
+            .flex_none()
+            .relative()
+            .pl(px(GROUP_INDENT))
+            .children(rows)
+            .child(
+                div()
+                    .id(("tab-group-line", ix))
+                    .test_support()
+                    .absolute()
+                    .left(px(scale::S4 + (GROUP_DOT - GROUP_LINE) / 2.))
+                    .top_0()
+                    .bottom(px(scale::S2))
+                    .w(px(GROUP_LINE))
+                    .rounded(px(GROUP_LINE / 2.))
+                    .bg(self.tab_group_color(key, cx).opacity(0.55)),
+            )
+    }
+
+    /// Header of one connection group: colour dot, name, tab count, chevron and,
     /// on hover, "new query here". `key` is the connection id, `""` for no connection.
     pub(crate) fn render_tab_group_head(
         &self,
@@ -163,10 +205,7 @@ impl Locus {
                 .as_deref()
                 .unwrap_or_default()
                 == key;
-        let dot = match conn {
-            Some(c) => self.conn_color(&c.id, cx),
-            None => t.tx5,
-        };
+        let dot = self.tab_group_color(key, cx);
         let name = conn.map_or_else(|| t!("sidebar.no_conn").into_owned(), |c| c.name.clone());
         let prod = conn.is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let group = SharedString::from(format!("tab-group-{ix}"));
@@ -178,8 +217,9 @@ impl Locus {
             .flex_none()
             .h(px(scale::H_COMPACT))
             .mt(px(if ix == 0 { 0. } else { scale::S3 }))
-            .px(px(scale::S3))
-            .gap(px(scale::S3))
+            .pl(px(scale::S4))
+            .pr(px(scale::S2))
+            .gap(px(scale::S4))
             .items_center()
             .rounded(px(scale::R_SM))
             .text_size(scale::text_rem(scale::TX_SM))
@@ -187,16 +227,18 @@ impl Locus {
             .cursor_pointer()
             .hover(|st| st.bg(t.hv).text_color(t.tx))
             .child(
-                crate::shell::icons::icon(if folded {
-                    "chevron-right"
-                } else {
-                    "caret-down"
-                })
-                .size(px(10.)),
+                div()
+                    .id(("tab-group-dot", ix))
+                    .test_support()
+                    .flex_none()
+                    .size(px(GROUP_DOT))
+                    .rounded_full()
+                    .bg(dot),
             )
-            .child(div().flex_none().size(px(8.)).rounded_full().bg(dot))
             .child(
                 div()
+                    .id(("tab-group-name", ix))
+                    .test_support()
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::MEDIUM)
@@ -223,6 +265,23 @@ impl Locus {
                         ),
                 )
             })
+            .child(
+                // As wide as the close button of a tab, so the two stand in one column.
+                h_flex()
+                    .id(("tab-group-chevron", ix))
+                    .test_support()
+                    .flex_none()
+                    .w(px(scale::H_COMPACT))
+                    .justify_center()
+                    .child(
+                        crate::shell::icons::icon(if folded {
+                            "chevron-right"
+                        } else {
+                            "caret-down"
+                        })
+                        .size(px(10.)),
+                    ),
+            )
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_tab_group(&k, cx)))
             .into_any_element()
     }
