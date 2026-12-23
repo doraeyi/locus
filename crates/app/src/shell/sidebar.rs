@@ -96,25 +96,10 @@ impl Locus {
 
     /// The first tab on screen that the search finds.
     fn first_tab_found(&self, cx: &App) -> Option<String> {
-        let s = self.space();
-        let found: Vec<(String, String)> = s
-            .ordered(cx)
-            .iter()
-            .filter(|x| !x.read(cx).pinned && self.tab_found(x, cx))
-            .map(|x| {
-                let x = x.read(cx);
-                (x.conn_id.clone().unwrap_or_default(), x.id.clone())
-            })
-            .collect();
-        let keys: Vec<String> = found.iter().map(|(k, _)| k.clone()).collect();
-        let top = crate::shell::tab_groups::group_order(&keys, &s.connections)
+        self.listed_tabs(cx)
             .into_iter()
-            .next()
-            .filter(|_| self.tabs_by_conn);
-        found
-            .into_iter()
-            .find(|(k, _)| top.as_ref().is_none_or(|t| t == k))
-            .map(|(_, id)| id)
+            .find(|(_, x)| !x.read(cx).pinned && self.tab_found(x, cx))
+            .map(|(_, x)| x.read(cx).id.clone())
     }
 
     /// Where new tabs go, next to the section label: one click switches between the bottom
@@ -642,7 +627,7 @@ impl Locus {
                 .bg(t.ln)
                 .my(px(scale::S2)),
         );
-        for (i, tab) in s.ordered(cx).iter().enumerate() {
+        for (i, (_, tab)) in self.listed_tabs(cx).iter().enumerate() {
             col = col.child(self.render_tab_row(i, tab, true, cx));
         }
         v_flex()

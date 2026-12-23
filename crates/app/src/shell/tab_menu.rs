@@ -162,11 +162,7 @@ impl Locus {
     /// Facts of tab `id` in the active Space.
     pub(crate) fn tab_facts(&self, id: &str, cx: &App) -> TabFacts {
         let s = self.space();
-        let order: Vec<(String, bool)> = s
-            .ordered(cx)
-            .iter()
-            .map(|t| (t.read(cx).id.clone(), t.read(cx).pinned))
-            .collect();
+        let order = self.close_order(cx);
         let count = |sc| close_targets(&order, id, sc).len();
         TabFacts {
             pinned: s.tab(id, cx).is_some_and(|t| t.read(cx).pinned),
@@ -187,15 +183,18 @@ impl Locus {
         }
     }
 
+    /// Tabs as listed, each with whether it is pinned.
+    fn close_order(&self, cx: &App) -> Vec<(String, bool)> {
+        self.listed_tabs(cx)
+            .iter()
+            .map(|(_, t)| (t.read(cx).id.clone(), t.read(cx).pinned))
+            .collect()
+    }
+
     fn run_tab_cmd(&mut self, id: &str, cmd: &Cmd, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             Cmd::Close(scope) => {
-                let order: Vec<(String, bool)> = self
-                    .space()
-                    .ordered(cx)
-                    .iter()
-                    .map(|t| (t.read(cx).id.clone(), t.read(cx).pinned))
-                    .collect();
+                let order = self.close_order(cx);
                 for c in close_targets(&order, id, *scope) {
                     self.close_tab(&c, window, cx);
                 }

@@ -1447,6 +1447,83 @@ fn tab_groups_fold_by_connection(cx: &mut TestAppContext) {
     assert!(rows.contains(&b) && rows.contains(&c));
 }
 
+/// Tabs of two connections opened in turn, then listed in two groups: "next", "below" and the
+/// neighbour of a closed tab follow the screen, and a tab that comes to the front is never
+/// left in a folded group.
+#[gpui_kit::test]
+fn grouped_tabs_keep_to_the_order_on_screen(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![
+            sqlite("d1", "demo", Env::Dev),
+            sqlite("d2", "other", Env::Dev),
+        ],
+        &["d1", "d2"],
+        Some("d1"),
+    );
+    let act = |cx: &mut TestAppContext,
+               f: &dyn Fn(&mut Locus, &mut Window, &mut Context<Locus>)| {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |this, cx| f(this, window, cx))
+        });
+        frame(cx, h);
+    };
+    let front = |cx: &mut TestAppContext| cx.update(|cx| l.read(cx).space().focused_tab_id());
+    let first = front(cx);
+    for c in ["d2", "d1", "d2"] {
+        act(cx, &|this, w, cx| this.new_tab_on(Some(c.into()), w, cx));
+    }
+    let stored = listed(&l, cx);
+    let [a1, b1, a2, b2] = [0, 1, 2, 3].map(|i| stored[i].clone());
+    assert_eq!(a1, first);
+
+    // Top to bottom: both of d1, then both of d2.
+    let screen = [&a1, &a2, &b1, &b2];
+    let tops: Vec<f32> = in_window(cx, h, |w, _| {
+        screen
+            .iter()
+            .map(|id| {
+                let row = w.find(SharedString::from(format!("tab-{id}")));
+                f32::from(row.bounds().origin.y)
+            })
+            .collect()
+    });
+    assert!(tops.is_sorted(), "{tops:?}");
+    act(cx, &|this, w, cx| this.show_tab(&a1, w, cx));
+    for want in [&a2, &b1, &b2, &a1] {
+        act(cx, &|this, w, cx| this.cycle_tab(1, w, cx));
+        assert_eq!(front(cx), *want);
+    }
+    // Stored after a2 is only b2; listed below it are both of d2.
+    let below = cx.update(|cx| l.read(cx).tab_facts(&a2, cx).right);
+    assert_eq!(below, 2);
+
+    // Folded: passed over by "next", opened for a tab that comes to the front in another way.
+    act(cx, &|this, _, cx| this.toggle_tab_group("d2", cx));
+    act(cx, &|this, w, cx| this.cycle_tab(-1, w, cx));
+    assert_eq!(front(cx), a2);
+    assert!(!rows_on_screen(&l, cx, h).contains(&b1));
+    act(cx, &|this, w, cx| this.show_tab(&b1, w, cx));
+    assert!(rows_on_screen(&l, cx, h).contains(&b1));
+    // The group of the tab in front can still be folded, and stays so.
+    act(cx, &|this, _, cx| this.toggle_tab_group("d2", cx));
+    act(cx, &|_, _, cx| cx.notify());
+    assert!(!rows_on_screen(&l, cx, h).contains(&b1));
+    // The tab in front moves to a connection whose group is folded.
+    act(cx, &|this, w, cx| this.show_tab(&a2, w, cx));
+    act(cx, &|this, w, cx| {
+        let tab = this.active_tab(cx);
+        this.set_tab_connection(tab, Some("d2".into()), w, cx);
+    });
+    assert!(rows_on_screen(&l, cx, h).contains(&a2));
+
+    // Now a1 | b1 a2 b2 (d2 in stored order): closing b1 shows a2 below it.
+    act(cx, &|this, w, cx| this.show_tab(&b1, w, cx));
+    act(cx, &|this, w, cx| this.close_tab_now(&b1, w, cx));
+    assert_eq!(front(cx), a2);
+}
+
 /// Ids of the unpinned tab rows on screen.
 fn rows_on_screen(l: &Entity<Locus>, cx: &mut TestAppContext, h: AnyWindowHandle) -> Vec<String> {
     let ids = listed(l, cx);

@@ -24,6 +24,7 @@ impl Render for Locus {
         self.sync_objects(cx);
         self.probe_conns(cx);
         self.sync_pages(cx);
+        self.unfold_new_front_tab(cx);
         let mut counter = 0;
         let work = if self.space().zoomed() {
             // Maximised: only the focused pane, with the same header (restore button).

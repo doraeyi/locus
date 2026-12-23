@@ -23,6 +23,68 @@ pub(crate) fn group_order(keys: &[String], space_conns: &[String]) -> Vec<String
 }
 
 impl Locus {
+    /// The tabs of the active Space from top to bottom as the sidebar lists them, each with its
+    /// connection group (`None` = in none: pinned, or grouping is off). The panes of a split
+    /// group stand together at the place of its first tab. Whatever means "next" or "below"
+    /// uses this order, not the stored one.
+    pub(crate) fn listed_tabs(&self, cx: &App) -> Vec<(Option<String>, Entity<QueryTab>)> {
+        let s = self.space();
+        let (pinned, rest): (Vec<_>, Vec<_>) =
+            s.ordered(cx).into_iter().partition(|t| t.read(cx).pinned);
+        let mut rows: Vec<(String, Vec<Entity<QueryTab>>)> = Vec::new();
+        let mut done: Vec<&str> = Vec::new();
+        for tab in rest {
+            let key = tab.read(cx).conn_id.clone().unwrap_or_default();
+            let Some(g) = s.groups.group_of(&tab.read(cx).id) else {
+                rows.push((key, vec![tab]));
+                continue;
+            };
+            if !done.contains(&g.id.as_str()) {
+                done.push(&g.id);
+                rows.push((key, g.panes.iter().filter_map(|p| s.tab(p, cx)).collect()));
+            }
+        }
+        let mut out: Vec<_> = pinned.into_iter().map(|t| (None, t)).collect();
+        if !self.tabs_by_conn {
+            out.extend(rows.into_iter().flat_map(|(_, v)| v).map(|t| (None, t)));
+            return out;
+        }
+        let keys: Vec<String> = rows.iter().map(|(k, _)| k.clone()).collect();
+        for key in group_order(&keys, &s.connections) {
+            for (_, tabs) in rows.iter().filter(|(k, _)| *k == key) {
+                out.extend(tabs.iter().map(|t| (Some(key.clone()), t.clone())));
+            }
+        }
+        out
+    }
+
+    /// The tab in front of the active Space and its connection group.
+    pub(crate) fn front_tab(&self, cx: &App) -> (String, Option<String>) {
+        let id = self.space().focused_tab_id();
+        let group = self
+            .listed_tabs(cx)
+            .into_iter()
+            .find(|(_, t)| t.read(cx).id == id)
+            .and_then(|(g, _)| g);
+        (id, group)
+    }
+
+    /// Opens the folded group of a tab that has just come to the front, however it got there
+    /// (a table opened from the schema, the palette, another connection picked, ...). Folding
+    /// the group of the tab already in front stays possible.
+    pub(crate) fn unfold_new_front_tab(&mut self, cx: &mut Context<Self>) {
+        let front = self.front_tab(cx);
+        if self.space().seen_front.as_ref() == Some(&front) {
+            return;
+        }
+        if let Some(g) = &front.1
+            && self.folded_tab_groups.remove(g)
+        {
+            self.schedule_save(cx);
+        }
+        self.space_mut().seen_front = Some(front);
+    }
+
     pub(crate) fn toggle_tabs_by_conn(&mut self, cx: &mut Context<Self>) {
         self.tabs_by_conn = !self.tabs_by_conn;
         self.schedule_save(cx);

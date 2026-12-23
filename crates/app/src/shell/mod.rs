@@ -95,6 +95,8 @@ pub struct Space {
     pub view: SidebarView,
     /// Bound folder of .sql files (new files are saved there by default).
     pub folder: Option<String>,
+    /// The tab in front, with its connection group, when the sidebar was last drawn.
+    pub(crate) seen_front: Option<(String, Option<String>)>,
 }
 
 impl Space {
@@ -444,10 +446,17 @@ impl Locus {
             let space = this.build_space(sd, window, cx);
             this.spaces.push(space);
         }
-        this.active_space = file.active_space.min(this.spaces.len() - 1);
+        let active = file.active_space.min(this.spaces.len() - 1);
+        this.active_space = active;
         for i in 0..this.spaces.len() {
             this.sync_space_conns(i, cx);
         }
+        // The tabs in front count as seen, so groups saved folded stay folded.
+        for i in 0..this.spaces.len() {
+            this.active_space = i;
+            this.space_mut().seen_front = Some(this.front_tab(cx));
+        }
+        this.active_space = active;
         this.sync_git(cx);
         this.join_windows(window, cx);
         this
@@ -515,6 +524,7 @@ impl Locus {
             focused: sd.focused_pane,
             view: sd.view,
             folder: sd.folder.clone(),
+            seen_front: None,
         };
         if space.panes().len() < 2 {
             // A lone tab that belongs to a group opens the whole group.

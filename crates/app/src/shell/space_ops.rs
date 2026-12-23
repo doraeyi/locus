@@ -39,6 +39,7 @@ impl Locus {
             focused: 0,
             view: SidebarView::Tabs,
             folder: None,
+            seen_front: None,
         });
         n
     }

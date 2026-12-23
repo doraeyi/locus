@@ -34,9 +34,6 @@ impl Locus {
             );
             return;
         }
-        // The new tab must be seen in the list.
-        self.folded_tab_groups
-            .remove(conn.as_deref().unwrap_or_default());
         let data = self.blank_tab(conn, cx);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
@@ -167,14 +164,19 @@ impl Locus {
         cx.notify();
     }
 
+    /// Next / previous tab as listed. Tabs folded away are passed over.
     pub(crate) fn cycle_tab(&mut self, d: isize, window: &mut Window, cx: &mut Context<Self>) {
-        let order: Vec<String> = self
-            .space()
-            .ordered(cx)
-            .iter()
-            .map(|t| t.read(cx).id.clone())
-            .collect();
         let cur = self.space().focused_tab_id();
+        let folds = self.sidebar == SidebarMode::Full;
+        let order: Vec<String> = self
+            .listed_tabs(cx)
+            .into_iter()
+            .map(|(g, t)| (g, t.read(cx).id.clone()))
+            .filter(|(g, id)| {
+                !folds || *id == cur || g.as_ref().is_none_or(|g| self.tab_group_open(g))
+            })
+            .map(|(_, id)| id)
+            .collect();
         let i = order.iter().position(|x| x == &cur).unwrap_or(0) as isize;
         let n = order.len() as isize;
         let next = order[((i + d) % n + n) as usize % n as usize].clone();
@@ -188,11 +190,13 @@ impl Locus {
         };
         // Cancel first; dropping the tab then drops its query handle.
         tab.update(cx, |t, cx| t.cancel(cx));
-        let order: Vec<String> = self.spaces[si]
-            .ordered(cx)
-            .iter()
-            .map(|t| t.read(cx).id.clone())
-            .collect();
+        let listed = |this: &Self, cx: &App| -> Vec<String> {
+            this.listed_tabs(cx)
+                .iter()
+                .map(|(_, t)| t.read(cx).id.clone())
+                .collect()
+        };
+        let order = listed(self, cx);
         let pos = order.iter().position(|x| x == id).unwrap_or(0);
         self.spaces[si].tabs.retain(|t| t.read(cx).id != id);
         self.tab_subs.retain(|(t, _)| t != id);
@@ -202,11 +206,7 @@ impl Locus {
             let t = self.make_tab(&data, window, cx);
             self.spaces[si].tabs.push(t);
         }
-        let remaining: Vec<String> = self.spaces[si]
-            .ordered(cx)
-            .iter()
-            .map(|t| t.read(cx).id.clone())
-            .collect();
+        let remaining = listed(self, cx);
         // Closing a pane's tab takes it out of its group first.
         self.spaces[si].remove_from_group(id);
         // Panes that showed it: close the pane if there are others, else show a neighbour.
