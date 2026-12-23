@@ -6,6 +6,9 @@ use crate::ui::{input, motion};
 // Width of the dragged-tab ghost (matches the default sidebar row).
 const W_TAB_GHOST: f32 = 232.0;
 
+/// Left edge of the line beside the panes of a split: under the middle of the row's icon.
+const SPLIT_LINE_X: f32 = scale::S4 + 6.;
+
 /// Dragged tab row (reorder in the list).
 #[derive(Clone)]
 pub(crate) struct TabDrag {
@@ -182,7 +185,8 @@ impl Locus {
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
         let row_el = row
-            .when(conn.is_some(), |r| r.child(edge_bar(marker)))
+            // Grouped, one line runs beside all tabs of the connection instead.
+            .when(conn.is_some() && !grouped, |r| r.child(edge_bar(marker)))
             .child(
                 h_flex()
                     .flex_1()
@@ -528,6 +532,16 @@ impl Locus {
         let col = s.accent(cx);
         let me = cx.entity().downgrade();
         let mut rows = v_flex().mb(px(1.)).child(header);
+        let mut inside = v_flex().relative().child(
+            // Ties the panes to the row above, from under its icon.
+            div()
+                .absolute()
+                .left(px(SPLIT_LINE_X))
+                .top_0()
+                .bottom(px(scale::S3))
+                .w(px(1.))
+                .bg(t.ln2),
+        );
         if open {
             for (ix, id) in panes.iter().enumerate() {
                 let Some(tab) = s.tab(id, cx) else { continue };
@@ -555,7 +569,7 @@ impl Locus {
                 };
                 let (to, to2) = (to.clone(), to.clone());
                 let (i1, i2, i3, i4) = (id.clone(), id.clone(), id.clone(), id.clone());
-                rows = rows.child(
+                inside = inside.child(
                     h_flex()
                         .id(("seg", ix))
                         .relative()
@@ -579,7 +593,8 @@ impl Locus {
                             d.child(
                                 div()
                                     .absolute()
-                                    .left(px(18.))
+                                    // On the line, which is 1 px wide.
+                                    .left(px(SPLIT_LINE_X - 1.))
                                     .top(px(8.))
                                     .w(px(3.))
                                     .h(px(10.))
@@ -633,6 +648,7 @@ impl Locus {
                         .context_menu(self.tab_context_menu(&i4, me.clone(), cx)),
                 );
             }
+            rows = rows.child(inside);
         }
         rows.into_any_element()
     }
@@ -683,7 +699,7 @@ fn drop_line(to: Option<String>) -> Div {
         })
 }
 
-/// Coloured bar in the margin left of a sidebar row.
+/// Coloured bar in the margin left of a sidebar row, or of all rows of a connection group.
 pub(crate) fn edge_bar(color: Hsla) -> Div {
     div()
         .absolute()

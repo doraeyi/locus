@@ -404,7 +404,16 @@ impl Locus {
                 let n = mine.iter().map(|(_, n, _)| n).sum();
                 tabs = tabs.child(self.render_tab_group_head(gi, key, n, cx));
                 if self.tab_group_open(key) {
-                    tabs = tabs.children(mine.into_iter().map(|(.., el)| el));
+                    let known = self.conns.iter().any(|c| c.id == *key);
+                    tabs = tabs.child(
+                        v_flex()
+                            .flex_none()
+                            .relative()
+                            .children(mine.into_iter().map(|(.., el)| el))
+                            .when(known, |d| {
+                                d.child(crate::shell::tab_list::edge_bar(self.conn_color(key, cx)))
+                            }),
+                    );
                 }
             }
         } else {
