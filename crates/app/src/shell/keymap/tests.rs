@@ -47,6 +47,7 @@ fn old_shortcut(k: &Keystroke) -> Option<Shortcut> {
         ("\\", true, false, false) => Shortcut::SplitRight,
         ("\\" | "|", true, true, false) => Shortcut::SplitDown,
         ("w", true, true, false) => Shortcut::ClosePane,
+        ("f4", false, false, false) => Shortcut::OpenObject,
         ("f6", false, false, false) => Shortcut::NextPane,
         ("pagedown", true, false, false) => Shortcut::NextSpace,
         ("pageup", true, false, false) => Shortcut::PrevSpace,

@@ -35,6 +35,7 @@ pub use catalog::{
     SchemaColumns, SchemaObject, read_schema_columns,
 };
 pub mod dictionary;
+pub mod locate;
 pub mod routine;
 pub use error::{DbError, ErrorKind};
 pub use stream::{Canceller, EventSink, QueryControl, QueryHandle, SinkClosed, channel, finished};

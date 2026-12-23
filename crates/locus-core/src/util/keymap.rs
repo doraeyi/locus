@@ -61,6 +61,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("ctrl-shift-k up", "SplitUp"),
     ("ctrl-shift-k down", "SplitDown"),
     ("ctrl-shift-w", "ClosePane"),
+    // Toad's key for the same thing.
+    ("f4", "OpenObject"),
     ("f6", "NextPane"),
     ("shift-f6", "PrevPane"),
     ("ctrl-pagedown", "NextSpace"),

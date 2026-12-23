@@ -10,7 +10,8 @@
 //! environment as `oracle_live.rs`.
 mod common;
 use common::*;
-use db_core::dictionary::Row;
+use db_core::dictionary::{Fetch, Row};
+use db_core::locate;
 use db_core::routine::{self, Part};
 use db_core::{Cell, ConnectOptions, DbObjectKind, Driver, Outcome, Param, QueryEvent, TlsMode};
 use db_sidecar_client::SidecarDriver;
@@ -69,6 +70,18 @@ async fn rows(d: &SidecarDriver, sql: &str, params: Vec<Param>) -> Vec<Row> {
     out
 }
 
+/// Statements on a connection of their own.
+fn fetch() -> Fetch {
+    std::sync::Arc::new(|s| {
+        Box::pin(async move {
+            let d = oracle().await;
+            let out = rows(&d, &s.sql, s.params).await;
+            d.shutdown().await;
+            Ok(out)
+        })
+    })
+}
+
 /// Runs DDL; `Err(message)` on failure.
 async fn ddl(d: &SidecarDriver, sql: &str) -> Result<(), String> {
     let mut h = d.query(sql.into(), opts());
@@ -119,6 +132,23 @@ async fn oracle_package_compile_errors_and_cleanup() {
             let status = rows(&d, &st.sql, st.params).await;
             assert_eq!(status.len(), 2, "{status:?}");
             assert!(status.iter().all(|r| r[1].as_deref() == Some("VALID")), "{status:?}");
+
+            // F4 on the package, on one of its functions, with its owner, through a public synonym.
+            for (sql, want) in [
+                ("wb_test_pkg", Some((owner.as_str(), NAME))),
+                ("wb_test_pkg.two", Some((owner.as_str(), NAME))),
+                (&format!("{owner}.wb_test_pkg.two"), Some((owner.as_str(), NAME))),
+                ("dbms_output.put_line", Some(("SYS", "DBMS_OUTPUT"))),
+                ("wb_test_no_such_pkg", None),
+            ] {
+                let found = locate::oracle(fetch(), locate::name_at(sql, 0).unwrap()).await.unwrap();
+                let want = want.map(|(schema, name)| locate::Located {
+                    schema: schema.into(),
+                    kind: DbObjectKind::Package,
+                    name: name.into(),
+                });
+                assert_eq!(found, want, "{sql}");
+            }
 
             // Source read back as an editable statement.
             let s = routine::oracle_source_stmt(&owner, DbObjectKind::Package, NAME, Part::Body).unwrap();

@@ -70,6 +70,11 @@ pub fn show_once(key: &'static str, text: impl Into<String>, cx: &mut App) {
 }
 
 impl ToastHost {
+    /// The text of the newest toast on screen.
+    pub fn newest(&self) -> Option<&str> {
+        self.items.last().map(|t| t.text.as_str())
+    }
+
     fn push(&mut self, text: String, cx: &mut Context<Self>) {
         let id = self.next;
         self.next += 1;

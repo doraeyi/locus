@@ -77,6 +77,8 @@ pub(crate) enum Shortcut {
     GitRefresh,
     /// F2 in the schema tree / palette: rename the selected table or view.
     RenameObject,
+    /// F4: opens the object whose name the editor's cursor is on (Oracle).
+    OpenObject,
 }
 
 impl Locus {
@@ -156,6 +158,7 @@ impl Locus {
                     | Shortcut::SaveAs
                     | Shortcut::Export
                     | Shortcut::SaveQuery
+                    | Shortcut::OpenObject
             )
         {
             return false;
@@ -303,6 +306,7 @@ impl Locus {
             | Shortcut::GitFetch
             | Shortcut::GitSwitchBranch
             | Shortcut::GitRefresh => self.git_command(s, window, cx),
+            Shortcut::OpenObject => self.open_object_at_cursor(window, cx),
             Shortcut::RenameObject => return self.rename_selected(false, window, cx),
         }
         cx.notify();

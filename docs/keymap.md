@@ -57,6 +57,10 @@ turns its name into a text field with the whole name selected: Enter renames, Es
 field cancels, an empty or unchanged name does nothing. "Rename…" in the table's right-click menu
 and the palette command do the same. The statement goes through the Production gate like any DDL.
 
+On an Oracle connection, F4 (`locus::OpenObject`) opens the object whose name the editor's
+cursor is on: the source of a package, procedure, function, trigger or type, the structure of a
+table, the DDL of a view or sequence. `package.procedure` opens the package; synonyms are followed.
+
 In a relationship diagram, Ctrl+F (`locus::Find`) opens the table search:
 typing filters the cards, Enter flies to the next hit, selects it and pulses
 its border once; Esc closes the search.
@@ -101,6 +105,7 @@ Generated from the action list
 | `locus::SplitLeft` | `ctrl-shift-k left` | `Workspace` |
 | `locus::SplitUp` | `ctrl-shift-k up` | `Workspace` |
 | `locus::ClosePane` | `ctrl-shift-w` | `Workspace` |
+| `locus::OpenObject` | `f4` | `Workspace` |
 | `locus::NextPane` | `f6` | `Workspace` |
 | `locus::PrevPane` | `shift-f6` | `Workspace` |
 | `locus::NextSpace` | `ctrl-pagedown` | `Workspace` |

@@ -16,6 +16,7 @@ use locus_core::query::types::{Dialect, Row, Stmt};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+mod locate;
 mod mysql_save;
 mod ops;
 mod parts;

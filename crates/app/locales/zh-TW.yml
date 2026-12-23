@@ -1733,6 +1733,12 @@ git:
   unstage: 取消暫存
   unstage_all: 全部取消暫存
 
+locate:
+  act: "開啟游標處的物件（Oracle）"
+  no_name: "請先把游標放在物件名稱上。"
+  oracle_only: "目前只有 Oracle 連線能用這個方式開啟物件。"
+  not_found: "找不到 %{name}，或這個帳號沒有權限查看。"
+  error: "無法查詢 %{name}：%{msg}"
 rename:
   menu: "重新命名…"
   act: "重新命名選取的資料表或檢視表"

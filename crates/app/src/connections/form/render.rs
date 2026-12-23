@@ -1,8 +1,11 @@
 use super::*;
 use crate::ui::input;
 
+/// What a dialog leaves free above and below itself, with its border.
+const DIALOG_ROOM: f32 = 48.;
+
 impl Render for ConnForm {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
         let title = if self.is_edit() {
             t!("conn.edit_title")
@@ -39,8 +42,18 @@ impl Render for ConnForm {
         v_flex()
             .id("conn-form")
             .w_full()
+            // In a low window only the fields scroll: the title and the buttons stay.
+            .max_h((window.viewport_size().height - px(DIALOG_ROOM)).max(px(200.)))
             .child(header)
-            .child(h_flex().items_stretch().w_full().child(left).child(right))
+            .child(
+                h_flex()
+                    .items_stretch()
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .child(left)
+                    .child(right),
+            )
             .child(footer)
             .test_support()
             .into_any_element()
@@ -278,7 +291,15 @@ impl ConnForm {
             .gap(px(14.))
             .child(url)
             .child(tabs)
-            .child(div().id("conn-page").min_h(px(330.)).child(page))
+            .child(
+                div()
+                    .id("conn-page")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(div().min_h(px(330.)).child(page))
+                    .test_support(),
+            )
             .children(error)
             .children(test)
             .children(trust)

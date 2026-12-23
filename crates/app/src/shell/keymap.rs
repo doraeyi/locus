@@ -128,6 +128,7 @@ commands!(
     GitSwitchBranch,
     GitRefresh,
     RenameObject,
+    OpenObject,
 );
 
 fn space_action(i: usize) -> Box<dyn Action> {
