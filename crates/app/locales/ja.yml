@@ -1734,6 +1734,12 @@ git:
   unstage: ステージ解除
   unstage_all: すべてステージ解除
 
+locate:
+  act: "カーソル位置のオブジェクトを開く（Oracle）"
+  no_name: "先にオブジェクト名の上にカーソルを置いてください。"
+  oracle_only: "この方法でオブジェクトを開けるのは、現在 Oracle 接続だけです。"
+  not_found: "%{name} が見つからないか、このアカウントに参照権限がありません。"
+  error: "%{name} を検索できませんでした：%{msg}"
 rename:
   menu: "名前を変更…"
   act: "選択したテーブルまたはビューの名前を変更"

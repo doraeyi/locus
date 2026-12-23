@@ -71,6 +71,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::GitSwitchBranch, "git.act_branch"),
     (Shortcut::GitRefresh, "git.act_refresh"),
     (Shortcut::RenameObject, "rename.act"),
+    (Shortcut::OpenObject, "locate.act"),
 ];
 
 /// What Enter does with an entry.

@@ -1734,6 +1734,12 @@ git:
   unstage: Unstage
   unstage_all: Unstage all
 
+locate:
+  act: "Open the object under the cursor (Oracle)"
+  no_name: "Put the cursor on an object name first."
+  oracle_only: "Opening an object by its name works on Oracle connections only for now."
+  not_found: "No object named %{name} that this account can see."
+  error: "Could not look up %{name}: %{msg}"
 rename:
   menu: "Rename…"
   act: "Rename the selected table or view"

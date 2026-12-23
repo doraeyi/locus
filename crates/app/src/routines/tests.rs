@@ -4,11 +4,11 @@ use super::mysql_save::{Failed, Kept};
 use super::ops::failure_text;
 use super::{Opened, Source, SourceRef, badge_colors};
 use crate::query::tab::QueryTab;
-use crate::shell::Locus;
 use crate::shell::ui_inspect::{
     assert_clean, assert_inset, assert_v_centers_aligned, bounds, dump_to_file, text_bounds,
 };
 use crate::shell::ui_tests::{frame, in_window, locus, sqlite};
+use crate::shell::{Locus, Pool};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, Entity, Hsla, Rgba, TestAppContext};
 use locus_core::connection::db::{
@@ -563,4 +563,119 @@ fn status_badge_is_readable_in_both_themes(cx: &mut TestAppContext) {
             }
         });
     }
+}
+
+// ---- F4 ----------------------------------------------------------------------------
+
+/// Types `text` (`|` = the cursor) in a query tab of `conn`, presses F4 and waits for
+/// a tab (`Ok`) or a toast (`Err`).
+fn press_f4(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    view: &Entity<Locus>,
+    text: &str,
+    wait: Duration,
+) -> Result<(), String> {
+    let cursor = text.find('|').unwrap();
+    let text = text.replacen('|', "", 1);
+    let before = in_window(cx, window, |w, cx| {
+        view.update(cx, |l, cx| {
+            let mut d = l.blank_tab(Some("o1".into()), cx);
+            d.sql = text;
+            let tab = l.make_tab(&d, w, cx);
+            l.space_mut().add_tab(tab.clone(), cx);
+            l.space_mut().show_alone(&d.id, cx);
+            let state = tab.read(cx).editor.read(cx).state.clone();
+            state.update(cx, |s, cx| {
+                s.set_selected_range(cursor..cursor, cx);
+                s.focus(w, cx);
+            });
+            l.space().tabs.len()
+        })
+    });
+    frame(cx, window);
+    cx.simulate_keystrokes(window, "f4");
+    let end = std::time::Instant::now() + wait;
+    loop {
+        cx.run_until_parked();
+        if view.read_with(cx, |l, _| l.space().tabs.len()) > before {
+            frame(cx, window);
+            return Ok(());
+        }
+        let said = view.read_with(cx, |l, cx| l.toasts.read(cx).newest().map(String::from));
+        if let Some(said) = said {
+            return Err(said);
+        }
+        assert!(std::time::Instant::now() < end, "nothing happened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[gpui_kit::test]
+fn f4_without_a_name_or_on_another_engine_opens_nothing(cx: &mut TestAppContext) {
+    for (kind, text, says) in [
+        (DbKind::Oracle, "SELECT 1 + | 2", "locate.no_name"),
+        (DbKind::Postgres, "emp_pkg|", "locate.oracle_only"),
+    ] {
+        let mut conn = oracle();
+        conn.kind = kind;
+        let (window, view) = locus(cx, 1300., vec![conn], &["o1"], Some("o1"));
+        cx.update(|cx| cx.bind_keys(crate::shell::keymap::defaults(cx)));
+        let said = press_f4(cx, window, &view, text, Duration::from_secs(1));
+        assert_eq!(said, Err(rust_i18n::t!(says).into_owned()), "{text}");
+    }
+}
+
+/// `ORACLE_TEST_HOST` / `_PORT` / `_SERVICE` / `_USER` / `_PASSWORD`; skipped without them.
+/// Reads only what every server has.
+#[gpui_kit::test]
+fn f4_opens_the_object_under_the_cursor(cx: &mut TestAppContext) {
+    let env = |n: &str| std::env::var(format!("ORACLE_TEST_{n}")).ok();
+    let (Some(host), Some(password)) = (env("HOST"), env("PASSWORD")) else {
+        return;
+    };
+    let mut conn = oracle();
+    conn.host = host;
+    conn.port = env("PORT").unwrap().parse().unwrap();
+    conn.user = env("USER").unwrap();
+    conn.database = env("SERVICE");
+    conn.tls = locus_core::connection::store::Tls::Disabled;
+    cx.executor().allow_parking();
+    let (window, view) = locus(cx, 1300., vec![conn.clone()], &["o1"], Some("o1"));
+    cx.update(|cx| cx.bind_keys(crate::shell::keymap::defaults(cx)));
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    view.update(cx, |l, _| {
+        l.pool = Pool::new(rt.handle().clone());
+        l.store.set_password(&conn, Some(&password)).unwrap()
+    });
+    // Not connected yet: F4 connects. The public synonym leads to the package of SYS.
+    let long = Duration::from_secs(20);
+    let text = "BEGIN\n  dbms_output.put_|line('x');\nEND;";
+    assert_eq!(press_f4(cx, window, &view, text, long), Ok(()));
+    view.read_with(cx, |l, cx| {
+        let tab = l.active_tab(cx).read(cx);
+        let r = &tab.routine.as_ref().expect("a Source tab").r;
+        assert_eq!(
+            (r.schema.as_str(), r.kind, r.name.as_str()),
+            ("SYS", DbObjectKind::Package, "DBMS_OUTPUT")
+        );
+        let source = tab.editor_text(cx).to_lowercase();
+        assert!(source.contains("procedure put_line"), "{source}");
+    });
+    // A table opens its structure.
+    assert_eq!(
+        press_f4(cx, window, &view, "SELECT * FROM dual|", long),
+        Ok(())
+    );
+    view.read_with(cx, |l, cx| {
+        let tab = l.active_tab(cx).read(cx);
+        let r = &tab.structure.as_ref().expect("a structure tab").r;
+        assert_eq!((r.schema.as_str(), r.table.as_str()), ("SYS", "DUAL"));
+    });
+    let said = press_f4(cx, window, &view, "no_such_pkg_here|", long);
+    assert!(said.is_err_and(|s| s.contains("NO_SUCH_PKG_HERE")));
 }

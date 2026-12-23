@@ -262,27 +262,10 @@ impl Locus {
         let ro = self.pool.ro_flag(&id);
         let rt = self.pool.rt().clone();
         cx.spawn(async move |this, cx| {
-            let res = {
-                let mut g = slot.lock().await;
-                if g.is_some() {
-                    Ok(())
-                } else {
-                    match locus_core::connection::driver::DriverHandle::connect(
-                        &rt, &conn, password, ro,
-                    )
-                    .await
-                    {
-                        Ok(d) => {
-                            *g = Some(Arc::new(d));
-                            Ok(())
-                        }
-                        Err(e) => Err(e),
-                    }
-                }
-            };
+            let res = open_slot(&slot, &rt, &conn, password, ro).await;
             let _ = this.update(cx, |this, cx| {
                 match res {
-                    Ok(()) => this.sync_objects(cx),
+                    Ok(_) => this.sync_objects(cx),
                     Err(e) => {
                         let msg = format!(
                             "{}: {}",
@@ -486,6 +469,25 @@ impl Locus {
 /// Ids of the connections the active Space already lists.
 fn this_space_conns(wb: &Locus) -> Vec<String> {
     wb.spaces[wb.active_space].connections.clone()
+}
+
+/// The open driver of `slot`; connects first when there is none.
+pub(crate) async fn open_slot(
+    slot: &locus_core::connection::pool::Slot,
+    rt: &tokio::runtime::Handle,
+    conn: &SavedConnection,
+    password: String,
+    ro: Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Arc<locus_core::connection::driver::DriverHandle>, locus_core::connection::db::DbError>
+{
+    let mut open = slot.lock().await;
+    if let Some(d) = open.as_ref() {
+        return Ok(d.clone());
+    }
+    let d = locus_core::connection::driver::DriverHandle::connect(rt, conn, password, ro).await?;
+    let d = Arc::new(d);
+    *open = Some(d.clone());
+    Ok(d)
 }
 
 #[cfg(test)]

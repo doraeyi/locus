@@ -1735,6 +1735,12 @@ git:
   unstage: 取消暂存
   unstage_all: 全部取消暂存
 
+locate:
+  act: "打开光标处的对象（Oracle）"
+  no_name: "请先把光标放在对象名称上。"
+  oracle_only: "目前只有 Oracle 连接能用这种方式打开对象。"
+  not_found: "找不到 %{name}，或此账号没有权限查看。"
+  error: "无法查询 %{name}：%{msg}"
 rename:
   menu: "重命名…"
   act: "重命名选中的数据表或视图"
