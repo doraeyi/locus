@@ -275,3 +275,211 @@ fn printed_text_is_kept_per_statement_and_capped() {
     }
     assert!(long.notices_dropped > 400 && long.all_notices().len() < 17 << 20);
 }
+
+/// Runs `sql` in the active tab on a real server and waits for its end.
+fn run_real(
+    cx: &mut TestAppContext,
+    h: AnyWindowHandle,
+    tab: &Entity<QueryTab>,
+    conn: &SavedConnection,
+    slot: &Slot,
+    rt: &tokio::runtime::Handle,
+    password: &str,
+    sql: &str,
+) -> Phase {
+    in_window(cx, h, |window, cx| {
+        tab.update(cx, |t, cx| {
+            t.run_sql(
+                sql.to_string(),
+                split_statements(sql)
+                    .into_iter()
+                    .map(|r| sql[r].to_string())
+                    .collect(),
+                conn.clone(),
+                Ok(password.to_string()),
+                slot.clone(),
+                Default::default(),
+                rt.clone(),
+                window,
+                cx,
+            )
+        })
+    });
+    wait_real(cx, h, tab)
+}
+
+/// Until the run ended or paused at the end of a page.
+fn wait_real(cx: &mut TestAppContext, h: AnyWindowHandle, tab: &Entity<QueryTab>) -> Phase {
+    let phase = |cx: &mut TestAppContext| cx.update(|cx| tab.read(cx).status.read(cx).phase);
+    for _ in 0..1000 {
+        cx.run_until_parked();
+        if phase(cx) == Phase::Paused || !cx.update(|cx| tab.read(cx).busy(cx)) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    frame(cx, h);
+    phase(cx)
+}
+
+/// An Auto-commit tab whose scripts bring their own `BEGIN`. `fails`: a statement the
+/// server refuses.
+fn own_transactions(
+    cx: &mut TestAppContext,
+    conn: SavedConnection,
+    password: &str,
+    table: &str,
+    fails: &str,
+) {
+    let begin = match conn.kind {
+        DbKind::SqlServer => "BEGIN TRANSACTION",
+        _ => "BEGIN",
+    };
+    cx.executor().allow_parking();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let (h, view) = locus(cx, 1300., vec![conn.clone()], &["d1"], Some("d1"));
+    let tab = cx.update(|cx| view.read(cx).active_tab(cx));
+    let slot: Slot = Arc::new(tokio::sync::Mutex::new(None));
+    let run = |cx: &mut TestAppContext, sql: &str| {
+        let phase = run_real(cx, h, &tab, &conn, &slot, rt.handle(), password, sql);
+        let state = cx.update(|cx| {
+            let t = tab.read(cx);
+            (t.tx.manual(), t.tx.open, t.txn.session.is_some())
+        });
+        (phase, state)
+    };
+    let auto = (false, false, false);
+    let open = (true, true, true);
+    assert_eq!(
+        run(cx, &format!("CREATE TABLE {table} (a int)")),
+        (Phase::Done, auto)
+    );
+    // A whole transaction: back to Auto-commit after it.
+    let whole = format!("{begin}; INSERT INTO {table} VALUES (1); COMMIT");
+    assert_eq!(run(cx, &whole), (Phase::Done, auto));
+    // One statement at a time: BEGIN keeps its transaction for the next runs.
+    assert_eq!(run(cx, begin), (Phase::Done, open));
+    assert_eq!(
+        run(cx, &format!("INSERT INTO {table} VALUES (2)")),
+        (Phase::Done, open)
+    );
+    assert_eq!(run(cx, "ROLLBACK"), (Phase::Done, auto));
+    // It fails in the middle: PostgreSQL's is rolled back, elsewhere the user decides.
+    let bad = format!("{begin}; INSERT INTO {table} VALUES (3); {fails}; COMMIT");
+    let pg = conn.kind == DbKind::Postgres;
+    assert_eq!(run(cx, &bad), (Phase::Failed, if pg { auto } else { open }));
+    if !pg {
+        assert_eq!(run(cx, "ROLLBACK"), (Phase::Done, auto));
+    }
+    // The next query works, and sees only what was committed.
+    assert_eq!(
+        run(cx, &format!("SELECT a FROM {table}")),
+        (Phase::Done, auto)
+    );
+    assert_eq!(cx.update(|cx| tab.read(cx).out.rows_total), 1);
+    // SQL Server goes on after such an error: the COMMIT ran, the tab must not say otherwise.
+    if conn.kind == DbKind::SqlServer {
+        let on = format!("{begin}; DELETE FROM {table} WHERE a = 9; SELECT 1/0; COMMIT");
+        assert_eq!(run(cx, &on).0, Phase::Failed);
+        for _ in 0..500 {
+            cx.run_until_parked();
+            if !cx.update(|cx| tab.read(cx).tx.manual()) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cx.update(|cx| {
+            let t = &tab.read(cx).tx;
+            assert!(!t.manual() && t.ended.is_none());
+        });
+    }
+    // A SELECT is left at its first page inside the transaction: Commit still commits.
+    if pg {
+        let insert = format!("{begin}; INSERT INTO {table} VALUES (4)");
+        assert_eq!(run(cx, &insert), (Phase::Done, open));
+        cx.update(|cx| tab.update(cx, |t, _| t.limit = Some(10)));
+        let rows = "SELECT generate_series(1, 300000)";
+        let phase = run_real(cx, h, &tab, &conn, &slot, rt.handle(), password, rows);
+        assert_eq!(phase, Phase::Paused);
+        tab.update(cx, |t, cx| t.cancel(cx));
+        assert_eq!(wait_real(cx, h, &tab), Phase::Done);
+        let commit = tab.update(cx, |t, cx| t.end_tx(true, cx));
+        let done = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let d2 = done.clone();
+        cx.spawn(async move |_| *d2.borrow_mut() = Some(commit.await))
+            .detach();
+        for _ in 0..500 {
+            cx.run_until_parked();
+            if done.borrow().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(*done.borrow(), Some(Ok(())));
+        assert!(!cx.update(|cx| tab.read(cx).tx.manual()));
+        let all = format!("SELECT a FROM {table}");
+        run_real(cx, h, &tab, &conn, &slot, rt.handle(), password, &all);
+        assert_eq!(cx.update(|cx| tab.read(cx).out.rows_total), 2);
+    }
+    let drop = format!("DROP TABLE {table}");
+    let phase = run_real(cx, h, &tab, &conn, &slot, rt.handle(), password, &drop);
+    assert_eq!(phase, Phase::Done);
+}
+
+#[gpui_kit::test]
+fn a_script_with_its_own_transaction_on_sqlite(cx: &mut TestAppContext) {
+    let file = std::env::temp_dir().join(format!("locus-own-tx-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    locus_core::connection::driver::create_sqlite_file(&file).unwrap();
+    let mut conn = locus_core::connection::store::sqlite_connection(&file.display().to_string());
+    conn.id = "d1".into();
+    own_transactions(cx, conn, "", "t", "INSERT INTO no_such_table VALUES (1)");
+    let _ = std::fs::remove_file(&file);
+}
+
+/// A server of `<prefix>_TEST_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_DB`; the test is
+/// skipped without them.
+fn own_transactions_on(cx: &mut TestAppContext, kind: DbKind, prefix: &str, fails: &str) {
+    let env = |n: &str| std::env::var(format!("{prefix}_TEST_{n}")).ok();
+    let (Some(host), Some(port), Some(password)) = (env("HOST"), env("PORT"), env("PASSWORD"))
+    else {
+        return;
+    };
+    let mut conn = sqlite("d1", "demo", Env::Dev);
+    conn.kind = kind;
+    conn.host = host;
+    conn.port = port.parse().unwrap();
+    conn.user = env("USER").unwrap_or_default();
+    conn.database = env("DB");
+    conn.tls = match kind {
+        DbKind::SqlServer => locus_core::connection::store::Tls::Unverified,
+        _ => locus_core::connection::store::Tls::Disabled,
+    };
+    let table = format!("locus_own_tx_{}", std::process::id());
+    own_transactions(cx, conn, &password, &table, fails);
+}
+
+/// Here a failed statement aborts the transaction.
+#[gpui_kit::test]
+fn a_script_with_its_own_transaction_on_postgres(cx: &mut TestAppContext) {
+    own_transactions_on(cx, DbKind::Postgres, "PG", "SELECT 1/0");
+}
+
+#[gpui_kit::test]
+fn a_script_with_its_own_transaction_on_mysql(cx: &mut TestAppContext) {
+    own_transactions_on(cx, DbKind::Mysql, "MYSQL", "SELECT * FROM no_such_table");
+}
+
+#[gpui_kit::test]
+fn a_script_with_its_own_transaction_on_sql_server(cx: &mut TestAppContext) {
+    own_transactions_on(
+        cx,
+        DbKind::SqlServer,
+        "MSSQL",
+        "SELECT * FROM no_such_table",
+    );
+}

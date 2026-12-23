@@ -21,6 +21,7 @@
 mod catalog;
 mod split;
 
+use db_core::classify::{StatementKind, TxStep, classify, tx_step};
 use db_core::{
     Batch, BatchBuilder, ColumnMeta, ColumnOrigin, ConnectOptions, DEFAULT_WINDOW, DbError, Driver,
     ErrorKind, Outcome, Param, QueryControl, QueryEvent, QueryHandle, QueryOptions, TlsMode,
@@ -33,7 +34,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
@@ -85,7 +86,16 @@ pub(crate) struct PgConn {
     pid: u32,
     cancel: CancelToken,
     notices: Arc<Notices>,
+    /// A statement opened a transaction (`BEGIN`) and none ended it yet.
+    in_tx: AtomicBool,
+    /// [`READ_SAVEPOINT`] is set for the SELECT that runs now.
+    held: AtomicBool,
 }
+
+/// Set before a SELECT inside a pinned session's transaction. Stopping the SELECT (paging,
+/// the row cap, Cancel) makes PostgreSQL abort the whole transaction; going back to this
+/// savepoint keeps it. Nothing is undone that way: a SELECT changes nothing.
+const READ_SAVEPOINT: &str = "locus_read";
 
 /// What the server said on one connection (`RAISE NOTICE`, warnings) and no statement has
 /// taken yet. The connection task puts a notice here before it hands on what follows it, so
@@ -125,6 +135,20 @@ fn notice_text(n: &tokio_postgres::error::DbError) -> String {
 impl PgConn {
     fn usable(&self) -> bool {
         !self.client.is_closed()
+    }
+
+    /// Runs a statement of our own; what the server says about it is not the user's.
+    async fn quiet(&self, sql: &str) -> Result<(), tokio_postgres::Error> {
+        let res = self.client.simple_query(sql).await;
+        self.notices.take();
+        res.map(drop)
+    }
+
+    /// After a run on a pooled connection: ends a transaction the script left open. The next
+    /// query on the pool is somebody else's; in a failed transaction it could only fail
+    /// (25P02), in an open one its changes would never be committed.
+    async fn leave_tx(&self) -> bool {
+        !self.in_tx.swap(false, Ordering::SeqCst) || self.quiet("ROLLBACK").await.is_ok()
     }
 }
 
@@ -240,6 +264,8 @@ impl Inner {
             pid,
             cancel,
             notices,
+            in_tx: AtomicBool::new(false),
+            held: AtomicBool::new(false),
         })
     }
 
@@ -551,10 +577,22 @@ async fn run_query(
     {
         return Outcome::Cancelled;
     }
-    let (result, cancelled) = drive(inner, conn, &stmt, &opts, sink, ctl, stop_rx).await;
+    let hold = matches!(lease, Lease::Pinned(_));
+    let (result, cancelled) = drive(inner, conn, &stmt, &opts, sink, ctl, stop_rx, hold).await;
+    // Only now: a cancel request sent before could still hit this.
+    if conn.held.swap(false, Ordering::SeqCst)
+        && (cancelled || matches!(result, Err(StreamErr::Stopped)))
+    {
+        let _ = conn
+            .quiet(&format!(
+                "ROLLBACK TO SAVEPOINT {READ_SAVEPOINT}; RELEASE SAVEPOINT {READ_SAVEPOINT}"
+            ))
+            .await;
+    }
     // Hand the connection back before telling the consumer.
     if let Lease::Pooled(c, _) = &mut lease
         && let Some(c) = c.take()
+        && c.leave_tx().await
     {
         inner.release(c);
     }
@@ -577,6 +615,7 @@ async fn drive(
     sink: &db_core::EventSink,
     ctl: &Arc<Ctl>,
     mut stop_rx: watch::Receiver<bool>,
+    hold: bool,
 ) -> (Result<u64, StreamErr>, bool) {
     let token = conn.cancel.clone();
 
@@ -589,6 +628,7 @@ async fn drive(
         sink,
         ctl,
         work_stop,
+        hold,
     );
     tokio::pin!(work);
     let timer = async {
@@ -655,6 +695,7 @@ async fn send(
 }
 
 /// Reads every statement of the call in order. Returns the rows streamed.
+/// `hold`: stopping a SELECT must not cost the transaction it runs in ([`READ_SAVEPOINT`]).
 async fn stream(
     inner: &Arc<Inner>,
     conn: &PgConn,
@@ -663,6 +704,7 @@ async fn stream(
     sink: &db_core::EventSink,
     ctl: &Ctl,
     mut stop: watch::Receiver<bool>,
+    hold: bool,
 ) -> Result<u64, StreamErr> {
     if *stop.borrow() {
         return Err(StreamErr::Stopped);
@@ -671,8 +713,11 @@ async fn stream(
     match stmt {
         Stmt::Text(sql) => {
             for r in split::split(sql) {
-                total += one_statement(inner, conn, &sql[r], &[], batch_rows, sink, ctl, &mut stop)
-                    .await?;
+                let sql = &sql[r];
+                enter(conn, sql, hold).await?;
+                total +=
+                    one_statement(inner, conn, sql, &[], batch_rows, sink, ctl, &mut stop).await?;
+                leave(conn, sql).await?;
                 if *stop.borrow() {
                     return Err(StreamErr::Stopped);
                 }
@@ -680,11 +725,43 @@ async fn stream(
         }
         Stmt::Prepared(sql, params) => {
             let sql = split::bind_placeholders(sql);
+            enter(conn, &sql, hold).await?;
             total +=
                 one_statement(inner, conn, &sql, params, batch_rows, sink, ctl, &mut stop).await?;
+            leave(conn, &sql).await?;
         }
     }
     Ok(total)
+}
+
+/// Before a statement: notes that it opens a transaction, or guards the one a SELECT runs in.
+async fn enter(conn: &PgConn, sql: &str, hold: bool) -> Result<(), StreamErr> {
+    if tx_step(sql) == Some(TxStep::Opens) {
+        // Before it runs: a cancel that comes just after must not hide it.
+        conn.in_tx.store(true, Ordering::SeqCst);
+    } else if hold
+        && conn.in_tx.load(Ordering::SeqCst)
+        && classify(sql).kind == StatementKind::Select
+    {
+        // Fails only in a transaction that is aborted already: the SELECT then says so.
+        let set = conn.quiet(&format!("SAVEPOINT {READ_SAVEPOINT}")).await;
+        conn.held.store(set.is_ok(), Ordering::SeqCst);
+    }
+    Ok(())
+}
+
+/// After a statement that ran to its end.
+async fn leave(conn: &PgConn, sql: &str) -> Result<(), StreamErr> {
+    if tx_step(sql) == Some(TxStep::Ends) {
+        conn.in_tx.store(false, Ordering::SeqCst);
+    }
+    // While `held` is still set: a cancel that hits the RELEASE goes back to the savepoint.
+    if conn.held.load(Ordering::SeqCst) {
+        conn.quiet(&format!("RELEASE SAVEPOINT {READ_SAVEPOINT}"))
+            .await?;
+        conn.held.store(false, Ordering::SeqCst);
+    }
+    Ok(())
 }
 
 /// One row (or the end of a statement) from either protocol.

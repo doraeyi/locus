@@ -1132,6 +1132,8 @@ txn:
   note_lost: 连接中断，服务器已回滚进行中的事务。
   note_server_rollback: 服务器已回滚整个事务（例如死锁、SQL Server 无法转换的值，或 SQLite 中断的更改）。
   note_aborted: "PostgreSQL：有语句失败，事务已中止，只能回滚。"
+  note_script_rolled_back: 脚本执行失败，其事务已回滚。
+  note_left_open: 脚本的事务尚未结束，请在编辑器上方提交或回滚。
   note_statement_undone: 服务器只撤销了该语句，事务仍在进行中。
   note_ddl: DDL 已提交事务，下一个更改会开始新的事务。
   note_typed: 事务已由脚本中的 COMMIT / ROLLBACK 结束。

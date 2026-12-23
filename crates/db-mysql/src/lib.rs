@@ -18,6 +18,7 @@ mod catalog;
 mod errors;
 mod types;
 
+use db_core::classify::{TxStep, tx_step};
 use db_core::{
     Batch, BatchBuilder, ConnectOptions, DEFAULT_WINDOW, DbError, Driver, ErrorKind, Outcome,
     Param, QueryControl, QueryEvent, QueryHandle, QueryOptions, TlsMode, channel,
@@ -295,6 +296,16 @@ enum Stmt {
     Prepared(String, Vec<Value>),
 }
 
+impl Stmt {
+    /// One of the statements is `BEGIN` / `START TRANSACTION`.
+    fn opens_tx(&self) -> bool {
+        let (Stmt::Text(sql) | Stmt::Prepared(sql, _)) = self;
+        db_core::sql::split_statements(sql)
+            .into_iter()
+            .any(|r| tx_step(&sql[r]) == Some(TxStep::Opens))
+    }
+}
+
 /// Which connection a query runs on.
 #[derive(Clone)]
 enum Source {
@@ -512,9 +523,19 @@ async fn run_query(
     }
 
     let (result, killed) = drive(inner, conn, id, &stmt, &opts, sink, ctl, stop_rx).await;
-    // The connection is clean (or broken) here; hand it back before telling
-    // the consumer, so the next query can reuse it.
-    drop(lease);
+    // A script may stop between its BEGIN and COMMIT. The next query on the pool must not
+    // land in that transaction: its changes would never be committed.
+    let left = matches!(lease, Lease::Pooled(_)) && stmt.opens_tx();
+    let stuck = match lease.conn() {
+        Some(conn) if left => conn.query_drop("ROLLBACK").await.is_err(),
+        _ => false,
+    };
+    match lease {
+        Lease::Pooled(conn) if stuck => drop(conn.disconnect().await),
+        // The connection is clean (or broken) here; hand it back before telling
+        // the consumer, so the next query can reuse it.
+        lease => drop(lease),
+    }
     match result {
         Ok(rows) if !killed => Outcome::Done { rows },
         Ok(_) | Err(StreamErr::Stopped) => stop_outcome(ctl),

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -134,7 +135,13 @@ func isTLS(err error) bool {
 		errors.As(err, &hn) || errors.As(err, &ci) || errors.As(err, &al)
 }
 
-type session struct{ c *sql.Conn }
+type session struct {
+	c *sql.Conn
+	// tx: the text may have opened a transaction and not ended it.
+	tx bool
+}
+
+var opensTx = regexp.MustCompile(`(?i)\b(BEGIN|START\s+TRANSACTION)\b`)
 
 func (s *session) ID(ctx context.Context) (id uint64, err error) {
 	err = s.c.QueryRowContext(ctx, "SELECT CONNECTION_ID()").Scan(&id)
@@ -142,6 +149,7 @@ func (s *session) ID(ctx context.Context) (id uint64, err error) {
 }
 
 func (s *session) Query(ctx context.Context, q string, params []proto.Param) (backend.Rows, error) {
+	s.tx = s.tx || opensTx.MatchString(q)
 	if len(params) > 0 {
 		// One statement, values bound (never spliced into the text).
 		args := make([]any, len(params))
@@ -159,7 +167,9 @@ func (s *session) Query(ctx context.Context, q string, params []proto.Param) (ba
 }
 
 func (s *session) Close(discard bool) {
-	if discard {
+	// The next query on the pool must not land in a transaction this one left open:
+	// closing the connection rolls it back.
+	if discard || s.tx {
 		// Tell database/sql the connection is unusable so it is closed
 		// instead of going back to the pool.
 		_ = s.c.Raw(func(any) error { return driver.ErrBadConn })

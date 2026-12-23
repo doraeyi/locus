@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -189,7 +190,13 @@ func located(err error) error {
 // session is one pooled connection. Transactions are plain T-SQL
 // (BEGIN TRAN / COMMIT / ROLLBACK) on the pinned connection; database/sql
 // never sees them, so a cancelled statement cannot roll them back.
-type session struct{ c *sql.Conn }
+type session struct {
+	c *sql.Conn
+	// tx: the text may have opened a transaction and not ended it.
+	tx bool
+}
+
+var opensTx = regexp.MustCompile(`(?i)\bBEGIN\s+(DISTRIBUTED\s+)?TRAN(SACTION)?\b`)
 
 func (s *session) ID(ctx context.Context) (id uint64, err error) {
 	var n int64
@@ -198,6 +205,7 @@ func (s *session) ID(ctx context.Context) (id uint64, err error) {
 }
 
 func (s *session) Query(ctx context.Context, q string, params []proto.Param) (backend.Rows, error) {
+	s.tx = s.tx || opensTx.MatchString(q)
 	if len(params) > 0 {
 		// One statement, values bound (never spliced into the text).
 		args := make([]any, len(params))
@@ -215,7 +223,9 @@ func (s *session) Query(ctx context.Context, q string, params []proto.Param) (ba
 }
 
 func (s *session) Close(discard bool) {
-	if discard {
+	// A transaction left open would keep its locks until the pool uses the connection
+	// again: closing the connection rolls it back now.
+	if discard || s.tx {
 		_ = s.c.Raw(func(any) error { return driver.ErrBadConn })
 	}
 	_ = s.c.Close()

@@ -755,3 +755,27 @@ fn catalog_foreign_keys_group_multi_column_keys_in_key_order() {
     assert_eq!(keys[1].columns, ["x"]);
     assert_eq!(keys[1].ref_columns, ["a"]);
 }
+
+/// A script that stops between `BEGIN` and `COMMIT`, or never commits, must not hand its
+/// transaction to whatever runs next on the pool.
+#[test]
+fn a_transaction_left_open_never_reaches_the_pool() {
+    let driver = connect();
+    run_ok(&driver, "DROP TABLE IF EXISTS dbw_left_tx");
+    run_ok(&driver, "CREATE TABLE dbw_left_tx (a INT) ENGINE=InnoDB");
+    let insert = "BEGIN; INSERT INTO dbw_left_tx VALUES (1)";
+    run_ok(&driver, insert);
+    let count = "SELECT COUNT(*) FROM dbw_left_tx";
+    assert_eq!(text(&select(&driver, count), 0, 0, 0), "0", "left open");
+    let failing = format!("{insert}; SELECT * FROM dbw_no_such; COMMIT");
+    let got = collect(&mut driver.query(failing, QueryOptions::default()));
+    assert!(
+        matches!(got.outcome, Outcome::Failed(_)),
+        "{:?}",
+        got.outcome
+    );
+    assert_eq!(text(&select(&driver, count), 0, 0, 0), "0", "failed");
+    run_ok(&driver, &format!("{insert}; COMMIT"));
+    assert_eq!(text(&select(&driver, count), 0, 0, 0), "1", "committed");
+    run_ok(&driver, "DROP TABLE dbw_left_tx");
+}

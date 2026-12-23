@@ -65,6 +65,8 @@ impl QueryTab {
         });
         let limit = self.limit;
         let tx_classes = locus_core::query::txn::classify(&sql);
+        // An Auto-commit script with its own BEGIN runs on a session of the tab.
+        self.tx.adopt(&tx_classes);
         let tx_manual = self.tx.manual();
         let tx_begin = self.tx.needs_begin(&tx_classes);
         let tx_sess = self.txn.for_next_run(self.tx.open);
@@ -686,6 +688,7 @@ impl QueryTab {
         cx: &mut Context<Self>,
     ) {
         self.tx_after_run(&outcome, cx);
+        self.tx_settle();
         // The script ran to its end, but a unit in it is INVALID: the run counts as failed.
         let failed = match &outcome {
             Outcome::Failed(e) => Some(e.clone()),

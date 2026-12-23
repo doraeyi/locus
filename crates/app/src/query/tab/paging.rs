@@ -87,6 +87,7 @@ impl QueryTab {
         self.pg.pager_tx = None;
         self.pg.idle_task = None;
         let rows = self.out.rows_total;
+        self.tx_given_up();
         self.finish(Outcome::Done { rows }, window, cx);
     }
 

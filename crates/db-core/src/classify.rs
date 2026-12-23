@@ -44,6 +44,34 @@ pub fn classify(statement: &str) -> Classified {
     c
 }
 
+/// What a statement does to the session's transaction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TxStep {
+    /// `BEGIN`, `START TRANSACTION`.
+    Opens,
+    /// `COMMIT`, `ROLLBACK`, `END`, `ABORT`; not `ROLLBACK TO` a savepoint and not
+    /// `COMMIT AND CHAIN`, which leave one open.
+    Ends,
+}
+
+/// `None`: the statement neither opens nor ends a transaction.
+pub fn tx_step(statement: &str) -> Option<TxStep> {
+    let lx = lex(statement);
+    let t = &lx.toks;
+    if classify_toks(t).kind != StatementKind::Transaction {
+        return None;
+    }
+    match w(t, 0)? {
+        "BEGIN" | "START" => Some(TxStep::Opens),
+        "COMMIT" | "ROLLBACK" | "END" | "ABORT" => {
+            let word = |s: &str| t.iter().any(|x| matches!(x, T::Word(v) if v == s));
+            let stays = word("TO") || (word("CHAIN") && !word("NO"));
+            (!stays).then_some(TxStep::Ends)
+        }
+        _ => None,
+    }
+}
+
 /// Classifies every statement of a script, in order.
 ///
 /// Statements are split with [`split_statements`]. A `BEGIN .. END` block or
@@ -470,6 +498,14 @@ fn classify_toks(all: &[T]) -> Classified {
             }
         }
         "COMMIT" | "ROLLBACK" | "SAVEPOINT" | "RELEASE" | "ABORT" => {
+            result(kw, K::Transaction, false)
+        }
+        // PostgreSQL and SQLite: the same as COMMIT.
+        "END"
+            if t.len() == 1
+                || is_p(t, 1, b';')
+                || matches!(w(t, 1), Some("TRANSACTION" | "WORK" | "AND")) =>
+        {
             result(kw, K::Transaction, false)
         }
         "START" if w(t, 1) == Some("TRANSACTION") => result(kw, K::Transaction, false),
@@ -999,6 +1035,31 @@ mod tests {
             false,
         );
         check("DELETE FROM 表 -- 全部", K::Delete, true, true);
+    }
+
+    #[test]
+    fn transaction_steps() {
+        use TxStep::*;
+        for (sql, step) in [
+            ("BEGIN", Some(Opens)),
+            ("-- x\nbegin;", Some(Opens)),
+            ("BEGIN ISOLATION LEVEL SERIALIZABLE", Some(Opens)),
+            ("START TRANSACTION READ ONLY", Some(Opens)),
+            ("BEGIN TRAN", Some(Opens)),
+            ("BEGIN NULL; END;", None),
+            ("COMMIT", Some(Ends)),
+            ("END", Some(Ends)),
+            ("END TRANSACTION;", Some(Ends)),
+            ("ROLLBACK WORK", Some(Ends)),
+            ("ROLLBACK TO SAVEPOINT a", None),
+            ("ROLLBACK WORK TO a", None),
+            ("COMMIT AND CHAIN", None),
+            ("COMMIT AND NO CHAIN", Some(Ends)),
+            ("SAVEPOINT a", None),
+            ("SELECT 1", None),
+        ] {
+            assert_eq!(tx_step(sql), step, "{sql}");
+        }
     }
 
     #[test]

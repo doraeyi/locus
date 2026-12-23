@@ -9,6 +9,24 @@ use std::time::Instant;
 const LOG: locus_log::Logger = locus_log::scoped!("txn");
 
 impl QueryTab {
+    /// The paused statement is given up: what follows it in the script never runs.
+    pub(crate) fn tx_given_up(&mut self) {
+        let at = self.out.messages.len();
+        if let Some((_, classes)) = &mut self.txn.run {
+            classes.truncate(at + 1);
+        }
+    }
+
+    /// Back to Auto-commit once the transaction a script brought itself has ended.
+    /// Dropping the session closes its connection.
+    pub(crate) fn tx_settle(&mut self) {
+        if self.tx.settle() {
+            self.txn.session = None;
+            self.txn.note = None;
+            self.txn.idle_task = None;
+        }
+    }
+
     /// Updates the transaction after a run on the pinned session ended.
     pub(crate) fn tx_after_run(
         &mut self,
@@ -25,6 +43,7 @@ impl QueryTab {
             return;
         };
         let now = Instant::now();
+        let was_open = self.tx.open;
         let k = self.out.messages.len().min(classes.len());
         let effect = match outcome {
             locus_core::connection::db::Outcome::Done { .. } => {
@@ -52,13 +71,44 @@ impl QueryTab {
                 for c in &classes[..k] {
                     self.tx.statement_done(engine, c, now);
                 }
-                if self.out.truncated.is_some() {
+                // Rows were left unread at the row cap: the statement itself counts as run,
+                // except that PostgreSQL undoes a stopped INSERT .. RETURNING.
+                let read_only = classes
+                    .get(k)
+                    .is_none_or(|c| c.kind == locus_core::query::types::StatementKind::Select);
+                if self.out.truncated.is_some()
+                    && (read_only || engine != locus_core::connection::store::DbKind::Postgres)
+                {
                     Effect::None
                 } else {
                     self.tx.statement_cancelled(engine, classes.get(k), now)
                 }
             }
         };
+        // PostgreSQL refuses everything but ROLLBACK now. The script brought its own
+        // transaction and failed as a whole, so do that for the user; dropping the
+        // session in `tx_settle` rolls back.
+        if self.tx.adopted && self.tx.aborted && !was_open {
+            locus_log::info!(
+                LOG => "txn aborted script rolled back conn={} tab={}",
+                self.conn_id.as_deref().unwrap_or(""),
+                self.id
+            );
+            self.tx.rolled_back();
+            crate::shell::toast::show(t!("txn.note_script_rolled_back").into_owned(), cx);
+            cx.notify();
+            return;
+        }
+        // The script ended without ending its transaction: say so, and watch it.
+        // On SQL Server only the server knows (below).
+        let left_open = self.tx.adopted && self.tx.open && !was_open;
+        let mssql = engine == locus_core::connection::store::DbKind::SqlServer;
+        if left_open && !mssql {
+            crate::shell::toast::show(t!("txn.note_left_open").into_owned(), cx);
+        }
+        if left_open {
+            self.tx_watch(cx);
+        }
         let conn = self.conn_id.as_deref().unwrap_or("");
         self.txn.note = match (effect, self.tx.ended) {
             (Effect::Lost, _) => {
@@ -93,18 +143,45 @@ impl QueryTab {
         // SQL Server keeps the transaction after a cancelled or failed
         // statement unless the server ended it (XACT_ABORT ON, severe
         // errors): ask it instead of assuming.
-        if engine == locus_core::connection::store::DbKind::SqlServer
+        if mssql
             && self.tx.open
-            && matches!(effect, Effect::StatementUndone)
+            && (self.tx.adopted || matches!(effect, Effect::StatementUndone))
             && let Some(session) = self.txn.session.clone()
         {
+            // After most errors SQL Server goes on with the batch, so a COMMIT behind the
+            // failed statement did run: that is no rollback.
+            let ends = classes.iter().any(|c| {
+                c.kind == locus_core::query::types::StatementKind::Transaction
+                    && matches!(c.keyword.as_str(), "COMMIT" | "ROLLBACK")
+            });
             cx.spawn(async move |this, cx| {
-                if session.still_open().await == Some(false) {
-                    let _ = this.update(cx, |t, cx| t.note_server_rollback(cx));
-                }
+                let open = session.still_open().await;
+                let _ = this.update(cx, |t, cx| match open {
+                    Some(false) if ends && t.tx.open => t.note_ended_by_script(cx),
+                    Some(false) => t.note_server_rollback(cx),
+                    _ if left_open => {
+                        crate::shell::toast::show(t!("txn.note_left_open").into_owned(), cx)
+                    }
+                    _ => {}
+                });
             })
             .detach();
         }
+        cx.notify();
+    }
+
+    /// The script's own COMMIT / ROLLBACK ran although a statement before it failed.
+    fn note_ended_by_script(&mut self, cx: &mut Context<Self>) {
+        locus_log::info!(
+            LOG => "txn ended_by_sql conn={} tab={} reason=still_open_false",
+            self.conn_id.as_deref().unwrap_or(""),
+            self.id
+        );
+        self.tx.committed();
+        let msg = t!("txn.note_typed").into_owned();
+        crate::shell::toast::show(msg.clone(), cx);
+        self.txn.note = Some(msg);
+        self.tx_settle();
         cx.notify();
     }
 
@@ -119,6 +196,7 @@ impl QueryTab {
             let msg = t!("txn.note_server_rollback").into_owned();
             crate::shell::toast::show(msg.clone(), cx);
             self.txn.note = Some(msg);
+            self.tx_settle();
             cx.notify();
         }
     }
@@ -176,6 +254,7 @@ impl QueryTab {
                 self.id
             );
             self.tx.rolled_back();
+            self.tx_settle();
             return Task::ready(Ok(()));
         };
         if self.busy(cx) || self.ap.applying {
@@ -223,6 +302,7 @@ impl QueryTab {
                         None => e.message.clone(),
                     }),
                 };
+                t.tx_settle();
                 cx.notify();
                 out
             })
@@ -444,6 +524,10 @@ impl Locus {
     /// transaction asks first.
     pub(crate) fn tx_toggle_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.active_tab(cx);
+        let tx = &tab.read(cx).tx;
+        if tx.manual() && !tx.shows_manual() {
+            return; // a script with its own transaction runs right now
+        }
         let next = if tab.read(cx).tx.manual() {
             TxMode::Auto
         } else {
@@ -483,7 +567,7 @@ impl Locus {
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let tr = tab.read(cx);
-        let manual = tr.tx.manual();
+        let manual = tr.tx.shows_manual();
         let mode = btn::ghost("tx-mode")
             .label(
                 if manual {

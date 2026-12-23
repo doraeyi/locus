@@ -11,7 +11,7 @@
 //!
 //! | Event | MySQL / MariaDB | PostgreSQL | SQLite | Oracle |
 //! |---|---|---|---|---|
-//! | Cancel (KILL QUERY / cancel request / interrupt / break) | statement undone, transaction open | transaction aborted, only Rollback works | an interrupted INSERT / UPDATE / DELETE rolls the whole transaction back | statement undone (ORA-01013), transaction open |
+//! | Cancel (KILL QUERY / cancel request / interrupt / break) | statement undone, transaction open | SELECT: only that statement stops (the driver keeps a savepoint); else transaction aborted, only Rollback works | an interrupted INSERT / UPDATE / DELETE rolls the whole transaction back | statement undone (ORA-01013), transaction open |
 //! | Statement error | statement undone (deadlock 1213: whole transaction rolled back) | transaction aborted | statement undone | statement undone |
 //! | DDL | commits the transaction (implicit commit) | transactional | transactional | commits the transaction |
 //! | Lost connection | server rolls back | server rolls back | (file: rolled back) | server rolls back |
@@ -91,6 +91,9 @@ pub struct TxState {
     pub ended: Option<Ended>,
     pub last_activity: Option<Instant>,
     warned: bool,
+    /// Auto-commit tab whose script has a `BEGIN` of its own: Manual until that
+    /// transaction ends ([`TxState::adopt`], [`TxState::settle`]).
+    pub adopted: bool,
 }
 
 /// What a lost connection, cancel or failure did, for the message the tab shows.
@@ -110,6 +113,38 @@ pub enum Effect {
 impl TxState {
     pub fn manual(&self) -> bool {
         self.mode == TxMode::Manual
+    }
+
+    /// An Auto-commit tab is about to run `stmts`. A `BEGIN` among them needs a connection
+    /// of the tab's own, as Manual mode has: on the shared pool the statements of the next
+    /// run could go to another connection, and another tab could get into the transaction.
+    pub fn adopt(&mut self, stmts: &[Classified]) {
+        let begins = stmts.iter().any(|c| {
+            c.kind == StatementKind::Transaction && matches!(c.keyword.as_str(), "BEGIN" | "START")
+        });
+        if self.mode == TxMode::Auto && begins {
+            *self = TxState {
+                mode: TxMode::Manual,
+                adopted: true,
+                ..TxState::default()
+            };
+        }
+    }
+
+    /// The transaction of an adopted script has ended: back to Auto-commit.
+    /// `true`: the pinned session is no longer needed.
+    pub fn settle(&mut self) -> bool {
+        if !self.adopted || self.open {
+            return false;
+        }
+        *self = TxState::default();
+        true
+    }
+
+    /// Manual as the user sees it: a script that brings its own transaction shows
+    /// nothing unless it leaves the transaction open.
+    pub fn shows_manual(&self) -> bool {
+        self.manual() && (self.open || !self.adopted)
     }
 
     /// Closing the tab, switching its connection or quitting must ask.
@@ -137,6 +172,7 @@ impl TxState {
     /// a statement that is not a plain SELECT starts one.
     pub fn needs_begin(&self, stmts: &[Classified]) -> bool {
         self.manual()
+            && !self.adopted
             && !self.open
             && stmts
                 .iter()
@@ -233,6 +269,12 @@ impl TxState {
         }
         self.touch(now);
         match engine {
+            // The driver goes back to the savepoint it set before the SELECT.
+            DbKind::Postgres
+                if !self.aborted && c.is_some_and(|c| c.kind == StatementKind::Select) =>
+            {
+                Effect::StatementUndone
+            }
             DbKind::Postgres => {
                 self.aborted = true;
                 Effect::Aborted
@@ -306,18 +348,19 @@ impl TxState {
 }
 
 /// Classifies `sql` statement by statement and, for the end of a
-/// transaction, tells `ROLLBACK TO ...` apart from `ROLLBACK`.
+/// transaction, tells `ROLLBACK TO ...` and `COMMIT AND CHAIN` apart from
+/// `ROLLBACK` and `COMMIT`: they leave one open.
 pub fn classify(sql: &str) -> Vec<Classified> {
     db_core::sql::split_statements(sql)
         .into_iter()
         .map(|r| {
             let text = &sql[r];
             let mut c = db_core::classify::classify(text);
-            if c.kind == StatementKind::Transaction && c.keyword == "ROLLBACK" {
-                let up = text.to_ascii_uppercase();
-                if up.split_whitespace().nth(1).is_some_and(|w| w == "TO") {
-                    c.keyword = "ROLLBACK TO".into();
-                }
+            if c.kind == StatementKind::Transaction
+                && matches!(c.keyword.as_str(), "COMMIT" | "ROLLBACK" | "END" | "ABORT")
+                && db_core::classify::tx_step(text).is_none()
+            {
+                c.keyword.push_str(" (stays open)");
             }
             c
         })
@@ -403,6 +446,11 @@ impl TxSession {
     }
 
     pub async fn commit(&self) -> Result<(), DbError> {
+        if self.engine == DbKind::Postgres {
+            // PostgreSQL answers COMMIT in an aborted transaction with a ROLLBACK and no
+            // error: ask first, so that lost changes are never reported as committed.
+            control(&*self.driver, "SELECT 1").await?;
+        }
         match control(&*self.driver, COMMIT).await {
             Ok(()) => {
                 locus_log::info!(LOG => "txn commit conn={} engine={:?}", self.conn_id, self.engine);
@@ -540,6 +588,36 @@ mod tests {
     }
 
     #[test]
+    fn a_script_with_its_own_begin_is_manual_only_while_open() {
+        let now = Instant::now();
+        let run = |s: &mut TxState, sql: &str| {
+            let stmts = classify(sql);
+            s.adopt(&stmts);
+            assert!(!s.needs_begin(&stmts), "it brings its own BEGIN: {sql}");
+            for c in &stmts {
+                s.statement_done(DbKind::Postgres, c, now);
+            }
+            s.settle()
+        };
+        let mut s = TxState::default();
+        assert!(!run(&mut s, "UPDATE t SET a = 1") && !s.manual());
+        for whole in [
+            "BEGIN; UPDATE t SET a = 1; COMMIT",
+            "BEGIN; DELETE FROM t; END",
+        ] {
+            assert!(run(&mut s, whole), "{whole}");
+            assert!(!s.manual() && !s.open);
+        }
+        assert!(!run(&mut s, "BEGIN; UPDATE t SET a = 1"));
+        assert!(s.shows_manual() && s.needs_prompt() && s.statements == 1);
+        assert!(!run(&mut s, "COMMIT AND CHAIN") && s.open);
+        assert!(run(&mut s, "COMMIT") && !s.manual());
+        // Manual chosen by the user stays Manual.
+        let mut s = manual();
+        assert!(!run(&mut s, "BEGIN; COMMIT") && s.manual());
+    }
+
+    #[test]
     fn failures_and_cancels_per_engine() {
         let now = Instant::now();
         let q = DbError::new(ErrorKind::Query, "x");
@@ -550,6 +628,18 @@ mod tests {
             Effect::Aborted
         );
         assert!(s.open && s.aborted);
+
+        let mut s = manual();
+        s.began(now);
+        assert_eq!(
+            s.statement_cancelled(DbKind::Postgres, Some(&c("SELECT 1")), now),
+            Effect::StatementUndone
+        );
+        assert!(s.open && !s.aborted, "a stopped SELECT keeps it");
+        assert_eq!(
+            s.statement_cancelled(DbKind::Postgres, Some(&c("DELETE FROM t")), now),
+            Effect::Aborted
+        );
 
         let mut s = manual();
         s.began(now);

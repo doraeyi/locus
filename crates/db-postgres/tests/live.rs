@@ -664,3 +664,64 @@ async fn notices_arrive_with_their_statement() {
     assert!(g.notices.len() >= 1000, "{}", g.notices.len());
     assert_eq!(g.notices[999].2, "NOTICE:  1000");
 }
+
+/// A script that fails between `BEGIN` and `COMMIT`, or never commits, must not hand its
+/// transaction to whatever runs next on the pool.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_transaction_left_open_never_reaches_the_pool() {
+    let d = live!();
+    let table = format!("dbw_pg_left_{}", std::process::id());
+    let g = collect(&mut d.query("BEGIN; SELECT 1/0; COMMIT;".into(), opts())).await;
+    assert!(
+        matches!(&g.outcome, Outcome::Failed(e) if e.message.contains("[22012]")),
+        "{:?}",
+        g.outcome
+    );
+    assert_eq!(scalar(&d, "SELECT 1").await, "1", "after a failed script");
+
+    let g = collect(&mut d.query(
+        format!("/* x */ BEGIN; CREATE TABLE {table} (a int)"),
+        opts(),
+    ))
+    .await;
+    assert!(matches!(g.outcome, Outcome::Done { .. }), "{:?}", g.outcome);
+    let seen = format!("SELECT to_regclass('{table}') IS NULL");
+    assert_eq!(scalar(&d, &seen).await, "t", "nobody can commit it: undone");
+
+    let mut h = d.query("BEGIN; SELECT pg_sleep(30); COMMIT".into(), opts());
+    started(&mut h).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    h.cancel();
+    assert!(matches!(drain(&mut h).await, Outcome::Cancelled));
+    let g = ok(&d, "SELECT 1").await;
+    assert!(g.notices.is_empty(), "{:?}", g.notices);
+}
+
+/// Reading only the first rows of a SELECT (paging, the row cap) or cancelling it keeps the
+/// transaction it runs in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stopping_a_select_keeps_the_transaction() {
+    let d = live!();
+    let s = d.session().await.expect("session");
+    ok(&s, "CREATE TEMP TABLE dbw_pg_keep (a int)").await;
+    ok(&s, "BEGIN; INSERT INTO dbw_pg_keep VALUES (1)").await;
+    // The consumer goes away after the first rows.
+    let mut h = s.query("SELECT generate_series(1, 5000000)".into(), opts());
+    while let Some(ev) = h.next().await {
+        if matches!(ev, QueryEvent::Batch(_)) {
+            break;
+        }
+    }
+    drop(h);
+    assert_eq!(scalar(&s, "SELECT count(*) FROM dbw_pg_keep").await, "1");
+    let mut h = s.query("SELECT pg_sleep(30)".into(), opts());
+    started(&mut h).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    h.cancel();
+    assert!(matches!(drain(&mut h).await, Outcome::Cancelled));
+    ok(&s, "COMMIT").await;
+    assert_eq!(scalar(&s, "SELECT count(*) FROM dbw_pg_keep").await, "1");
+    // Outside a transaction nothing is said about it.
+    let g = ok(&s, "SELECT 1").await;
+    assert!(g.notices.is_empty(), "{:?}", g.notices);
+}
