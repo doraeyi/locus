@@ -7,6 +7,7 @@ use crate::workspace::model::LayoutData;
 use crate::workspace::model::SplitAxis;
 pub use locus_settings::DEFAULT_ROW_LIMIT;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// The hue a Space draws with: its picked hue, else the preset `color` (index into `SPACE_HUES`).
 pub fn space_hue(color: usize, custom: Option<f32>) -> f32 {
@@ -203,6 +204,9 @@ pub struct SpacesFile {
     /// Connection groups of the tab list that are folded: connection ids, `""` for tabs without one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folded_tab_groups: Vec<String>,
+    /// Automatic hue (degrees) of the connections without a chosen colour, by connection id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub conn_hues: BTreeMap<String, f32>,
 }
 
 /// Views of the sidebar, picked by the icon tabs at its top. More views
@@ -329,6 +333,7 @@ mod tests {
             redis_list_width: 340.0,
             tabs_by_conn: false,
             folded_tab_groups: vec!["c1".into()],
+            conn_hues: [("c1".to_string(), 45.0)].into(),
         };
         let s = serde_json::to_string(&f).unwrap();
         assert!(!s.contains("password"));
@@ -336,6 +341,7 @@ mod tests {
         assert_eq!(back.spaces[0].tabs[0].limit, None);
         assert!(!back.tabs_by_conn);
         assert_eq!(back.folded_tab_groups, ["c1"]);
+        assert_eq!(back.conn_hues["c1"], 45.0);
         let bare: SpacesFile = serde_json::from_str("{}").unwrap();
         assert!(bare.tabs_by_conn);
         let old: TabData = serde_json::from_str(r#"{"id":"x"}"#).unwrap();

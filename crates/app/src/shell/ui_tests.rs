@@ -1524,6 +1524,87 @@ fn grouped_tabs_keep_to_the_order_on_screen(cx: &mut TestAppContext) {
     assert_eq!(front(cx), a2);
 }
 
+/// An automatic colour stays with its connection when another one goes or gets a colour.
+#[gpui_kit::test]
+fn a_connection_keeps_its_automatic_colour(cx: &mut TestAppContext) {
+    let conns = ["d1", "d2", "d3"].map(|id| sqlite(id, id, Env::Dev));
+    let (h, l) = locus(cx, 1300., conns.into(), &["d1", "d2", "d3"], Some("d1"));
+    let colors = |cx: &mut TestAppContext| {
+        frame(cx, h);
+        cx.update(|cx| ["d2", "d3"].map(|id| l.read(cx).conn_color(id, cx)))
+    };
+    let before = colors(cx);
+    assert_ne!(before[0], before[1]);
+    cx.update(|cx| l.update(cx, |this, cx| this.delete_connection("d1", cx)));
+    assert_eq!(colors(cx), before);
+    cx.update(|cx| {
+        l.update(cx, |this, cx| {
+            this.conns[0].color = Some("#d02020".into());
+            cx.notify();
+        })
+    });
+    let after = colors(cx);
+    assert_ne!(after[0], before[0]);
+    assert_eq!(after[1], before[1]);
+}
+
+/// Headers need two connections to tell apart; without them a Production tab has its own tag.
+#[gpui_kit::test]
+fn one_connection_has_no_header_and_production_is_always_named(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![
+            sqlite("p1", "live", Env::Prod),
+            sqlite("d1", "demo", Env::Dev),
+        ],
+        &["p1", "d1"],
+        Some("p1"),
+    );
+    let act = |cx: &mut TestAppContext,
+               f: &dyn Fn(&mut Locus, &mut Window, &mut Context<Locus>)| {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |this, cx| f(this, window, cx))
+        });
+        frame(cx, h);
+    };
+    // (headers, PROD tags in the tab list)
+    let shown = |cx: &mut TestAppContext| {
+        in_window(cx, h, |w, _| {
+            let heads = (0..4usize).filter(|i| w.try_find(("tab-group", *i)).is_some());
+            (heads.count(), w.find_all("tab-prod").len())
+        })
+    };
+    assert_eq!(shown(cx), (0, 1));
+    // A tab without a connection needs no headers either.
+    act(cx, &|this, w, cx| this.new_tab_on(None, w, cx));
+    assert_eq!(shown(cx), (0, 1));
+    act(cx, &|this, w, cx| this.new_tab_on(Some("d1".into()), w, cx));
+    // Production, demo, no connection; the tag is in the header alone.
+    assert_eq!(shown(cx), (3, 1));
+    act(cx, &|this, _, cx| this.toggle_tabs_by_conn(cx));
+    assert_eq!(shown(cx), (0, 1));
+}
+
+/// A tab is dropped within its own connection; one that is pinned or in a split anywhere.
+#[test]
+fn a_dragged_tab_fits_its_own_connection() {
+    let drag = |conn: Option<&str>, free| TabDrag {
+        id: "t".into(),
+        title: "t".into(),
+        conn: None,
+        marker: Default::default(),
+        conn_id: conn.map(str::to_string),
+        free,
+    };
+    assert!(drag(Some("d1"), false).fits(Some("d1")));
+    assert!(!drag(Some("d1"), false).fits(Some("d2")));
+    assert!(!drag(Some("d1"), false).fits(Some("")));
+    assert!(drag(None, false).fits(Some("")));
+    assert!(drag(Some("d1"), false).fits(None));
+    assert!(drag(Some("d1"), true).fits(Some("d2")));
+}
+
 /// Ids of the unpinned tab rows on screen.
 fn rows_on_screen(l: &Entity<Locus>, cx: &mut TestAppContext, h: AnyWindowHandle) -> Vec<String> {
     let ids = listed(l, cx);

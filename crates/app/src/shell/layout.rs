@@ -358,6 +358,8 @@ impl Locus {
             title: title.clone().into(),
             conn: conn.as_ref().map(|c| c.name.clone().into()),
             marker,
+            conn_id: conn.as_ref().map(|c| c.id.clone()),
+            free: s.groups.group_of(tab_id).is_some(),
         };
         h_flex()
             .id(("pane-head", ix))

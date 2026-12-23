@@ -220,6 +220,8 @@ pub struct Locus {
     pub(crate) tabs_by_conn: bool,
     /// Folded connection groups of the tab list (connection id, `""` = no connection).
     pub(crate) folded_tab_groups: std::collections::BTreeSet<String>,
+    /// Automatic hue (degrees) of the connections without a chosen colour (saved in spaces.json).
+    pub(crate) conn_hues: std::collections::BTreeMap<String, f32>,
     /// Right-hand panel next to the panes.
     pub(crate) right_panel: Option<RightPanel>,
     pub(crate) schema_search: Entity<InputState>,
@@ -428,6 +430,7 @@ impl Locus {
             tab_search_text: String::new(),
             tabs_by_conn: file.tabs_by_conn,
             folded_tab_groups: file.folded_tab_groups.iter().cloned().collect(),
+            conn_hues: file.conn_hues.clone(),
             right_panel: file
                 .right_panel
                 .filter(|p| crate::panels::is_registered(*p)),

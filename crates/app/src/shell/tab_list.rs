@@ -1,5 +1,6 @@
 //! Sidebar: tab rows, split-group row, the dragged-tab ghost.
 use super::*;
+use crate::shell::tab_groups::prod_tag;
 use crate::ui::{input, motion};
 
 // Width of the dragged-tab ghost (matches the default sidebar row).
@@ -13,6 +14,17 @@ pub(crate) struct TabDrag {
     /// Connection name and marker colour, so the ghost looks like the tab row.
     pub(crate) conn: Option<SharedString>,
     pub(crate) marker: Hsla,
+    pub(crate) conn_id: Option<String>,
+    /// Pinned or in a split: dropped on any row it leaves that.
+    pub(crate) free: bool,
+}
+
+impl TabDrag {
+    /// Whether the tab can be put at a row of connection group `to` (`None` = the row is in
+    /// none). A group is a connection: a tab dropped into another one would go back to its own.
+    pub(crate) fn fits(&self, to: Option<&str>) -> bool {
+        self.free || to.is_none_or(|to| to == self.conn_id.as_deref().unwrap_or_default())
+    }
 }
 
 impl Render for TabDrag {
@@ -118,15 +130,26 @@ impl Locus {
             title: title.clone().into(),
             conn: conn.as_ref().map(|c| c.name.clone().into()),
             marker,
+            conn_id: tr.conn_id.clone(),
+            free: tr.pinned,
         };
         let target = id.clone();
+        let grouped = self.tabs_grouped(cx);
+        let to = (grouped && !tr.pinned).then(|| tr.conn_id.clone().unwrap_or_default());
+        let to2 = to.clone();
         row = row
             .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-            .drag_over::<TabDrag>(move |s, _, _, cx| {
-                s.border_t_2().border_color(cx.theme().primary)
+            .drag_over::<TabDrag>(move |s, d, _, cx| {
+                if d.fits(to.as_deref()) {
+                    s.border_t_2().border_color(cx.theme().primary)
+                } else {
+                    s
+                }
             })
             .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
-                this.move_tab_before(&d.id, &target, cx)
+                if d.fits(to2.as_deref()) {
+                    this.move_tab_before(&d.id, &target, cx)
+                }
             }));
         // The glyph says what the tab is, its colour which connection it is on.
         let tint = match &conn {
@@ -164,15 +187,8 @@ impl Locus {
         let label = self.tab_label(&title, renaming, &conn, focused, cx);
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
-        // Left edge: the connection's colour, or the red of Production (the icon still has
-        // the connection's colour there).
-        let edge = if prod {
-            Some(t.red)
-        } else {
-            conn.as_ref().map(|_| marker)
-        };
         let row_el = row
-            .when_some(edge, |r, c| r.child(edge_bar(c)))
+            .when(conn.is_some(), |r| r.child(edge_bar(marker)))
             .child(
                 h_flex()
                     .flex_1()
@@ -184,6 +200,8 @@ impl Locus {
                     .child(div().flex_none().child(icon))
                     .child(div().flex_1().min_w_0().child(label)),
             )
+            // The header above says it otherwise.
+            .when(prod && !grouped, |r| r.child(prod_tag(cx)))
             .children(self.git_tab_marker(tab, cx))
             .child(close);
         let menu = self.tab_context_menu(&id, me, cx);
@@ -333,7 +351,15 @@ impl Locus {
             .tab(&focus_id, cx)
             .map(|x| x.read(cx).display_title(cx))
             .unwrap_or_default();
-        let prod = self.group_has_prod(&g.panes, cx);
+        let to = self
+            .tabs_grouped(cx)
+            .then(|| self.split_conn(&g.panes, cx).unwrap_or_default());
+        // Unless the header above says it.
+        let prod = self.group_has_prod(&g.panes, cx)
+            && !to.as_ref().is_some_and(|c| {
+                let mut conns = self.conns.iter();
+                conns.any(|x| x.id == *c && x.env == locus_core::connection::store::Env::Prod)
+            });
         let n = g.panes.len();
         // SP2: the group row shows that its focused pane is maximised.
         let zoomed = on && s.zoomed();
@@ -379,7 +405,6 @@ impl Locus {
                 }
             }))
             .on_click(cx.listener(move |this, _, window, cx| this.show_tab(&f1, window, cx)))
-            .when(prod, |r| r.child(edge_bar(t.red)))
             .child(
                 h_flex()
                     .flex_1()
@@ -395,6 +420,7 @@ impl Locus {
                     )
                     .child(group_label(name, on, zoomed, n, segs, cx)),
             )
+            .when(prod, |r| r.child(prod_tag(cx)))
             .child(
                 btn::icon(
                     SharedString::from(format!("grp-open-{gid}")),
@@ -419,7 +445,7 @@ impl Locus {
                 }),
             )
             .context_menu(Self::group_menu(me, gid_s, focus_id, open));
-        self.group_pane_rows(header, &g.panes, (on, &cur, open), cx)
+        self.group_pane_rows(header, &g.panes, (on, &cur, open), to, cx)
     }
 
     /// Does any pane of the group belong to a Production connection?
@@ -500,6 +526,7 @@ impl Locus {
         header: impl IntoElement,
         panes: &[String],
         (on, cur, open): (bool, &String, bool),
+        to: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -529,7 +556,10 @@ impl Locus {
                     title: title.clone().into(),
                     conn: conn.as_ref().map(|c| c.name.clone().into()),
                     marker,
+                    conn_id: tr.conn_id.clone(),
+                    free: true,
                 };
+                let (to, to2) = (to.clone(), to.clone());
                 let (i1, i2, i3, i4) = (id.clone(), id.clone(), id.clone(), id.clone());
                 rows = rows.child(
                     h_flex()
@@ -545,11 +575,17 @@ impl Locus {
                         .hover(|st| st.bg(t.hv))
                         .tooltip(tip(t!("split2.drag_out").into_owned()))
                         .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-                        .drag_over::<TabDrag>(move |s, _, _, cx| {
-                            s.border_t_2().border_color(cx.theme().primary)
+                        .drag_over::<TabDrag>(move |s, d, _, cx| {
+                            if d.fits(to.as_deref()) {
+                                s.border_t_2().border_color(cx.theme().primary)
+                            } else {
+                                s
+                            }
                         })
                         .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
-                            this.move_tab_before(&d.id, &i3, cx)
+                            if d.fits(to2.as_deref()) {
+                                this.move_tab_before(&d.id, &i3, cx)
+                            }
                         }))
                         .when(focused, |d| {
                             d.child(

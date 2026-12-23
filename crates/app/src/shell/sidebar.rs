@@ -365,7 +365,8 @@ impl Locus {
         // a split group goes under the connection of its first tab.
         let conn_key =
             |tab: &Entity<QueryTab>, cx: &App| tab.read(cx).conn_id.clone().unwrap_or_default();
-        let mut rows: Vec<(String, AnyElement)> = Vec::new();
+        // Each with the number of tabs in it.
+        let mut rows: Vec<(String, usize, AnyElement)> = Vec::new();
         let mut done_groups: Vec<String> = Vec::new();
         for (i, tab) in unpinned.iter().enumerate() {
             let id = tab.read(cx).id.clone();
@@ -377,30 +378,35 @@ impl Locus {
                         .iter()
                         .any(|p| s.tab(p, cx).is_some_and(|x| self.tab_found(&x, cx)))
                     {
-                        rows.push((conn_key(tab, cx), self.render_split_group(&g.id, cx)));
+                        rows.push((
+                            conn_key(tab, cx),
+                            g.panes.len(),
+                            self.render_split_group(&g.id, cx),
+                        ));
                     }
                 }
                 continue;
             }
             if self.tab_found(tab, cx) {
-                rows.push((conn_key(tab, cx), self.render_tab_row(i, tab, false, cx)));
+                rows.push((conn_key(tab, cx), 1, self.render_tab_row(i, tab, false, cx)));
             }
         }
-        if self.tabs_by_conn {
-            let keys: Vec<String> = rows.iter().map(|(k, _)| k.clone()).collect();
+        if self.tabs_grouped(cx) {
+            let keys: Vec<String> = rows.iter().map(|(k, ..)| k.clone()).collect();
             let order = crate::shell::tab_groups::group_order(&keys, &s.connections);
             let mut rest = rows;
             for (gi, key) in order.iter().enumerate() {
                 let (mine, others): (Vec<_>, Vec<_>) =
-                    rest.into_iter().partition(|(k, _)| k == key);
+                    rest.into_iter().partition(|(k, ..)| k == key);
                 rest = others;
-                tabs = tabs.child(self.render_tab_group_head(gi, key, mine.len(), cx));
+                let n = mine.iter().map(|(_, n, _)| n).sum();
+                tabs = tabs.child(self.render_tab_group_head(gi, key, n, cx));
                 if self.tab_group_open(key) {
-                    tabs = tabs.children(mine.into_iter().map(|(_, el)| el));
+                    tabs = tabs.children(mine.into_iter().map(|(.., el)| el));
                 }
             }
         } else {
-            tabs = tabs.children(rows.into_iter().map(|(_, el)| el));
+            tabs = tabs.children(rows.into_iter().map(|(.., el)| el));
         }
         let searching = self.tab_search.is_some();
         let tabs_head = h_flex()
@@ -423,13 +429,15 @@ impl Locus {
             )
             .child(div().flex_1())
             .child(self.new_tab_position_button(cx))
-            .child(
-                btn::icon("tab-by-conn", crate::shell::icons::icon("layers"))
-                    .compact()
-                    .selected(self.tabs_by_conn)
-                    .tooltip(t!("sidebar.group_by_conn").into_owned())
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_tabs_by_conn(cx))),
-            )
+            .when(self.tabs_of_many_conns(cx), |h| {
+                h.child(
+                    btn::icon("tab-by-conn", crate::shell::icons::icon("layers"))
+                        .compact()
+                        .selected(self.tabs_by_conn)
+                        .tooltip(t!("sidebar.group_by_conn").into_owned())
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_tabs_by_conn(cx))),
+                )
+            })
             .child(
                 btn::icon("tab-search", crate::shell::icons::icon("search"))
                     .compact()

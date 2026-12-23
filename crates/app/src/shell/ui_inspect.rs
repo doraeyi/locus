@@ -1976,6 +1976,54 @@ mod tests {
 
     /// Automatic sweep: a table view (filter bar and grid).
     #[gpui_kit::test]
+    fn sweep_tabs_of_many_connections(cx: &mut TestAppContext) {
+        use locus_core::workspace::groups::Group;
+        let conns = vec![
+            sqlite("p1", "訂單 Production 主資料庫與備援節點的連線", Env::Prod),
+            sqlite("d1", "demo", Env::Dev),
+        ];
+        let (h, view) = locus(cx, 1300., conns, &["p1", "d1"], Some("p1"));
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                for c in ["p1", "d1", "d1", "p1"] {
+                    l.new_tab_on(Some(c.into()), window, cx);
+                }
+                // A split of both, listed under d1.
+                let ids: Vec<String> = l
+                    .space()
+                    .tabs
+                    .iter()
+                    .map(|t| t.read(cx).id.clone())
+                    .collect();
+                l.space_mut().groups.0.push(Group {
+                    id: "g".into(),
+                    panes: ids[3..].to_vec(),
+                    focus: ids[3].clone(),
+                    open: true,
+                    layout: None,
+                    zoom: false,
+                });
+            })
+        });
+        for name in ["sweep-tab-groups", "sweep-tab-groups-off"] {
+            for _ in 0..3 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+            in_window(cx, h, |w, _| {
+                dump_to_file(w, name);
+                assert_clean(w, name);
+                for tag in w.find_all("tab-prod") {
+                    assert!(
+                        f32::from(tag.bounds().right()) < 270.,
+                        "{name}: PROD tag cut off"
+                    );
+                }
+            });
+            cx.update(|cx| view.update(cx, |l, cx| l.toggle_tabs_by_conn(cx)));
+        }
+    }
+
+    #[gpui_kit::test]
     fn sweep_table_view(cx: &mut TestAppContext) {
         sweep_after(cx, "sweep-table-view", |l, window, cx| {
             l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);

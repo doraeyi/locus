@@ -22,9 +22,47 @@ pub(crate) fn group_order(keys: &[String], space_conns: &[String]) -> Vec<String
     out
 }
 
+/// The red "PROD" tag of a sidebar row.
+pub(crate) fn prod_tag(cx: &App) -> impl IntoElement {
+    let env = locus_core::connection::store::Env::Prod;
+    let (bg, fg) = crate::shell::theme::env_colors(env, cx);
+    div()
+        .id("tab-prod")
+        .flex_none()
+        .px(px(scale::S3))
+        .rounded(px(4.))
+        .bg(bg)
+        .text_color(fg)
+        .text_size(scale::text_rem(scale::TX_TINY))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(env.badge())
+        .test_support()
+}
+
 impl Locus {
+    /// Are there tabs of two or more connections to tell apart?
+    pub(crate) fn tabs_of_many_conns(&self, cx: &App) -> bool {
+        let tabs = self.space().tabs.iter().map(|t| t.read(cx));
+        let mut conns = tabs
+            .filter(|t| !t.pinned)
+            .filter_map(|t| t.conn_id.as_ref());
+        conns.next().is_some_and(|first| conns.any(|c| c != first))
+    }
+
+    /// Whether the tab list has connection headers: with one connection they would only
+    /// repeat its name.
+    pub(crate) fn tabs_grouped(&self, cx: &App) -> bool {
+        self.tabs_by_conn && self.tabs_of_many_conns(cx)
+    }
+
+    /// The connection a split group is listed under: that of its first tab in list order.
+    pub(crate) fn split_conn(&self, panes: &[String], cx: &App) -> Option<String> {
+        let mut tabs = self.space().tabs.iter().map(|t| t.read(cx));
+        tabs.find(|t| panes.contains(&t.id))?.conn_id.clone()
+    }
+
     /// The tabs of the active Space from top to bottom as the sidebar lists them, each with its
-    /// connection group (`None` = in none: pinned, or grouping is off). The panes of a split
+    /// connection group (`None` = in none: pinned, or no headers are shown). The panes of a split
     /// group stand together at the place of its first tab. Whatever means "next" or "below"
     /// uses this order, not the stored one.
     pub(crate) fn listed_tabs(&self, cx: &App) -> Vec<(Option<String>, Entity<QueryTab>)> {
@@ -45,7 +83,7 @@ impl Locus {
             }
         }
         let mut out: Vec<_> = pinned.into_iter().map(|t| (None, t)).collect();
-        if !self.tabs_by_conn {
+        if !self.tabs_grouped(cx) {
             out.extend(rows.into_iter().flat_map(|(_, v)| v).map(|t| (None, t)));
             return out;
         }
@@ -164,21 +202,7 @@ impl Locus {
                     .font_weight(FontWeight::MEDIUM)
                     .child(name),
             )
-            .when(prod, |h| {
-                let env = locus_core::connection::store::Env::Prod;
-                let (bg, fg) = crate::shell::theme::env_colors(env, cx);
-                h.child(
-                    div()
-                        .flex_none()
-                        .px(px(scale::S3))
-                        .rounded(px(4.))
-                        .bg(bg)
-                        .text_color(fg)
-                        .text_size(scale::text_rem(scale::TX_TINY))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(env.badge()),
-                )
-            })
+            .when(prod, |h| h.child(prod_tag(cx)))
             .child(div().flex_none().text_color(t.tx4).child(n.to_string()))
             .child(div().flex_1())
             .when(conn.is_some(), |h| {
