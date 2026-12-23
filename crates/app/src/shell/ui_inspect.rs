@@ -1680,6 +1680,9 @@ mod tests {
     #[gpui_kit::test]
     fn sweep_main_window(cx: &mut TestAppContext) {
         sweep_after(cx, "sweep-main", |_, _, _| {});
+        sweep_after(cx, "sweep-tab-search", |l, window, cx| {
+            l.toggle_tab_search(window, cx)
+        });
     }
 
     /// .sql files dragged from the OS onto the window: one tab per file, titled with the
@@ -2488,7 +2491,8 @@ mod tests {
             assert_v_centers_aligned(
                 &[
                     ("tabs-label", text_bounds(w, &rust_i18n::t!("sidebar.tabs"))),
-                    ("tab-filter", bounds(w, "tab-filter")),
+                    ("new-tab-position", bounds(w, "new-tab-position")),
+                    ("tab-search", bounds(w, "tab-search")),
                 ],
                 1.0,
             );

@@ -4,6 +4,7 @@
 
 pub(crate) mod dnd;
 pub(crate) mod files;
+pub(crate) mod glass;
 pub(crate) mod groups;
 pub(crate) mod header;
 pub(crate) mod icons;
@@ -169,10 +170,12 @@ pub struct Locus {
     pub(crate) drop_hint: Option<(String, DropZone)>,
     pub(crate) space_pop: Option<SpacePopover>,
     pub(crate) welcome_url: Entity<InputState>,
-    /// Sidebar animation: sequence (restarts it), slide direction, width it starts from.
+    /// Sidebar content animation: sequence (restarts it), slide direction.
     pub(crate) anim_seq: u64,
     pub(crate) slide_dir: f32,
-    pub(crate) anim_from_w: f32,
+    /// What the side areas show while they slide shut.
+    pub(crate) sidebar_shown: SidebarMode,
+    pub(crate) right_shown: Option<RightPanel>,
     pub(crate) reduce_motion: bool,
     pub(crate) resizing_sidebar: bool,
     pub pool: Pool,
@@ -208,8 +211,8 @@ pub struct Locus {
     /// Connection rows expanded to their schema list.
     pub(crate) toasts: Entity<toast::ToastHost>,
     /// Tab filter field (shown while the filter toggle is on) and its text.
-    pub(crate) tab_filter: Option<(Entity<InputState>, Subscription)>,
-    pub(crate) tab_filter_text: String,
+    pub(crate) tab_search: Option<(Entity<InputState>, Subscription)>,
+    pub(crate) tab_search_text: String,
     /// Right-hand panel next to the panes.
     pub(crate) right_panel: Option<RightPanel>,
     pub(crate) schema_search: Entity<InputState>,
@@ -398,7 +401,8 @@ impl Locus {
             welcome_url,
             anim_seq: 0,
             slide_dir: 0.0,
-            anim_from_w: -1.0,
+            sidebar_shown: SidebarMode::Full,
+            right_shown: None,
             reduce_motion: crate::settings::get(cx).reduce_motion,
             pool: Pool::new(rt),
             close_requested: false,
@@ -420,8 +424,8 @@ impl Locus {
             bench: None,
             conns_open: true,
             toasts: toast::init(cx),
-            tab_filter: None,
-            tab_filter_text: String::new(),
+            tab_search: None,
+            tab_search_text: String::new(),
             right_panel: file
                 .right_panel
                 .filter(|p| crate::panels::is_registered(*p)),

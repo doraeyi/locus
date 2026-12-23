@@ -277,7 +277,7 @@ conn:
   testing: 连接中…
   test_ok: "连接成功：服务器 %{version}，%{time}。"
   delete: 删除
-  delete_confirm: 删除这个连接和已保存的密码
+  delete_confirm: 删除连接
   delete_menu: 删除连接…
   delete_title: "删除“%{name}”？"
   delete_body: 连接和已保存的密码会从所有空间移除。使用它的标签页会保留 SQL，但不再有连接。
@@ -363,7 +363,7 @@ actions:
   settings: 设置…
 palette:
   title: 命令面板
-  placeholder: 输入文字筛选操作，按 Enter 执行第一项
+  placeholder: 输入文字搜索操作，按 Enter 执行第一项
 settings:
   title: 设置
   theme: 主题
@@ -388,8 +388,8 @@ settings:
   material: 窗口背景
   mat_opaque: 不透明
   mat_blur: 模糊（亚克力）
-  mat_mica: 云母
-  mat_mica_alt: 云母（替代）
+  mat_mica: Mica
+  mat_mica_alt: Mica Alt
   translucency: 侧边栏透明度（配合材质时）
 file:
   close_title: "要保存“%{name}”的更改吗？"
@@ -469,8 +469,11 @@ shell:
   switch_body: "切换连接会清除此标签页当前的查询结果，其中还有未应用的修改。要放弃这些修改并切换吗？"
   conn_idle: 空闲 — 点击连接
   conn_retry: 连接失败 — 点击重试
-  filter_tabs: 筛选标签页
-  filter_placeholder: 筛选标签页或连接名称…
+  new_tabs_bottom: "新标签页放在底部，点击改放顶部"
+  new_tabs_top: "新标签页放在顶部，点击改放底部"
+  no_tab_found: "没有匹配的标签页"
+  search_tabs: 搜索标签页
+  search_tabs_ph: 搜索标签页或连接名称…
   split_group: "拆分 · %{n} 格"
   unsaved: 未保存
   state_ok: 已连接
@@ -787,7 +790,7 @@ sp:
   new_tab_bottom: 底部
   new_tab_top: 顶部
   d_stripes: 结果表格的奇偶行用两种相近的底色，更容易分辨每一行。
-  d_material: 窗口背景透出的材质。
+  d_material: "侧边栏与标题栏的毛玻璃效果。需要在 Windows 设置中开启“透明效果”。"
   d_translucency: 选了材质时，窗口底色的透明程度。
   d_cap: 结果达到这个行数时，查询会中止并附上说明。
   d_idle: 分页查询会占用服务器游标，空闲这么久后释放。
@@ -860,7 +863,6 @@ t0:
   translucency: "侧边栏与标题栏透明度"
   d_translucency: "选了窗口材质时，侧边栏与标题栏比默认更透明多少（编辑器、结果和页面保持不透明）。数字越大，透出的背景越多。"
   tr_default: "默认"
-  mat_mica: "Mica（默认）"
 
 t3:
   pal_placeholder: "搜索…"
@@ -1050,7 +1052,7 @@ structure:
   type_sec_extensions: 扩展
   type_sec_database: 此数据库
   type_pick: 选择数据类型
-  type_search: 筛选类型…
+  type_search: 搜索类型…
   type_empty: 没有匹配的类型
   col_actions: ""
   add_column: 添加字段
@@ -1282,7 +1284,7 @@ act:
   variables: 变量
   status: 状态
   refresh: 刷新
-  filter_ph: 筛选
+  filter_ph: 搜索
   auto: 自动刷新
   interval_off: 关闭
   n_sessions: "%{n} 个会话"

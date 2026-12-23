@@ -37,7 +37,7 @@ pub struct Settings {
     /// Do not produce the query plan automatically after a SELECT.
     #[serde(default)]
     pub no_auto_plan: bool,
-    /// Window material: "opaque" (default), "mica", "blur", "mica_alt", "opaque"; read it with `material()`.
+    /// Window material, one of [`MATERIALS`]; missing = the best one the system can show.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material: Option<String>,
     /// How much more see-through than the default the sidebar and title bar are (0, 0.1, 0.2, 0.3); old files hold 0.15..0.75, see `migrate`.
@@ -295,7 +295,7 @@ pub fn snap_translucency(v: f32) -> f32 {
     best
 }
 
-/// Window materials in the order of the setting (the first is the default).
+/// Window materials in the order of the setting.
 pub const MATERIALS: [&str; 4] = ["mica", "blur", "mica_alt", "opaque"];
 
 /// Alpha of the window gradient (sidebar, title bar, gutter) for a material:
@@ -313,15 +313,6 @@ pub fn glass_alpha(material: &str, dark: bool, translucency: f32) -> f32 {
 }
 
 impl Settings {
-    /// The material in use: a missing or unknown value is Opaque (glass is postponed).
-    pub fn material(&self) -> &'static str {
-        MATERIALS
-            .iter()
-            .copied()
-            .find(|m| Some(*m) == self.material.as_deref())
-            .unwrap_or("opaque")
-    }
-
     /// Translucency choice in use (missing = 0, old values migrated).
     pub fn translucency_value(&self) -> f32 {
         snap_translucency(self.translucency.unwrap_or(0.0))
@@ -440,18 +431,7 @@ mod tests {
             serde_json::from_str(r#"{"material":"blur","translucency":0.55}"#).unwrap();
         s.migrate();
         assert_eq!(s.translucency, Some(0.3));
-        assert_eq!(s.material(), "blur");
-    }
-
-    #[test]
-    fn material_default_is_opaque() {
-        let s: Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(s.material(), "opaque");
-        assert_eq!(s.translucency_value(), 0.0);
-        let s: Settings = serde_json::from_str(r#"{"material":"mica"}"#).unwrap();
-        assert_eq!(s.material(), "mica");
-        let s: Settings = serde_json::from_str(r#"{"material":"nonsense"}"#).unwrap();
-        assert_eq!(s.material(), "opaque");
+        assert_eq!(s.material.as_deref(), Some("blur"));
     }
 
     #[test]

@@ -46,7 +46,7 @@ env_var!(
     "LOCUS_GLASS",
     "flag/string",
     "unset",
-    "Enables the experimental glass surface; value debug enables diagnostics.",
+    "Value debug paints the glass surfaces magenta.",
     false
 );
 env_var!(

@@ -1,6 +1,6 @@
 //! Sidebar: tab rows, split-group row, the dragged-tab ghost.
 use super::*;
-use crate::ui::input;
+use crate::ui::{input, motion};
 
 // Width of the dragged-tab ghost (matches the default sidebar row).
 const W_TAB_GHOST: f32 = 232.0;
@@ -151,14 +151,10 @@ impl Locus {
                 .context_menu(self.tab_context_menu(&id, me, cx))
                 .into_any_element();
         }
-        row = row
-            .w_full()
-            .h(px(if focused { scale::H_TAB } else { scale::H_ROW }));
-        row = if focused {
-            row.bg(t.on).border_1().border_color(t.hv)
-        } else {
-            row.hover(|s| s.bg(t.hv))
-        };
+        row = row.w_full();
+        if !focused {
+            row = row.hover(|s| s.bg(t.hv));
+        }
         let label = self.tab_label(&title, renaming, &conn, focused, cx);
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
@@ -187,8 +183,20 @@ impl Locus {
                     .child(div().flex_1().min_w_0().child(label)),
             )
             .children(self.git_tab_marker(tab, cx))
-            .child(close)
-            .context_menu(self.tab_context_menu(&id, me, cx));
+            .child(close);
+        let menu = self.tab_context_menu(&id, me, cx);
+        // The focused row is higher and filled; the focus moves from row to row in one glide.
+        let focus_id = SharedString::from(format!("tab-focus-{id}"));
+        let row_el = motion::eased(focus_id, focused, motion::FAST, move |v| {
+            row_el
+                .h(px(scale::H_ROW + (scale::H_TAB - scale::H_ROW) * v))
+                .when(v > 0.0, |r| {
+                    r.bg(t.on.opacity(v))
+                        .border_1()
+                        .border_color(t.hv.opacity(v))
+                })
+                .context_menu(menu)
+        });
         if self.reduce_motion {
             return row_el.into_any_element();
         }

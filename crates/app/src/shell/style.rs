@@ -244,26 +244,37 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
         m.duration_normal = Duration::ZERO;
         m.duration_slow = Duration::ZERO;
     }
+    let material = super::glass::current(s.material.as_deref());
     MATERIAL.store(
         locus_settings::MATERIALS
             .iter()
-            .position(|m| *m == s.material())
+            .position(|m| *m == material)
             .unwrap_or(0) as u8,
         Ordering::Relaxed,
     );
     TRANSLUCENCY.store(s.translucency_value().to_bits(), Ordering::Relaxed);
     SPACE_TINT.store(s.space_tint().to_bits(), Ordering::Relaxed);
-    // Window material behind the (partly see-through) sidebar and title bar.
-    window.set_background_appearance(match s.material() {
-        "blur" => WindowBackgroundAppearance::Blurred,
-        "mica" => WindowBackgroundAppearance::MicaBackdrop,
-        "mica_alt" => WindowBackgroundAppearance::MicaAltBackdrop,
-        _ => WindowBackgroundAppearance::Opaque,
-    });
-    let glass = s.material() != "opaque" && glass_experiment();
-    extend_glass_frame(glass);
-    root_backdrop(glass, cx);
+    // Window material behind the (partly see-through) sidebar and title bar. Only when it is
+    // another one: Windows 10 loses the blur when acrylic is set on a window that has it.
+    let id = window.window_handle().window_id();
+    if super::glass::note_material(id, material) {
+        window.set_background_appearance(match material {
+            "blur" => WindowBackgroundAppearance::Blurred,
+            "mica" => WindowBackgroundAppearance::MicaBackdrop,
+            "mica_alt" => WindowBackgroundAppearance::MicaAltBackdrop,
+            _ => WindowBackgroundAppearance::Opaque,
+        });
+        super::glass::fit_frame(material);
+    }
+    root_backdrop(material != "opaque", cx);
     window.refresh();
+}
+
+/// Whether the material on screen is not the one to use now.
+pub(crate) fn material_changed(cx: &App) -> bool {
+    let now = super::glass::current(crate::settings::get(cx).material.as_deref());
+    let shown = MATERIAL.load(Ordering::Relaxed) as usize;
+    locus_settings::MATERIALS.get(shown) != Some(&now)
 }
 
 pub(crate) fn tls_warning(tls: Tls, kind: locus_core::connection::store::DbKind) -> Option<String> {
@@ -311,37 +322,6 @@ pub(crate) fn tab_kind(t: &QueryTab) -> crate::shell::theme::TabKind {
 pub(crate) fn kind_icon(k: crate::shell::theme::TabKind) -> Icon {
     Icon::default().path(k.icon())
 }
-
-/// Lets the window backdrop (Mica / acrylic) show through the client area: DWM draws it
-/// behind the whole window only when the frame is extended into it. gpui-fast does not do
-/// this itself (it only sets the backdrop type), so without it the sidebar is composited over
-/// black whatever its alpha is. Margins -1 = the whole window, 0 = back to the default.
-#[cfg(windows)]
-fn extend_glass_frame(on: bool) {
-    use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
-    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
-    use windows_sys::Win32::UI::Controls::MARGINS;
-    use windows_sys::Win32::UI::WindowsAndMessaging::EnumThreadWindows;
-    unsafe extern "system" fn each(hwnd: HWND, on: LPARAM) -> i32 {
-        let v = if on != 0 { -1 } else { 0 };
-        let m = MARGINS {
-            cxLeftWidth: v,
-            cxRightWidth: v,
-            cyTopHeight: v,
-            cyBottomHeight: v,
-        };
-        // SAFETY: `hwnd` is a live window handed in by `EnumThreadWindows`; `m` outlives the call.
-        unsafe { DwmExtendFrameIntoClientArea(hwnd, &m) };
-        1
-    }
-    // SAFETY: enumerates windows of the calling thread only; `each` matches WNDENUMPROC and
-    // never outlives the call.
-    unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), on as LPARAM) };
-}
-
-#[cfg(not(windows))]
-fn extend_glass_frame(_on: bool) {}
 
 /// gpui-component's window root paints `theme.tokens.background` under everything, which hides
 /// the window material. With a material the token becomes transparent (the shell paints its own
@@ -393,14 +373,7 @@ impl PopDialog for Window {
     }
 }
 
-/// `LOCUS_GLASS=1` (or `debug`): lets the window material reach the sidebar and title bar.
-/// Off by default because on this build (gpui-fast 0.1.15, Windows 11) the client area is
-/// composited over black whatever the alpha or material is, so the experiment would only turn the
-/// sidebar darker. Delete the switch when that is fixed.
-pub(crate) fn glass_experiment() -> bool {
-    locus_settings::env::is_set(&locus_settings::env::GLASS)
-}
-
+/// `LOCUS_GLASS=debug`: paints the glass surfaces magenta.
 fn glass_debug() -> bool {
     locus_settings::env::raw_string(&locus_settings::env::GLASS).as_deref() == Some("debug")
 }

@@ -113,7 +113,12 @@ pub(crate) fn open<V: Render>(
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::ui::menu::init(cx);
-        crate::settings::init(Settings::default(), cx);
+        // Layout is measured as it is when the transitions are over.
+        let settings = Settings {
+            reduce_motion: true,
+            ..Settings::default()
+        };
+        crate::settings::init(settings, cx);
     });
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -1386,4 +1391,114 @@ fn closing_a_top_tab_selects_its_neighbour(cx: &mut TestAppContext) {
     let mut want = vec![a];
     want.extend(before);
     assert_eq!(listed(&l, cx), want);
+}
+
+/// Ids of the unpinned tab rows on screen.
+fn rows_on_screen(l: &Entity<Locus>, cx: &mut TestAppContext, h: AnyWindowHandle) -> Vec<String> {
+    let ids = listed(l, cx);
+    in_window(cx, h, |w, _| {
+        let shown = |id: &String| {
+            let row = SharedString::from(format!("tab-{id}"));
+            !w.find_all(row).is_empty()
+        };
+        ids.into_iter().filter(shown).collect()
+    })
+}
+
+#[gpui_kit::test]
+fn tab_search_finds_by_title_and_enter_opens_the_match(cx: &mut TestAppContext) {
+    let (h, l, before, [a, b], _) = open_two(cx, None);
+    cx.update(|cx| {
+        let tab = l.read(cx).space().tab(&a, cx).unwrap();
+        tab.update(cx, |t, _| t.title = Some("Orders".into()));
+    });
+    let search = |cx: &mut TestAppContext, text: &'static str| {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |this, cx| {
+                if this.tab_search.is_none() {
+                    this.toggle_tab_search(window, cx);
+                }
+                let input = this.tab_search.as_ref().unwrap().0.clone();
+                input.update(cx, |s, cx| {
+                    s.set_value("", window, cx);
+                    s.insert(text, window, cx);
+                });
+            })
+        });
+        frame(cx, h);
+    };
+    search(cx, "nothing like it");
+    assert!(rows_on_screen(&l, cx, h).is_empty());
+    search(cx, "orde");
+    assert_eq!(rows_on_screen(&l, cx, h), vec![a.clone()]);
+    cx.update_window(h, |_, window, cx| {
+        window.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx)
+    })
+    .unwrap();
+    frame(cx, h);
+    assert_eq!(cx.update(|cx| l.read(cx).space().focused_tab_id()), a);
+    let mut all = before;
+    all.extend([a, b]);
+    assert_eq!(rows_on_screen(&l, cx, h), all, "the search is closed");
+
+    search(cx, "orde");
+    cx.update_window(h, |_, window, cx| {
+        window.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx)
+    })
+    .unwrap();
+    frame(cx, h);
+    assert!(cx.update(|cx| l.read(cx).tab_search.is_none()));
+    assert_eq!(rows_on_screen(&l, cx, h), all);
+}
+
+#[gpui_kit::test]
+fn side_areas_slide_and_end_at_their_width(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo", Env::Dev)],
+        &["d1"],
+        Some("d1"),
+    );
+    cx.update(|cx| crate::ui::theme::set_reduce_motion(false, cx));
+    let left = |cx: &mut TestAppContext| {
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            f32::from(w.find("crumb-title").bounds().left())
+        })
+    };
+    // The first frame with motion on starts at rest.
+    let open = left(cx);
+    l.update(cx, |l, cx| l.set_sidebar_mode(SidebarMode::Hidden, cx));
+    left(cx);
+    cx.executor().advance_clock(Duration::from_millis(40));
+    let moving = left(cx);
+    cx.executor().advance_clock(Duration::from_millis(400));
+    let shut = left(cx);
+    assert!(shut < moving && moving < open, "{open} > {moving} > {shut}");
+    let drawn = in_window(cx, h, |w, _| !w.find_all("conns-toggle").is_empty());
+    assert!(!drawn, "a hidden sidebar is not drawn");
+    l.update(cx, |l, cx| l.set_sidebar_mode(SidebarMode::Full, cx));
+    left(cx);
+    cx.executor().advance_clock(Duration::from_millis(400));
+    assert_eq!(left(cx), open);
+}
+
+#[gpui_kit::test]
+fn an_open_settings_page_follows_a_change_made_elsewhere(cx: &mut TestAppContext) {
+    let (h, l) = locus(cx, 1300., vec![], &[], None);
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| l.open_settings(window, cx))
+    });
+    let top = |cx: &mut TestAppContext| {
+        frame(cx, h);
+        in_window(cx, h, |w, _| w.find("newtab-top").selected())
+    };
+    assert_eq!(top(cx), Some(false));
+    cx.update(|cx| {
+        let mut s = crate::settings::get(cx).clone();
+        s.new_tab_position = Some("top".into());
+        cx.set_global(crate::settings::AppSettings(s));
+    });
+    assert_eq!(top(cx), Some(true));
 }

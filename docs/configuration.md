@@ -71,7 +71,7 @@ are ignored, so older settings files remain usable. The `"log"` field uses the s
 | `new_tab_position` | string | `bottom` | Where a newly opened tab goes in the tab list: `bottom` (after the others) or `top` (before them, below pinned tabs). |
 | `no_count` | boolean | `false` | Do not count rows of a paused query in the background. |
 | `no_auto_plan` | boolean | `false` | Do not produce a query plan automatically after a `SELECT`. |
-| `material` | string | `opaque` | Window material: `opaque`, `mica`, `blur`, or `mica_alt`. |
+| `material` | string | `mica` on Windows 11 22H2, else `blur` | Window material: `opaque`, `mica`, `blur`, or `mica_alt`. One that the system cannot show falls back to the default; opaque while Windows has "Transparency effects" off. |
 | `translucency` | number | `0` | Additional transparency: `0`, `0.1`, `0.2`, or `0.3`. Old values are migrated to the nearest choice. |
 | `space_tint` | number | `1` | Space-colour strength, clamped to `0` through `2`. |
 | `confirm_nonprod_writes` | boolean | `true` | Ask before writes on non-Production connections. |
@@ -111,7 +111,7 @@ listed for discoverability but are read by their owning lower-level crates.
 |---|---|---|---|
 | `LOCUS_LANG` | string; unset | All | Overrides the interface language. A present empty string is an explicit value and resolves to English. |
 | `LOCUS_THEME` | string; unset | All | Pins theme to `light` or `dark`; empty is unset, and other values follow system appearance. |
-| `LOCUS_GLASS` | presence flag; unset | All | Enables the experimental glass surface; value `debug` also enables diagnostics. |
+| `LOCUS_GLASS` | string; unset | All | `debug` paints the glass surfaces (sidebar, title bar) magenta. |
 | `LOCUS_SIDECAR` | path; unset | All | Sidecar executable path, used instead of automatic discovery. A value that is not a file is an error (no fall back). |
 | `LOCUS_SYNTAX_LIMIT` | unsigned integer; `1048576` | All | Maximum SQL buffer size parsed for syntax highlighting, in bytes. |
 | `LOCUS_KEYLOG` | path; unset | `dev` feature | Appends key events to the specified file. |

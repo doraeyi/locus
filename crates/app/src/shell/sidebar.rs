@@ -1,11 +1,14 @@
 //! Sidebar frame (v3): search, Connections section, pinned tiles, New query,
-//! Tabs section with filter, footer with Space dots; icon mode.
+//! Tabs section with search, footer with Space dots; icon mode.
 use super::*;
-use crate::ui::input;
+use crate::ui::{input, motion};
+
+/// Tallest the connection list gets before it scrolls.
+const CONNS_MAX_H: f32 = 200.0;
 
 impl Locus {
-    pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.sidebar == SidebarMode::Icons {
+    pub(crate) fn render_sidebar(&self, mode: SidebarMode, cx: &mut Context<Self>) -> AnyElement {
+        if mode == SidebarMode::Icons {
             return self.render_icon_sidebar(cx);
         }
         let t = crate::shell::theme::tokens(cx);
@@ -37,24 +40,86 @@ impl Locus {
             .children(pins)
             .child(new_query)
             .child(tabs_head)
-            .children(self.tab_filter.as_ref().map(|(input, _)| {
-                div()
-                    .flex_none()
-                    .px(px(scale::S5))
-                    .pb(px(scale::S3))
-                    .child(input::field(input))
-            }))
+            .child(self.sidebar_tab_search(cx))
             .child(list);
 
-        let outer = v_flex()
+        v_flex()
             .id("sidebar")
             .flex_none()
             .w(px(self.sidebar_width))
             .h_full()
             .text_size(px(scale::TX_BASE))
             .child(self.animate_content(body))
-            .child(self.render_sidebar_footer(cx));
-        self.animate_sidebar(outer)
+            .child(self.render_sidebar_footer(cx))
+            .into_any_element()
+    }
+
+    /// The tab search field: it slides open under the section header. Enter opens the first
+    /// match, Esc closes the search.
+    fn sidebar_tab_search(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let field = self.tab_search.as_ref().map(|(input, _)| {
+            div()
+                .px(px(scale::S5))
+                .child(input::search(input).cleanable(true))
+                .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                    if e.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                        this.toggle_tab_search(window, cx);
+                    }
+                }))
+        });
+        let open = field.is_some();
+        motion::eased("tab-search-open", open, motion::NORMAL, move |v| {
+            div()
+                .flex_none()
+                .overflow_hidden()
+                .h(px((scale::H_CONTROL + scale::S3) * v))
+                .opacity(v)
+                .children(field)
+        })
+    }
+
+    /// Whether the tab search finds `tab`, by its title or connection name (no search: yes).
+    fn tab_found(&self, tab: &Entity<QueryTab>, cx: &App) -> bool {
+        let q = self.tab_search_text.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        let tr = tab.read(cx);
+        tr.display_title(cx).to_lowercase().contains(&q)
+            || tr
+                .conn_id
+                .as_ref()
+                .and_then(|c| self.conns.iter().find(|x| &x.id == c))
+                .is_some_and(|c| c.name.to_lowercase().contains(&q))
+    }
+
+    /// Where new tabs go, next to the section label: one click switches between the bottom
+    /// and the top of the list (also in Settings).
+    fn new_tab_position_button(&self, cx: &App) -> impl IntoElement + use<> {
+        let top = crate::settings::get(cx).new_tabs_on_top();
+        // An id for each state: the tooltip on screen would keep its old text after a click.
+        let (id, icon, tip) = if top {
+            (
+                "new-tab-position-top",
+                "arrow-up-to-line",
+                "shell.new_tabs_top",
+            )
+        } else {
+            (
+                "new-tab-position",
+                "arrow-down-to-line",
+                "shell.new_tabs_bottom",
+            )
+        };
+        btn::icon(id, crate::shell::icons::icon(icon))
+            .compact()
+            .tooltip(t!(tip).into_owned())
+            .on_click(move |_, _, cx| {
+                crate::settings::update(cx, |s| {
+                    s.new_tab_position = (!top).then(|| "top".into());
+                })
+            })
     }
 
     /// The "Search ... Ctrl K" field that opens the palette.
@@ -82,7 +147,7 @@ impl Locus {
     }
 
     /// Connections section: header with the add menu, and the list of the Space's connections.
-    fn sidebar_connections(&self, cx: &mut Context<Self>) -> (Div, Stateful<Div>) {
+    fn sidebar_connections(&self, cx: &mut Context<Self>) -> (Div, impl IntoElement + use<>) {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
         let members: Vec<SavedConnection> = s
@@ -147,34 +212,33 @@ impl Locus {
             )
             .child(div().flex_1())
             .child(add_conn);
-        let mut conns = v_flex()
-            .id("conn-list")
-            .flex_none()
-            .max_h(px(200.))
-            .overflow_y_scroll();
-        if self.conns_open {
-            if members.is_empty() {
-                conns = conns.child(
-                    h_flex()
-                        .id("conn-empty")
-                        .h(px(scale::H_ROW))
-                        .mx(px(scale::S4))
-                        .px(px(scale::S4))
-                        .rounded(px(scale::R_MD))
-                        .items_center()
-                        .text_color(t.tx3)
-                        .cursor_pointer()
-                        .hover(|st| st.bg(t.hv))
-                        .child(t!("shell.no_conns").into_owned())
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.open_form(None, window, cx)),
-                        ),
-                );
-            }
-            for (i, c) in members.iter().enumerate() {
-                conns = conns.child(self.render_conn_row(i, c, false, cx));
-            }
+        let mut conns = v_flex().id("conn-list").flex_none().overflow_y_scroll();
+        if members.is_empty() {
+            conns = conns.child(
+                h_flex()
+                    .id("conn-empty")
+                    .h(px(scale::H_ROW))
+                    .mx(px(scale::S4))
+                    .px(px(scale::S4))
+                    .rounded(px(scale::R_MD))
+                    .items_center()
+                    .text_color(t.tx3)
+                    .cursor_pointer()
+                    .hover(|st| st.bg(t.hv))
+                    .child(t!("shell.no_conns").into_owned())
+                    .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx))),
+            );
         }
+        for (i, c) in members.iter().enumerate() {
+            conns = conns.child(self.render_conn_row(i, c, false, cx));
+        }
+        // Opens and shuts by about the height of its rows; fully open has only the limit, and
+        // fully shut draws nothing.
+        let rows = (members.len().max(1) as f32 * scale::H_ROW).min(CONNS_MAX_H);
+        let conns = motion::eased("conns-open", self.conns_open, motion::NORMAL, move |v| {
+            let max = if v < 1.0 { rows * v } else { CONNS_MAX_H };
+            div().children((v > 0.0).then(|| conns.max_h(px(max)).opacity(v)))
+        });
         (conn_head, conns)
     }
 
@@ -267,21 +331,7 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
         let look = s.look();
-        // ---- tabs (unpinned), filtered by title or connection name
-        let q = self.tab_filter_text.trim().to_lowercase();
-        let matches = |tab: &Entity<QueryTab>, cx: &App| {
-            if q.is_empty() {
-                return true;
-            }
-            let tr = tab.read(cx);
-            let cname = tr
-                .conn_id
-                .as_ref()
-                .and_then(|c| self.conns.iter().find(|x| &x.id == c))
-                .map(|c| c.name.to_lowercase())
-                .unwrap_or_default();
-            tr.display_title(cx).to_lowercase().contains(&q) || cname.contains(&q)
-        };
+        // ---- tabs (unpinned) that the search finds
         let unpinned: Vec<_> = ordered
             .iter()
             .filter(|x| !x.read(cx).pinned)
@@ -293,6 +343,16 @@ impl Locus {
             .px(px(8.))
             .pb(px(scale::S7))
             .overflow_y_scroll();
+        if !unpinned.is_empty() && !unpinned.iter().any(|x| self.tab_found(x, cx)) {
+            tabs = tabs.child(
+                div()
+                    .id("tab-search-none")
+                    .px(px(scale::S4))
+                    .py(px(scale::S3))
+                    .text_color(t.tx3)
+                    .child(t!("shell.no_tab_found").into_owned()),
+            );
+        }
         let mut done_groups: Vec<String> = Vec::new();
         for (i, tab) in unpinned.iter().enumerate() {
             let id = tab.read(cx).id.clone();
@@ -302,18 +362,18 @@ impl Locus {
                     done_groups.push(g.id.clone());
                     if g.panes
                         .iter()
-                        .any(|p| s.tab(p, cx).is_some_and(|x| matches(&x, cx)))
+                        .any(|p| s.tab(p, cx).is_some_and(|x| self.tab_found(&x, cx)))
                     {
                         tabs = tabs.child(self.render_split_group(&g.id, cx));
                     }
                 }
                 continue;
             }
-            if matches(tab, cx) {
+            if self.tab_found(tab, cx) {
                 tabs = tabs.child(self.render_tab_row(i, tab, false, cx));
             }
         }
-        let filter_on = self.tab_filter.is_some();
+        let searching = self.tab_search.is_some();
         let tabs_head = h_flex()
             .flex_none()
             .pt(px(scale::S5))
@@ -333,16 +393,18 @@ impl Locus {
                     .child(unpinned.len().to_string()),
             )
             .child(div().flex_1())
+            .child(self.new_tab_position_button(cx))
             .child(
-                btn::icon("tab-filter", crate::shell::icons::icon("filter"))
+                btn::icon("tab-search", crate::shell::icons::icon("search"))
                     .compact()
-                    .selected(filter_on)
-                    .tooltip(t!("shell.filter_tabs").into_owned())
+                    .selected(searching)
+                    .tooltip(t!("shell.search_tabs").into_owned())
                     .on_click(
-                        cx.listener(|this, _, window, cx| this.toggle_tab_filter(window, cx)),
+                        cx.listener(|this, _, window, cx| this.toggle_tab_search(window, cx)),
                     ),
             );
-        // Fade the bottom of the list into the window background.
+        // Fade the bottom of the list into the window background. Over glass that would paint
+        // a solid band.
         let fade = window_at(look, 0.95, cx);
         let mut fade0 = fade;
         fade0.a = 0.0;
@@ -351,19 +413,21 @@ impl Locus {
             .flex_1()
             .min_h_0()
             .child(tabs.overflow_y_scrollbar())
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(px(scale::H_ROW))
-                    .bg(linear_gradient(
-                        180.,
-                        linear_color_stop(fade0, 0.),
-                        linear_color_stop(fade, 1.),
-                    )),
-            );
+            .when(fade.a >= 1.0, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(scale::H_ROW))
+                        .bg(linear_gradient(
+                            180.,
+                            linear_color_stop(fade0, 0.),
+                            linear_color_stop(fade, 1.),
+                        )),
+                )
+            });
         (tabs_head, list)
     }
 
@@ -530,31 +594,48 @@ impl Locus {
         for (i, tab) in s.ordered(cx).iter().enumerate() {
             col = col.child(self.render_tab_row(i, tab, true, cx));
         }
-        let outer = v_flex()
+        v_flex()
             .id("sidebar")
             .flex_none()
             .w(px(56.))
             .h_full()
             .child(self.animate_content(col))
-            .child(self.render_sidebar_footer(cx));
-        self.animate_sidebar(outer)
+            .child(self.render_sidebar_footer(cx))
+            .into_any_element()
     }
 
-    pub(crate) fn toggle_tab_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tab_filter.take().is_some() {
-            self.tab_filter_text.clear();
+    pub(crate) fn toggle_tab_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_search.take().is_some() {
+            self.tab_search_text.clear();
         } else {
             let input = cx.new(|cx| {
-                InputState::new(window, cx).placeholder(t!("shell.filter_placeholder").to_string())
+                InputState::new(window, cx).placeholder(t!("shell.search_tabs_ph").to_string())
             });
-            let sub = cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, _, cx| {
-                if let InputEvent::Change = ev {
-                    this.tab_filter_text = input.read(cx).value().to_string();
-                    cx.notify();
-                }
-            });
+            let sub = cx.subscribe_in(
+                &input,
+                window,
+                |this, input, ev: &InputEvent, window, cx| match ev {
+                    InputEvent::Change => {
+                        this.tab_search_text = input.read(cx).value().to_string();
+                        cx.notify();
+                    }
+                    InputEvent::PressEnter { .. } => {
+                        let first = this
+                            .space()
+                            .ordered(cx)
+                            .into_iter()
+                            .find(|x| !x.read(cx).pinned && this.tab_found(x, cx))
+                            .map(|x| x.read(cx).id.clone());
+                        if let Some(id) = first {
+                            this.toggle_tab_search(window, cx);
+                            this.show_tab(&id, window, cx);
+                        }
+                    }
+                    _ => {}
+                },
+            );
             input.update(cx, |s, cx| s.focus(window, cx));
-            self.tab_filter = Some((input, sub));
+            self.tab_search = Some((input, sub));
         }
         cx.notify();
     }

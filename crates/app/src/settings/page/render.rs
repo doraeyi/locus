@@ -116,10 +116,7 @@ impl SettingsPage {
             rows = self.about_rows(q, cx);
         } else {
             for (i, (c, lk, dk, ctl)) in DEFS.iter().enumerate() {
-                if *c != cat
-                    || (matches!(ctl, Ctl::Material | Ctl::Translucency)
-                        && !crate::shell::style::glass_experiment())
-                {
+                if *c != cat || !shown(*ctl, cx) {
                     continue;
                 }
                 let (label, desc) = (t!(*lk).into_owned(), t!(*dk).into_owned());
@@ -289,4 +286,20 @@ pub(super) fn update_buttons(offer: crate::update::Offer, hinted: bool) -> Vec<&
     }
     b.push(UPD_CHECK);
     b
+}
+
+/// Whether this system has a use for the setting: a choice of window materials, and with one
+/// of them the translucency.
+fn shown(ctl: Ctl, cx: &App) -> bool {
+    use crate::shell::glass;
+    match ctl {
+        Ctl::Material => glass::materials().len() > 1,
+        Ctl::Translucency => {
+            glass::pick(
+                crate::settings::get(cx).material.as_deref(),
+                glass::materials(),
+            ) != "opaque"
+        }
+        _ => true,
+    }
 }

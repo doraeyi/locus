@@ -269,7 +269,7 @@ conn:
   testing: 接続中…
   test_ok: "接続しました：サーバー %{version}、%{time}。"
   delete: 削除
-  delete_confirm: この接続と保存済みのパスワードを削除
+  delete_confirm: 接続を削除
   delete_menu: 接続を削除…
   delete_title: "「%{name}」を削除しますか？"
   delete_body: この接続と保存済みのパスワードはすべてのスペースから削除されます。この接続を使っていたタブは SQL を保持しますが、接続はなくなります。
@@ -363,7 +363,7 @@ actions:
   settings: 設定…
 palette:
   title: コマンドパレット
-  placeholder: 入力して操作を絞り込み、Enter で先頭を実行
+  placeholder: 入力して操作を検索、Enter で先頭を実行
 settings:
   title: 設定
   theme: テーマ
@@ -469,8 +469,11 @@ shell:
   switch_body: "接続を切り替えるとこのタブの結果は消えます。まだ適用していない変更があります。破棄して切り替えますか？"
   conn_idle: 未接続 — クリックして接続
   conn_retry: 接続に失敗 — クリックして再試行
-  filter_tabs: タブを絞り込み
-  filter_placeholder: タブ名または接続名で絞り込み…
+  new_tabs_bottom: "新しいタブは下に追加されます。クリックで上に変更"
+  new_tabs_top: "新しいタブは上に追加されます。クリックで下に変更"
+  no_tab_found: "一致するタブがありません"
+  search_tabs: タブを検索
+  search_tabs_ph: タブ名または接続名で検索…
   split_group: "分割 · %{n} ペイン"
   unsaved: 未保存
   state_ok: 接続済み
@@ -787,7 +790,7 @@ sp:
   new_tab_bottom: 下
   new_tab_top: 上
   d_stripes: 結果グリッドの奇数行と偶数行を近い 2 色で塗り分け、行を見分けやすくします。
-  d_material: ウィンドウの背景に透けて見えるもの。
+  d_material: "サイドバーとタイトルバーのすりガラス効果。Windows の「透明効果」をオンにする必要があります。"
   d_translucency: 素材を選んだとき、ウィンドウの色がどのくらい透けるか。
   d_cap: 結果がこの行数に達すると、メモを表示してクエリを停止します。
   d_idle: ページングクエリはサーバーカーソルを保持します。この時間使われないと解放されます。
@@ -859,7 +862,6 @@ t0:
   translucency: "サイドバーとタイトルバーの透明度"
   d_translucency: "ウィンドウ素材を使うとき、サイドバーとタイトルバーをどのくらい透けさせるか（エディター、結果、ページは不透明のままです）。段階が進むごとに、ウィンドウの背後がより多く見えます。"
   tr_default: "デフォルト"
-  mat_mica: "Mica（デフォルト）"
 
 t3:
   pal_placeholder: "検索…"
@@ -1049,7 +1051,7 @@ structure:
   type_sec_extensions: 拡張機能
   type_sec_database: このデータベース
   type_pick: データ型を選択
-  type_search: 型を絞り込む…
+  type_search: 型を検索…
   type_empty: 一致する型がありません
   col_actions: ""
   add_column: 列を追加
@@ -1281,7 +1283,7 @@ act:
   variables: 変数
   status: ステータス
   refresh: 更新
-  filter_ph: 絞り込み
+  filter_ph: 検索
   auto: 自動更新
   interval_off: オフ
   n_sessions: "%{n} セッション"

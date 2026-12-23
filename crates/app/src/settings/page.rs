@@ -341,6 +341,12 @@ impl SettingsPage {
                 cx.emit(SettingsPageEvent::Changed);
             }
         });
+        // Also changed elsewhere (the new-tab position in the sidebar, another window).
+        cx.observe_global::<crate::settings::AppSettings>(|this, cx| {
+            this.s = crate::settings::get(cx).clone();
+            cx.notify();
+        })
+        .detach();
         Self {
             s: crate::settings::get(cx).clone(),
             search,

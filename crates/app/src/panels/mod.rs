@@ -52,9 +52,13 @@ struct PanelContent {
 }
 
 impl Locus {
-    /// The open right panel (W_RIGHT_PANEL), or `None` when it is closed.
-    pub(crate) fn render_right_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let spec = PANELS.iter().find(|s| Some(s.panel) == self.right_panel)?;
+    /// The right panel `panel` (W_RIGHT_PANEL), or `None` when this build lacks it.
+    pub(crate) fn render_right_panel(
+        &self,
+        panel: RightPanel,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let spec = PANELS.iter().find(|s| s.panel == panel)?;
         let content = self.panel_content(spec.panel, cx)?;
         let t = crate::shell::theme::tokens(cx);
         let header = h_flex()

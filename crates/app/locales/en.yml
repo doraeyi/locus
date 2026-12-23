@@ -277,7 +277,7 @@ conn:
   testing: Connecting…
   test_ok: "Connected: server %{version}, %{time}."
   delete: Delete
-  delete_confirm: Delete this connection and its saved password
+  delete_confirm: Delete connection
   delete_menu: Delete connection…
   delete_title: "Delete “%{name}”?"
   delete_body: The connection and its saved password are removed from every Space. Tabs that used it keep their SQL and have no connection.
@@ -363,7 +363,7 @@ actions:
   settings: Settings…
 palette:
   title: Command palette
-  placeholder: Type to filter actions, Enter runs the first
+  placeholder: Type to search actions, Enter runs the first
 settings:
   title: Settings
   theme: Theme
@@ -469,8 +469,11 @@ shell:
   switch_body: "Switching the connection clears the result of this tab, which has changes that were not applied yet. Discard them and switch?"
   conn_idle: Not connected — click to connect
   conn_retry: Connection failed — click to retry
-  filter_tabs: Filter tabs
-  filter_placeholder: Filter by tab or connection name…
+  new_tabs_bottom: "New tabs go to the bottom. Click for the top."
+  new_tabs_top: "New tabs go to the top. Click for the bottom."
+  no_tab_found: "No matching tabs"
+  search_tabs: Search tabs
+  search_tabs_ph: Search by tab or connection name…
   split_group: "Split · %{n} panes"
   unsaved: Unsaved
   state_ok: Connected
@@ -787,7 +790,7 @@ sp:
   new_tab_bottom: Bottom
   new_tab_top: Top
   d_stripes: Shades odd and even rows of a result grid in two close tones so rows are easier to tell apart.
-  d_material: What shows through the window background.
+  d_material: "Frosted glass behind the sidebar and title bar. Needs “Transparency effects” to be on in Windows."
   d_translucency: How see-through the window tint is when a material is chosen.
   d_cap: A query is stopped with a note when its result reaches this many rows.
   d_idle: A paged query holds a server cursor; it is released after this long unused.
@@ -859,7 +862,6 @@ t0:
   translucency: "Sidebar and title bar translucency"
   d_translucency: "How much more see-through the sidebar and title bar are with a window material (the editor, results and pages stay opaque). Each step shows more of what is behind the window."
   tr_default: "Default"
-  mat_mica: "Mica (default)"
 
 t3:
   pal_placeholder: "Search…"
@@ -1049,7 +1051,7 @@ structure:
   type_sec_extensions: Extensions
   type_sec_database: This database
   type_pick: Choose a data type
-  type_search: Filter types…
+  type_search: Search types…
   type_empty: No matching types
   col_actions: ""
   add_column: Add column
@@ -1281,7 +1283,7 @@ act:
   variables: Variables
   status: Status
   refresh: Refresh
-  filter_ph: Filter
+  filter_ph: Search
   auto: Auto-refresh
   interval_off: Off
   n_sessions: "%{n} sessions"

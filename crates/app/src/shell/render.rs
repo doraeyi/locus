@@ -39,9 +39,15 @@ impl Render for Locus {
         } else {
             work
         };
-        let sidebar = (self.sidebar != SidebarMode::Hidden).then(|| self.render_sidebar(cx));
+        let work = self.fade_in_work(work, cx);
+        let sidebar = self.sliding_sidebar(window, cx);
+        let panel = if self.viewer {
+            None
+        } else {
+            self.sliding_right_panel(window, cx)
+        };
         // The main card: header, panes + right panel + rail, status bar.
-        let card = self.render_main_card(work, cx);
+        let card = self.render_main_card(work, panel, cx);
         if window.focused(cx).is_none() {
             self.focus.focus(window, cx);
         }
@@ -103,7 +109,12 @@ impl Render for Locus {
 }
 impl Locus {
     /// The main card: header, panes with the right panel and rail, status bar.
-    fn render_main_card(&self, work: AnyElement, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn render_main_card(
+        &self,
+        work: AnyElement,
+        panel: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let t = crate::shell::theme::tokens(cx);
         let look = self.space().look();
         v_flex()
@@ -130,11 +141,7 @@ impl Locus {
                     .flex_1()
                     .min_h_0()
                     .child(div().flex_1().min_w_0().h_full().child(work))
-                    .children(
-                        (!self.viewer)
-                            .then(|| self.render_right_panel(cx))
-                            .flatten(),
-                    )
+                    .children(panel)
                     .children((!self.viewer).then(|| self.render_rail(cx))),
             )
             .child(self.render_status_bar(cx))

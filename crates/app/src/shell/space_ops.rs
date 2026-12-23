@@ -7,8 +7,7 @@ impl Locus {
     pub(crate) fn switch_space(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
         if i != self.active_space {
             let dir = if i > self.active_space { 1.0 } else { -1.0 };
-            let w = self.sidebar_px();
-            self.bump_anim(dir, w);
+            self.bump_anim(dir);
         }
         self.active_space = i;
         self.renaming = None;

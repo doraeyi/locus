@@ -1,6 +1,9 @@
 use super::*;
 use crate::ui::input;
 
+/// Narrowest text column of a setting row before its control moves below it.
+const ROW_TEXT_W: f32 = 180.0;
+
 impl SettingsPage {
     fn choice(id: String, label: String, on: bool, f: impl Fn(&mut Settings) + 'static) -> Choice {
         Choice {
@@ -139,23 +142,26 @@ impl SettingsPage {
                 ]
             }
             Ctl::Material => {
-                let cur = s.material();
-                [
-                    ("mica", "t0.mat_mica"),
-                    ("blur", "settings.mat_blur"),
-                    ("mica_alt", "settings.mat_mica_alt"),
-                    ("opaque", "settings.mat_opaque"),
-                ]
-                .into_iter()
-                .map(|(v, k)| {
-                    c!(
-                        format!("mat-{v}"),
-                        t!(k).into_owned(),
-                        cur == v,
-                        move |s: &mut Settings| s.material = Some(v.into())
-                    )
-                })
-                .collect()
+                let supported = crate::shell::glass::materials();
+                let cur = crate::shell::glass::pick(s.material.as_deref(), supported);
+                supported
+                    .iter()
+                    .copied()
+                    .map(|v| {
+                        let k = match v {
+                            "mica" => "settings.mat_mica",
+                            "mica_alt" => "settings.mat_mica_alt",
+                            "blur" => "settings.mat_blur",
+                            _ => "settings.mat_opaque",
+                        };
+                        c!(
+                            format!("mat-{v}"),
+                            t!(k).into_owned(),
+                            cur == v,
+                            move |s: &mut Settings| s.material = Some(v.into())
+                        )
+                    })
+                    .collect()
             }
             Ctl::Translucency => {
                 let cur = s.translucency_value();
@@ -519,14 +525,18 @@ impl SettingsPage {
         let t = crate::shell::theme::tokens(cx);
         h_flex()
             .id(("srow", id))
-            .gap(px(S7))
+            // The control moves below the text when the text would get too narrow to read.
+            .flex_wrap()
+            .gap_x(px(S7))
+            .gap_y(px(S3))
             .py(px(S5))
             .items_center()
             .border_b_1()
             .border_color(t.ln)
             .child(
                 v_flex()
-                    .flex_1()
+                    .flex_grow_1()
+                    .flex_basis(px(ROW_TEXT_W))
                     .min_w_0()
                     .gap(px(S1))
                     .child(div().text_color(t.tx).child(label))
@@ -539,7 +549,7 @@ impl SettingsPage {
                             .child(desc)
                     })),
             )
-            .child(div().flex_none().child(control))
+            .child(div().flex_none().max_w_full().child(control))
             .into_any_element()
     }
 

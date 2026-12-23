@@ -13,6 +13,7 @@ pub mod icons;
 pub mod input;
 pub mod kbd;
 pub mod menu;
+pub mod motion;
 pub mod scale;
 pub mod seg;
 pub mod spinner;

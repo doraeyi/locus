@@ -3,6 +3,7 @@
 //! `on` + `tx`. Used for every "pick one" choice instead of primary buttons. [`seg`] sizes
 //! segments by their labels (toolbars); [`seg_fill`] splits a row into equal segments.
 use crate::bartext::bar_text;
+use crate::motion;
 use crate::scale::*;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::h_flex;
@@ -102,42 +103,46 @@ fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
         let name = SharedString::from(it.label.clone());
         let label = bar_text(it.label, TX_SM, cx);
         let fill_style = it.tone_fill;
-        row = row.child(
-            h_flex()
-                .id(it.id)
-                .h(px(H_CONTROL - 2.0 * S1))
-                // Fill: a zero basis, so every segment gets the same share.
-                .when(fill, |d| d.flex_1().min_w_0().px(px(S4)))
-                .when(!fill, |d| d.flex_grow_1().px(px(S5)))
-                .items_center()
-                .justify_center()
-                .rounded(px(R_XS))
-                .cursor_pointer()
-                .text_color(col)
-                .when(sel, |d| {
-                    let d = d.font_weight(FontWeight::MEDIUM);
-                    if let Some((bg, border)) = fill_style {
-                        d.bg(bg).border_1().border_color(border)
-                    } else if panel {
-                        d.bg(t.pop).border_1().border_color(t.ln2)
-                    } else {
-                        d.bg(t.on)
-                    }
-                })
-                .when(!sel && !panel, |d| d.hover(|h| h.bg(t.hv).text_color(t.tx)))
-                .when(!sel && panel, |d| d.hover(|h| h.text_color(t.tx)))
-                .child(if fill {
-                    label.min_w_0().truncate()
+        let fade = SharedString::from(format!("{}-on", it.id));
+        let segment = h_flex()
+            .id(it.id)
+            .h(px(H_CONTROL - 2.0 * S1))
+            // Fill: a zero basis, so every segment gets the same share.
+            .when(fill, |d| d.flex_1().min_w_0().px(px(S4)))
+            .when(!fill, |d| d.flex_grow_1().px(px(S5)))
+            .items_center()
+            .justify_center()
+            .rounded(px(R_XS))
+            .cursor_pointer()
+            .text_color(col)
+            .when(sel, |d| {
+                let d = d.font_weight(FontWeight::MEDIUM);
+                if let Some((bg, border)) = fill_style {
+                    d.bg(bg).border_1().border_color(border)
+                } else if panel {
+                    d.bg(t.pop).border_1().border_color(t.ln2)
                 } else {
-                    label
-                })
-                .on_click(move |e, w, cx| click(e, w, cx))
-                // One tab of a tab list to assistive technology (and to the UI tests).
-                .role(Role::Tab)
-                .aria_selected(sel)
-                .aria_label(name)
-                .test_support(),
-        );
+                    d
+                }
+            })
+            .when(!sel && !panel, |d| d.hover(|h| h.bg(t.hv).text_color(t.tx)))
+            .when(!sel && panel, |d| d.hover(|h| h.text_color(t.tx)))
+            .child(if fill {
+                label.min_w_0().truncate()
+            } else {
+                label
+            })
+            .on_click(move |e, w, cx| click(e, w, cx))
+            // One tab of a tab list to assistive technology (and to the UI tests).
+            .role(Role::Tab)
+            .aria_selected(sel)
+            .aria_label(name)
+            .test_support();
+        // The plain fill fades with the selection; a bordered one is there at once.
+        let plain = !panel && fill_style.is_none();
+        row = row.child(motion::eased(fade, sel, motion::FAST, move |v| {
+            segment.when(plain && v > 0.0, |d| d.bg(t.on.opacity(v)))
+        }));
     }
     row.into_any_element()
 }

@@ -277,7 +277,7 @@ conn:
   testing: 連線中…
   test_ok: "連線成功：伺服器 %{version}，%{time}。"
   delete: 刪除
-  delete_confirm: 刪除這個連線和已儲存的密碼
+  delete_confirm: 刪除連線
   delete_menu: 刪除連線…
   delete_title: "刪除「%{name}」？"
   delete_body: 連線和已儲存的密碼會從所有空間移除。使用它的分頁會保留 SQL，但不再有連線。
@@ -363,7 +363,7 @@ actions:
   settings: 設定…
 palette:
   title: 命令選擇區
-  placeholder: 輸入文字篩選動作，按 Enter 執行第一項
+  placeholder: 輸入文字搜尋動作，按 Enter 執行第一項
 settings:
   title: 設定
   theme: 佈景主題
@@ -388,8 +388,8 @@ settings:
   material: 視窗背景
   mat_opaque: 不透明
   mat_blur: 模糊（壓克力）
-  mat_mica: 雲母
-  mat_mica_alt: 雲母（替代）
+  mat_mica: Mica
+  mat_mica_alt: Mica Alt
   translucency: 側邊欄透明度（搭配材質時）
 file:
   close_title: "要儲存「%{name}」的變更嗎？"
@@ -469,8 +469,11 @@ shell:
   switch_body: "切換連線會清除這個分頁目前的查詢結果，其中還有未套用的修改。要捨棄這些修改並切換嗎？"
   conn_idle: 閒置 — 點擊連線
   conn_retry: 連線失敗 — 點擊重試
-  filter_tabs: 篩選分頁
-  filter_placeholder: 篩選分頁或連線名稱…
+  new_tabs_bottom: "新分頁放在底部，點一下改放頂部"
+  new_tabs_top: "新分頁放在頂部，點一下改放底部"
+  no_tab_found: "沒有符合的分頁"
+  search_tabs: 搜尋分頁
+  search_tabs_ph: 搜尋分頁或連線名稱…
   split_group: "分割 · %{n} 格"
   unsaved: 未儲存
   state_ok: 已連線
@@ -787,7 +790,7 @@ sp:
   new_tab_bottom: 底部
   new_tab_top: 頂部
   d_stripes: 結果表格的奇偶列用兩種相近的底色，更容易分辨每一列。
-  d_material: 視窗背景透出的材質。
+  d_material: "側邊欄與標題列的毛玻璃效果。Windows 設定的「透明效果」需要開啟。"
   d_translucency: 選了材質時，視窗底色的透明程度。
   d_cap: 結果達到這個列數時，查詢會中止並附上說明。
   d_idle: 分頁查詢會佔著伺服器游標，閒置這麼久後釋放。
@@ -860,7 +863,6 @@ t0:
   translucency: "側邊欄與標題列透明度"
   d_translucency: "選了視窗材質時，側邊欄與標題列比預設更透明多少（編輯器、結果與頁面維持不透明）。數字越大，透出的背景越多。"
   tr_default: "預設"
-  mat_mica: "Mica（預設）"
 
 t3:
   pal_placeholder: "搜尋…"
@@ -1050,7 +1052,7 @@ structure:
   type_sec_extensions: 擴充功能
   type_sec_database: 此資料庫
   type_pick: 選擇資料型別
-  type_search: 篩選型別…
+  type_search: 搜尋型別…
   type_empty: 沒有符合的型別
   col_actions: ""
   add_column: 新增欄位
@@ -1282,7 +1284,7 @@ act:
   variables: 變數
   status: 狀態
   refresh: 重新整理
-  filter_ph: 篩選
+  filter_ph: 搜尋
   auto: 自動重新整理
   interval_off: 關閉
   n_sessions: "%{n} 個階段"

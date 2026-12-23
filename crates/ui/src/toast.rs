@@ -2,8 +2,8 @@
 //! which looks off on a one-line message, so the app draws its own: bottom-right, the
 //! close button centred on the row. `show` works from any context; `ToastHost` is
 //! rendered once by `Locus`.
-use crate::btn;
 use crate::scale::*;
+use crate::{btn, motion};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     App, AppContext as _, BoxShadow, Context, Entity, Global, InteractiveElement, IntoElement,
@@ -14,9 +14,16 @@ use std::time::Duration;
 const LIFETIME: Duration = Duration::from_secs(4);
 const MAX: usize = 4;
 
+struct Toast {
+    id: u64,
+    text: String,
+    /// Fading out; removed when that is done.
+    leaving: bool,
+}
+
 /// The toasts of one window; render it once.
 pub struct ToastHost {
-    items: Vec<(u64, String)>,
+    items: Vec<Toast>,
     next: u64,
 }
 
@@ -66,7 +73,11 @@ impl ToastHost {
     fn push(&mut self, text: String, cx: &mut Context<Self>) {
         let id = self.next;
         self.next += 1;
-        self.items.push((id, text));
+        self.items.push(Toast {
+            id,
+            text,
+            leaving: false,
+        });
         if self.items.len() > MAX {
             self.items.remove(0);
         }
@@ -79,7 +90,22 @@ impl ToastHost {
     }
 
     fn dismiss(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.items.retain(|(i, _)| *i != id);
+        let Some(item) = self.items.iter_mut().find(|i| i.id == id && !i.leaving) else {
+            return;
+        };
+        if crate::theme::reduce_motion(cx) {
+            self.items.retain(|i| i.id != id);
+        } else {
+            item.leaving = true;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(motion::FAST).await;
+                let _ = this.update(cx, |h, cx| {
+                    h.items.retain(|i| i.id != id);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 }
@@ -93,38 +119,45 @@ impl Render for ToastHost {
             .bottom(px(H_BAR + S6))
             .gap(px(S4))
             .items_end();
-        for (id, text) in self.items.iter().cloned() {
-            col = col.child(
-                h_flex()
-                    .id(("toast", id as usize))
-                    .occlude()
-                    .min_w(px(260.))
-                    .max_w(px(420.))
-                    .pl(px(S6))
-                    .pr(px(S4))
-                    .py(px(S5))
-                    .gap(px(S5))
-                    .items_center()
-                    .rounded(px(R_LG))
-                    .bg(t.pop)
-                    .border_1()
-                    .border_color(t.ln2)
-                    .shadow(vec![BoxShadow {
-                        color: t.shadow,
-                        offset: point(px(0.), px(8.)),
-                        blur_radius: px(24.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }])
-                    .text_size(px(TX_BASE))
-                    .text_color(t.tx)
-                    .child(div().flex_1().min_w_0().child(text))
-                    .child(
-                        btn::icon(("toast-x", id as usize), crate::icons::icon("close"))
-                            .compact()
-                            .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
-                    ),
-            );
+        for item in &self.items {
+            let (id, leaving) = (item.id, item.leaving);
+            let toast = h_flex()
+                .relative()
+                .id(("toast", id as usize))
+                .occlude()
+                .min_w(px(260.))
+                .max_w(px(420.))
+                .pl(px(S6))
+                .pr(px(S4))
+                .py(px(S5))
+                .gap(px(S5))
+                .items_center()
+                .rounded(px(R_LG))
+                .bg(t.pop)
+                .border_1()
+                .border_color(t.ln2)
+                .shadow(vec![BoxShadow {
+                    color: t.shadow,
+                    offset: point(px(0.), px(8.)),
+                    blur_radius: px(24.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .text_size(px(TX_BASE))
+                .text_color(t.tx)
+                .child(div().flex_1().min_w_0().child(item.text.clone()))
+                .child(
+                    btn::icon(("toast-x", id as usize), crate::icons::icon("close"))
+                        .compact()
+                        .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
+                );
+            let toast = motion::appear(("toast-in", id as usize), S5, toast, cx);
+            col = col.child(motion::eased(
+                ("toast-out", id as usize),
+                !leaving,
+                motion::FAST,
+                move |v| div().opacity(v).child(toast),
+            ));
         }
         col
     }

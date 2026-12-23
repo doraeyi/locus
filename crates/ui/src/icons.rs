@@ -16,6 +16,8 @@ macro_rules! glyphs {
 
 const GLYPHS: &[(&str, &str)] = glyphs![
     "analysis",
+    "arrow-down-to-line",
+    "arrow-up-to-line",
     "database",
     "layers",
     "eye",

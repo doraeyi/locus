@@ -1048,7 +1048,7 @@ impl Render for PopupMenu {
             .map(|(ix, item)| self.render_item(ix, item, cx))
             .collect::<Vec<_>>();
 
-        div()
+        let menu = div()
             .id("popup-menu")
             .test_support()
             .role(Role::Menu)
@@ -1113,7 +1113,8 @@ impl Render for PopupMenu {
             )
             .when(overflows, |this| {
                 this.vertical_scrollbar(&self.scroll_handle)
-            })
+            });
+        crate::motion::appear("popup-menu-in", -4.0, menu, cx)
     }
 }
 

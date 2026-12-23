@@ -422,6 +422,10 @@ impl Locus {
         self._subs.push(
             cx.observe_window_activation(window, move |this, window, cx| {
                 if window.is_window_active() {
+                    // "Transparency effects" may have been switched in Windows meanwhile.
+                    if crate::shell::style::material_changed(cx) {
+                        apply_theme(window, cx);
+                    }
                     set_front(id, cx);
                     toast::use_host(&this.toasts, cx);
                     this.reload_conns(cx);

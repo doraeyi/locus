@@ -347,11 +347,21 @@ impl Global for ReduceMotion {}
 /// Tells the controls whether to skip their animations. The app sets it from its
 /// reduce-motion setting, at start-up and on every change.
 pub fn set_reduce_motion(reduce: bool, cx: &mut App) {
+    let was = cx.try_global::<ReduceMotion>().is_some_and(|m| m.0);
     cx.set_global(ReduceMotion(reduce));
+    // GPUI's own flag stops every animation. It also holds the Windows setting, so that is
+    // read again when ours no longer asks for less.
+    if reduce {
+        cx.set_reduce_motion(true);
+    } else if was {
+        cx.set_reduce_motion(false);
+        gpui_kit::base::apply_system_reduce_motion(cx);
+    }
 }
 
-pub(crate) fn reduce_motion(cx: &App) -> bool {
-    cx.try_global::<ReduceMotion>().is_some_and(|m| m.0)
+/// Whether to skip animations (the app's setting or the Windows one).
+pub fn reduce_motion(cx: &App) -> bool {
+    cx.reduce_motion() || cx.try_global::<ReduceMotion>().is_some_and(|m| m.0)
 }
 
 // ---- applying to gpui-component --------------------------------------------------
