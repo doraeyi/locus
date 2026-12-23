@@ -139,13 +139,7 @@ impl Locus {
         let to2 = to.clone();
         row = row
             .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-            .drag_over::<TabDrag>(move |s, d, _, cx| {
-                if d.fits(to.as_deref()) {
-                    s.border_t_2().border_color(cx.theme().primary)
-                } else {
-                    s
-                }
-            })
+            .child(drop_line(to))
             .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
                 if d.fits(to2.as_deref()) {
                     this.move_tab_before(&d.id, &target, cx)
@@ -575,13 +569,7 @@ impl Locus {
                         .hover(|st| st.bg(t.hv))
                         .tooltip(tip(t!("split2.drag_out").into_owned()))
                         .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-                        .drag_over::<TabDrag>(move |s, d, _, cx| {
-                            if d.fits(to.as_deref()) {
-                                s.border_t_2().border_color(cx.theme().primary)
-                            } else {
-                                s
-                            }
-                        })
+                        .child(drop_line(to))
                         .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
                             if d.fits(to2.as_deref()) {
                                 this.move_tab_before(&d.id, &i3, cx)
@@ -675,6 +663,24 @@ fn tab_icon(
             .text_color(tint)
             .into_any_element()
     }
+}
+
+/// The straight line in the gap above a row while a tab that fits there is dragged over it. Laid
+/// over the row, not its border: that would bend round the row's corners and move its content.
+fn drop_line(to: Option<String>) -> Div {
+    div()
+        .absolute()
+        .top(px(-1.))
+        .bottom_0()
+        .left_0()
+        .right_0()
+        .drag_over::<TabDrag>(move |s, d, _, cx| {
+            if d.fits(to.as_deref()) {
+                s.border_t_2().border_color(cx.theme().primary)
+            } else {
+                s
+            }
+        })
 }
 
 /// Coloured bar in the margin left of a sidebar row.

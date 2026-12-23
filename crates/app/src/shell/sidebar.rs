@@ -349,6 +349,8 @@ impl Locus {
             .id("tab-list")
             .size_full()
             .px(px(8.))
+            // Room for the drop line above the first row.
+            .pt(px(scale::S1))
             .pb(px(scale::S7))
             .overflow_y_scroll();
         if !unpinned.is_empty() && !unpinned.iter().any(|x| self.tab_found(x, cx)) {
