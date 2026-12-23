@@ -16,6 +16,8 @@ sidebar:
   toggle: "サイドバー：フル、アイコン、非表示（Ctrl+B で非表示、Ctrl+Shift+B でアイコン）"
   move_conn_to: "スペース「%{space}」へ移動"
   remove_conn: このスペースから削除
+  group_by_conn: 接続ごとにまとめる
+  no_conn: 接続なし
   tls_unverified_tip: "暗号化されていますが、サーバー証明書は検証されません。通信を傍受できる人がサーバーになりすませます。"
   tls_disabled_tip: "暗号化されていません。パスワードもすべての行も平文で送られます。"
 space:

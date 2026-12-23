@@ -32,6 +32,8 @@ impl Locus {
             right_panel: self.right_panel,
             right_width: self.right_width,
             redis_list_width: crate::redis::list_width(),
+            tabs_by_conn: self.tabs_by_conn,
+            folded_tab_groups: self.folded_tab_groups.iter().cloned().collect(),
         }
     }
 

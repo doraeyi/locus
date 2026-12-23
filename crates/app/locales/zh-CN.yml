@@ -16,6 +16,8 @@ sidebar:
   toggle: "侧边栏：完整、仅图标、隐藏（Ctrl+B 隐藏，Ctrl+Shift+B 图标）"
   move_conn_to: "移到空间“%{space}”"
   remove_conn: 从这个空间移除
+  group_by_conn: 按连接分组
+  no_conn: 未指定连接
   tls_unverified_tip: "连接已加密，但不校验服务器证书：能拦截连接的人可以冒充服务器。"
   tls_disabled_tip: "未加密：密码和每一条数据都以明文传输。"
 space:

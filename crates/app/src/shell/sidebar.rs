@@ -94,6 +94,29 @@ impl Locus {
                 .is_some_and(|c| c.name.to_lowercase().contains(&q))
     }
 
+    /// The first tab on screen that the search finds.
+    fn first_tab_found(&self, cx: &App) -> Option<String> {
+        let s = self.space();
+        let found: Vec<(String, String)> = s
+            .ordered(cx)
+            .iter()
+            .filter(|x| !x.read(cx).pinned && self.tab_found(x, cx))
+            .map(|x| {
+                let x = x.read(cx);
+                (x.conn_id.clone().unwrap_or_default(), x.id.clone())
+            })
+            .collect();
+        let keys: Vec<String> = found.iter().map(|(k, _)| k.clone()).collect();
+        let top = crate::shell::tab_groups::group_order(&keys, &s.connections)
+            .into_iter()
+            .next()
+            .filter(|_| self.tabs_by_conn);
+        found
+            .into_iter()
+            .find(|(k, _)| top.as_ref().is_none_or(|t| t == k))
+            .map(|(_, id)| id)
+    }
+
     /// Where new tabs go, next to the section label: one click switches between the bottom
     /// and the top of the list (also in Settings).
     fn new_tab_position_button(&self, cx: &App) -> impl IntoElement + use<> {
@@ -353,6 +376,11 @@ impl Locus {
                     .child(t!("shell.no_tab_found").into_owned()),
             );
         }
+        // Rows in list order with the connection they belong under (`""` = none);
+        // a split group goes under the connection of its first tab.
+        let conn_key =
+            |tab: &Entity<QueryTab>, cx: &App| tab.read(cx).conn_id.clone().unwrap_or_default();
+        let mut rows: Vec<(String, AnyElement)> = Vec::new();
         let mut done_groups: Vec<String> = Vec::new();
         for (i, tab) in unpinned.iter().enumerate() {
             let id = tab.read(cx).id.clone();
@@ -364,14 +392,30 @@ impl Locus {
                         .iter()
                         .any(|p| s.tab(p, cx).is_some_and(|x| self.tab_found(&x, cx)))
                     {
-                        tabs = tabs.child(self.render_split_group(&g.id, cx));
+                        rows.push((conn_key(tab, cx), self.render_split_group(&g.id, cx)));
                     }
                 }
                 continue;
             }
             if self.tab_found(tab, cx) {
-                tabs = tabs.child(self.render_tab_row(i, tab, false, cx));
+                rows.push((conn_key(tab, cx), self.render_tab_row(i, tab, false, cx)));
             }
+        }
+        if self.tabs_by_conn {
+            let keys: Vec<String> = rows.iter().map(|(k, _)| k.clone()).collect();
+            let order = crate::shell::tab_groups::group_order(&keys, &s.connections);
+            let mut rest = rows;
+            for (gi, key) in order.iter().enumerate() {
+                let (mine, others): (Vec<_>, Vec<_>) =
+                    rest.into_iter().partition(|(k, _)| k == key);
+                rest = others;
+                tabs = tabs.child(self.render_tab_group_head(gi, key, mine.len(), cx));
+                if self.tab_group_open(key) {
+                    tabs = tabs.children(mine.into_iter().map(|(_, el)| el));
+                }
+            }
+        } else {
+            tabs = tabs.children(rows.into_iter().map(|(_, el)| el));
         }
         let searching = self.tab_search.is_some();
         let tabs_head = h_flex()
@@ -394,6 +438,13 @@ impl Locus {
             )
             .child(div().flex_1())
             .child(self.new_tab_position_button(cx))
+            .child(
+                btn::icon("tab-by-conn", crate::shell::icons::icon("layers"))
+                    .compact()
+                    .selected(self.tabs_by_conn)
+                    .tooltip(t!("sidebar.group_by_conn").into_owned())
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_tabs_by_conn(cx))),
+            )
             .child(
                 btn::icon("tab-search", crate::shell::icons::icon("search"))
                     .compact()
@@ -620,12 +671,7 @@ impl Locus {
                         cx.notify();
                     }
                     InputEvent::PressEnter { .. } => {
-                        let first = this
-                            .space()
-                            .ordered(cx)
-                            .into_iter()
-                            .find(|x| !x.read(cx).pinned && this.tab_found(x, cx))
-                            .map(|x| x.read(cx).id.clone());
+                        let first = this.first_tab_found(cx);
                         if let Some(id) = first {
                             this.toggle_tab_search(window, cx);
                             this.show_tab(&id, window, cx);

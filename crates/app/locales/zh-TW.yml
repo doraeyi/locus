@@ -16,6 +16,8 @@ sidebar:
   toggle: "側邊欄：完整、只顯示圖示、隱藏（Ctrl+B 隱藏，Ctrl+Shift+B 圖示）"
   move_conn_to: "移到空間「%{space}」"
   remove_conn: 從這個空間移除
+  group_by_conn: 依連線分組
+  no_conn: 未指定連線
   tls_unverified_tip: "連線有加密，但不檢查伺服器憑證：能攔截連線的人可以冒充伺服器。"
   tls_disabled_tip: "未加密：密碼和每一筆資料都以明文傳輸。"
 space:

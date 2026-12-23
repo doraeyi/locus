@@ -16,6 +16,8 @@ sidebar:
   toggle: "Sidebar: full, icons, hidden (Ctrl+B hides, Ctrl+Shift+B icons)"
   move_conn_to: "Move to Space “%{space}”"
   remove_conn: Remove from this Space
+  group_by_conn: Group tabs by connection
+  no_conn: No connection
   tls_unverified_tip: "Encrypted, but the server certificate is not checked: someone who can intercept the connection could pose as the server."
   tls_disabled_tip: "Not encrypted: the password and every row travel in plain text."
 space:

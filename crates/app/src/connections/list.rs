@@ -45,6 +45,9 @@ impl Locus {
             .when(active, |d| d.bg(t.hv.opacity(1.2)))
             .hover(|st| st.bg(t.hv))
             .tooltip(tip(tooltip))
+            // The colour its tabs have in the list below.
+            .relative()
+            .child(crate::shell::tab_list::edge_bar(self.conn_color(&c.id, cx)))
             .child(self.conn_badge(c, cx))
             .child(
                 div()

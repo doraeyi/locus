@@ -40,5 +40,7 @@ pub(super) fn first_run_file(conns: &[SavedConnection], initial_sql: &str) -> Sp
         right_width: locus_core::workspace::spaces::default_right_width(),
         redis_list_width: locus_core::workspace::spaces::default_redis_list_width(),
         right_panel: None,
+        tabs_by_conn: locus_core::workspace::spaces::default_tabs_by_conn(),
+        folded_tab_groups: Vec::new(),
     }
 }

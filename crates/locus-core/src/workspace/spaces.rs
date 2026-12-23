@@ -197,6 +197,12 @@ pub struct SpacesFile {
     /// Width of the Redis key list (dragged by its edge), shared by all Redis tabs.
     #[serde(default = "default_redis_list_width")]
     pub redis_list_width: f32,
+    /// The sidebar's tab list is grouped under each tab's connection.
+    #[serde(default = "default_tabs_by_conn")]
+    pub tabs_by_conn: bool,
+    /// Connection groups of the tab list that are folded: connection ids, `""` for tabs without one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded_tab_groups: Vec<String>,
 }
 
 /// Views of the sidebar, picked by the icon tabs at its top. More views
@@ -321,11 +327,17 @@ mod tests {
             right_panel: Some(RightPanel::Schema),
             right_width: 264.0,
             redis_list_width: 340.0,
+            tabs_by_conn: false,
+            folded_tab_groups: vec!["c1".into()],
         };
         let s = serde_json::to_string(&f).unwrap();
         assert!(!s.contains("password"));
         let back: SpacesFile = serde_json::from_str(&s).unwrap();
         assert_eq!(back.spaces[0].tabs[0].limit, None);
+        assert!(!back.tabs_by_conn);
+        assert_eq!(back.folded_tab_groups, ["c1"]);
+        let bare: SpacesFile = serde_json::from_str("{}").unwrap();
+        assert!(bare.tabs_by_conn);
         let old: TabData = serde_json::from_str(r#"{"id":"x"}"#).unwrap();
         assert_eq!(old.limit, Some(DEFAULT_ROW_LIMIT));
         // A Source tab keeps its object through the file; older files without it still load.
@@ -356,6 +368,10 @@ pub fn default_right_width() -> f32 {
 
 pub fn default_redis_list_width() -> f32 {
     340.0
+}
+
+pub fn default_tabs_by_conn() -> bool {
+    true
 }
 
 pub fn default_sidebar_width() -> f32 {

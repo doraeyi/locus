@@ -66,6 +66,8 @@ pub enum ObjectsEvent {
     Connect(String),
     /// Whole-schema diagram of the schema a connection is on (connection row).
     OpenConnDiagram(String),
+    /// "New query" on a connection or schema: an empty query tab on that connection.
+    NewQuery(String),
     /// "Diagram" on a schema.
     OpenDiagram { conn_id: String, schema: String },
     /// "Compare structure with …" on a schema: `a` is the base picked first

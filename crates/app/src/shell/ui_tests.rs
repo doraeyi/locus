@@ -1396,6 +1396,57 @@ fn closing_a_top_tab_selects_its_neighbour(cx: &mut TestAppContext) {
     assert_eq!(listed(&l, cx), want);
 }
 
+/// Two connections with a tab each: folding one group hides its tab only, a search still
+/// finds it, and a new query on that connection opens the group again.
+#[gpui_kit::test]
+fn tab_groups_fold_by_connection(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![
+            sqlite("d1", "demo", Env::Dev),
+            sqlite("d2", "other", Env::Dev),
+        ],
+        &["d1", "d2"],
+        Some("d1"),
+    );
+    let new_on = |cx: &mut TestAppContext, conn: &str| {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |this, cx| {
+                this.new_tab_on(Some(conn.into()), window, cx)
+            })
+        });
+        frame(cx, h);
+        cx.update(|cx| l.read(cx).space().focused_tab_id())
+    };
+    let a = new_on(cx, "d1");
+    let b = new_on(cx, "d2");
+    let colors = cx.update(|cx| {
+        let l = l.read(cx);
+        (l.conn_color("d1", cx), l.conn_color("d2", cx))
+    });
+    assert_ne!(colors.0, colors.1);
+
+    cx.update(|cx| l.update(cx, |this, cx| this.toggle_tab_group("d2", cx)));
+    frame(cx, h);
+    let rows = rows_on_screen(&l, cx, h);
+    assert!(rows.contains(&a) && !rows.contains(&b));
+
+    cx.update(|cx| {
+        l.update(cx, |this, cx| {
+            this.tab_search_text = "other".into();
+            cx.notify();
+        })
+    });
+    frame(cx, h);
+    assert_eq!(rows_on_screen(&l, cx, h), vec![b.clone()]);
+
+    cx.update(|cx| l.update(cx, |this, _| this.tab_search_text.clear()));
+    let c = new_on(cx, "d2");
+    let rows = rows_on_screen(&l, cx, h);
+    assert!(rows.contains(&b) && rows.contains(&c));
+}
+
 /// Ids of the unpinned tab rows on screen.
 fn rows_on_screen(l: &Entity<Locus>, cx: &mut TestAppContext, h: AnyWindowHandle) -> Vec<String> {
     let ids = listed(l, cx);

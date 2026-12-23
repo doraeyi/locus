@@ -206,6 +206,34 @@ impl ObjectTree {
             })
             .on_click(cx.listener(move |t, _, _, cx| t.toggle(ix, cx)))
             .test_support()
+            .context_menu({
+                let me = cx.entity().downgrade();
+                let (conn, connected) = (id.clone(), *connected);
+                move |menu: PopupMenu, _, _| {
+                    let (me1, c1) = (me.clone(), conn.clone());
+                    let menu = menu.item(crate::ui::menu::item(
+                        t!("shell.new_query_here").to_string(),
+                        Some("query"),
+                        move |_, cx| {
+                            let _ =
+                                me1.update(cx, |_, cx| cx.emit(ObjectsEvent::NewQuery(c1.clone())));
+                        },
+                    ));
+                    if !connected {
+                        return menu;
+                    }
+                    let (me2, c2) = (me.clone(), conn.clone());
+                    menu.item(crate::ui::menu::item(
+                        t!("erv3.conn_open").to_string(),
+                        Some("schema"),
+                        move |_, cx| {
+                            let _ = me2.update(cx, |_, cx| {
+                                cx.emit(ObjectsEvent::OpenConnDiagram(c2.clone()))
+                            });
+                        },
+                    ))
+                }
+            })
             .into_any_element()
     }
 
@@ -291,10 +319,21 @@ impl ObjectTree {
                 )
                 .into_owned();
                 move |menu: PopupMenu, _, _| {
+                    let (me0, c0) = (me.clone(), c.clone());
                     let (me1, c1, s1) = (me.clone(), c.clone(), s.clone());
                     let (me2, c2, s2) = (me.clone(), c.clone(), s.clone());
                     let base_set = base_set.clone();
                     let mut menu = menu
+                        .item(crate::ui::menu::item(
+                            t!("shell.new_query_here").to_string(),
+                            Some("query"),
+                            move |_, cx| {
+                                let _ = me0.update(cx, |_, cx| {
+                                    cx.emit(ObjectsEvent::NewQuery(c0.clone()))
+                                });
+                            },
+                        ))
+                        .separator()
                         .item(crate::ui::menu::item(
                             t!("imp.menu_new").to_string(),
                             Some("table"),

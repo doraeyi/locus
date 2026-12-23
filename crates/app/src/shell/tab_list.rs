@@ -128,7 +128,13 @@ impl Locus {
             .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
                 this.move_tab_before(&d.id, &target, cx)
             }));
-        let icon = tab_icon(busy, failed, focused, kind, col, cx);
+        // The glyph says what the tab is, its colour which connection it is on.
+        let tint = match &conn {
+            Some(_) => marker,
+            None if focused => col,
+            None => kind.color(cx),
+        };
+        let icon = tab_icon(busy, failed, kind, tint, cx);
         if collapsed {
             return row
                 .size(px(scale::H_ROW))
@@ -158,19 +164,15 @@ impl Locus {
         let label = self.tab_label(&title, renaming, &conn, focused, cx);
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
+        // Left edge: the connection's colour, or the red of Production (the icon still has
+        // the connection's colour there).
+        let edge = if prod {
+            Some(t.red)
+        } else {
+            conn.as_ref().map(|_| marker)
+        };
         let row_el = row
-            .when(prod, |r| {
-                r.child(
-                    div()
-                        .absolute()
-                        .left(px(-4.))
-                        .top(px(9.))
-                        .bottom(px(9.))
-                        .w(px(2.))
-                        .rounded(px(2.))
-                        .bg(t.red),
-                )
-            })
+            .when_some(edge, |r, c| r.child(edge_bar(c)))
             .child(
                 h_flex()
                     .flex_1()
@@ -377,18 +379,7 @@ impl Locus {
                 }
             }))
             .on_click(cx.listener(move |this, _, window, cx| this.show_tab(&f1, window, cx)))
-            .when(prod, |r| {
-                r.child(
-                    div()
-                        .absolute()
-                        .left(px(-4.))
-                        .top(px(9.))
-                        .bottom(px(9.))
-                        .w(px(2.))
-                        .rounded(px(2.))
-                        .bg(t.red),
-                )
-            })
+            .when(prod, |r| r.child(edge_bar(t.red)))
             .child(
                 h_flex()
                     .flex_1()
@@ -580,7 +571,11 @@ impl Locus {
                         } else {
                             kind_icon(kind)
                                 .size(px(13.))
-                                .text_color(if focused { col } else { kind.color(cx) })
+                                .text_color(match &conn {
+                                    Some(_) => marker,
+                                    None if focused => col,
+                                    None => kind.color(cx),
+                                })
                                 .into_any_element()
                         })
                         .child(
@@ -623,9 +618,8 @@ impl Locus {
 fn tab_icon(
     busy: bool,
     failed: bool,
-    focused: bool,
     kind: crate::shell::theme::TabKind,
-    col: Hsla,
+    tint: Hsla,
     cx: &App,
 ) -> AnyElement {
     let t = crate::shell::theme::tokens(cx);
@@ -642,9 +636,21 @@ fn tab_icon(
     } else {
         kind_icon(kind)
             .size(px(14.))
-            .text_color(if focused { col } else { kind.color(cx) })
+            .text_color(tint)
             .into_any_element()
     }
+}
+
+/// Coloured bar in the margin left of a sidebar row.
+pub(crate) fn edge_bar(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left(px(-5.))
+        .top(px(7.))
+        .bottom(px(7.))
+        .w(px(3.))
+        .rounded(px(2.))
+        .bg(color)
 }
 
 /// Name with the pane count badge, and below it the group size (focused) or one bar per pane.

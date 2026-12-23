@@ -422,22 +422,95 @@ pub(crate) fn log_error(msg: &str) {
     locus_log::warn!(LOG => "{msg}");
 }
 
+/// Hues (degrees) given to connections without a chosen colour. Neighbours in the list are far
+/// apart, and red is left out: it marks Production.
+const AUTO_HUES: [f32; 8] = [210., 45., 150., 285., 180., 95., 320., 245.];
+
+/// Automatic hue (degrees) of connection `id`. `conns` are all connections in list order with
+/// their chosen hue. Each one without a choice takes the next free hue, so two connections look
+/// alike only once every hue is in use; one added later does not recolour those before it.
+fn auto_hue(id: &str, conns: &[(&str, Option<f32>)]) -> f32 {
+    let near = |a: f32, b: f32| {
+        let d = (a - b).abs() % 360.;
+        d.min(360. - d) < 18.
+    };
+    let mut free: Vec<f32> = Vec::new();
+    for (c, chosen) in conns {
+        if chosen.is_some() {
+            continue;
+        }
+        if free.is_empty() {
+            free = AUTO_HUES.to_vec();
+            free.retain(|h| !conns.iter().any(|(_, x)| x.is_some_and(|x| near(x, *h))));
+            if free.is_empty() {
+                free = AUTO_HUES.to_vec();
+            }
+        }
+        let hue = free.remove(0);
+        if *c == id {
+            return hue;
+        }
+    }
+    AUTO_HUES[0]
+}
+
 impl Locus {
-    /// A connection's accent: its chosen colour, else one derived from its id.
+    /// A connection's accent: its chosen colour, else an automatic one unlike the others'.
     pub(crate) fn conn_color(&self, id: &str, cx: &App) -> Hsla {
-        self.conns
+        let chosen = |c: &SavedConnection| {
+            c.color
+                .as_deref()
+                .and_then(crate::connections::form::parse_hex)
+        };
+        if let Some(c) = self.conns.iter().find(|c| c.id == id).and_then(chosen) {
+            return c;
+        }
+        let conns: Vec<_> = self
+            .conns
             .iter()
-            .find(|c| c.id == id)
-            .and_then(|c| {
-                c.color
-                    .as_deref()
-                    .and_then(crate::connections::form::parse_hex)
+            .map(|c| {
+                // A grey has no hue to keep clear of.
+                let hue = chosen(c).filter(|x| x.s > 0.1).map(|x| x.h * 360.);
+                (c.id.as_str(), hue.or(chosen(c).map(|_| f32::INFINITY)))
             })
-            .unwrap_or_else(|| space_color(conn_hue(id), cx))
+            .collect();
+        let hue = auto_hue(id, &conns) / 360.;
+        if crate::shell::theme::tokens(cx).dark {
+            hsla(hue, 0.60, 0.62, 1.0)
+        } else {
+            hsla(hue, 0.65, 0.42, 1.0)
+        }
     }
 }
 
 /// Ids of the connections the active Space already lists.
 fn this_space_conns(wb: &Locus) -> Vec<String> {
     wb.spaces[wb.active_space].connections.clone()
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::{AUTO_HUES, auto_hue};
+
+    #[test]
+    fn connections_get_different_hues_until_they_run_out() {
+        let ids: Vec<String> = (0..AUTO_HUES.len()).map(|i| i.to_string()).collect();
+        let conns: Vec<_> = ids.iter().map(|i| (i.as_str(), None)).collect();
+        let hues: Vec<f32> = ids.iter().map(|i| auto_hue(i, &conns)).collect();
+        assert_eq!(hues, AUTO_HUES);
+        // One more connection starts over and leaves the others as they were.
+        let mut more = conns.clone();
+        more.push(("x", None));
+        assert_eq!(auto_hue("x", &more), AUTO_HUES[0]);
+        assert_eq!(auto_hue("3", &more), hues[3]);
+    }
+
+    #[test]
+    fn a_chosen_colour_is_not_given_to_another_connection() {
+        let conns = [("a", None), ("b", Some(AUTO_HUES[0] + 5.))];
+        assert_eq!(auto_hue("a", &conns), AUTO_HUES[1]);
+        // A grey choice (no hue) takes none away.
+        let conns = [("a", None), ("b", Some(f32::INFINITY))];
+        assert_eq!(auto_hue("a", &conns), AUTO_HUES[0]);
+    }
 }

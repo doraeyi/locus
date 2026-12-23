@@ -34,6 +34,9 @@ impl Locus {
             );
             return;
         }
+        // The new tab must be seen in the list.
+        self.folded_tab_groups
+            .remove(conn.as_deref().unwrap_or_default());
         let data = self.blank_tab(conn, cx);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
