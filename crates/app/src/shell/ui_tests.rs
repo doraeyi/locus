@@ -184,6 +184,7 @@ pub(crate) fn sqlite(id: &str, name: &str, env: Env) -> SavedConnection {
         database: Some("Z:/locus-ui-tests/none/demo.db".into()),
         tls: Default::default(),
         allow_legacy_certs: false,
+        program: None,
         color: None,
         icon: None,
         env,

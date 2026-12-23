@@ -238,6 +238,7 @@ fn convert(c: &Value, cred: Option<&Value>) -> Option<Imported> {
         user: if spec.has_user { user } else { String::new() },
         database,
         allow_legacy_certs: false,
+        program: None,
         color: None,
         icon: None,
         env: env_of(cfg),

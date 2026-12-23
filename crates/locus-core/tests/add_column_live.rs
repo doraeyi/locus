@@ -72,6 +72,7 @@ async fn connect_postgres() -> Option<Arc<DriverHandle>> {
                 database: Some(db.clone()),
                 tls: *tls,
                 allow_legacy_certs: false,
+                program: None,
                 color: None,
                 icon: None,
                 env: Env::Local,

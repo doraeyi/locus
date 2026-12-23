@@ -249,6 +249,8 @@ conn:
   database: 默认数据库（选填）
   kind: 数据库类型
   service: 服务名（Service name，例如 ORCLPDB1）
+  program: 程序名称（选填）
+  program_note: "作为此连接上报的程序名称（v$session.program）发送。当服务器只允许特定客户端程序时，请填入 Oracle 登录触发器允许的名称，例如 sqlplus.exe。"
   tls: 加密（TLS）
   tls_required: 必须加密（校验服务器证书）
   tls_unverified: 加密但不校验证书

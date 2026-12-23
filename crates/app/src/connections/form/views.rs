@@ -162,16 +162,34 @@ impl ConnForm {
                     ),
             );
         }
-        form.child(
+        form = form.child(
             field(
                 cx,
                 db_label.into_owned(),
                 input::field(&self.database).id("conn-database"),
             )
             .col_span(4),
-        )
-        .test_support()
-        .into_any_element()
+        );
+        if spec.supports_program_name {
+            form = form
+                .child(
+                    field(
+                        cx,
+                        t!("conn.program").into_owned(),
+                        input::field(&self.program).id("conn-program"),
+                    )
+                    .col_span(4),
+                )
+                .child(
+                    div()
+                        .col_span(4)
+                        .mt(px(-6.))
+                        .text_size(text_rem(TX_SM))
+                        .text_color(t.tx3)
+                        .child(t!("conn.program_note").to_string()),
+                );
+        }
+        form.test_support().into_any_element()
     }
 
     pub(super) fn render_tls(&self, cx: &mut Context<Self>) -> AnyElement {

@@ -92,6 +92,7 @@ pub fn connect_options(tls: TlsMode) -> ConnectOptions {
     let d = dsn();
     ConnectOptions {
         allow_legacy_certs: false,
+        program: None,
         host: d.host,
         port: d.port,
         user: d.user,

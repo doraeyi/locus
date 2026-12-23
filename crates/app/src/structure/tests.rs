@@ -180,6 +180,7 @@ fn saved_conn(id: &str, kind: DbKind) -> SavedConnection {
         database: Some("shop".into()),
         tls: Default::default(),
         allow_legacy_certs: false,
+        program: None,
         color: None,
         icon: None,
         env: Env::Dev,

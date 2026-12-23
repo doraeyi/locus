@@ -490,6 +490,7 @@ fn load_live() -> Result<DiagramModel, String> {
         .map_err(|e| e.to_string())?;
     let opts = ConnectOptions {
         allow_legacy_certs: false,
+        program: None,
         host: host.into(),
         port: port.parse().map_err(|_| "bad port")?,
         user: user.into(),

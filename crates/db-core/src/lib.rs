@@ -99,6 +99,11 @@ pub struct ConnectOptions {
     /// because its serial number is negative (common on private networks).
     /// Chain and host-name checks still follow `tls`.
     pub allow_legacy_certs: bool,
+    /// Oracle only: the program name the connection reports to the server
+    /// (`v$session.program`). `None` keeps the driver's default. It lets a
+    /// connection pass an Oracle logon trigger that admits only named client
+    /// programs (TOAD, SQL*Plus, ...). Other engines ignore it.
+    pub program: Option<String>,
 }
 
 impl std::fmt::Debug for ConnectOptions {
@@ -111,6 +116,7 @@ impl std::fmt::Debug for ConnectOptions {
             .field("database", &self.database)
             .field("tls", &self.tls)
             .field("allow_legacy_certs", &self.allow_legacy_certs)
+            .field("program", &self.program)
             .finish()
     }
 }

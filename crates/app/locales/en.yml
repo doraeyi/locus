@@ -249,6 +249,8 @@ conn:
   database: Default database (optional)
   kind: Database type
   service: Service name (e.g. ORCLPDB1)
+  program: Program name (optional)
+  program_note: "Sent as the program this connection reports (v$session.program). Set it to a name your Oracle logon trigger admits, such as sqlplus.exe, when the server allows only certain client programs."
   tls: Encryption (TLS)
   tls_required: Required (verify the server certificate)
   tls_unverified: Encrypt without verifying the certificate

@@ -87,6 +87,7 @@ mod tests {
             database: None,
             tls: Tls::Disabled,
             allow_legacy_certs: false,
+            program: None,
             color: None,
             icon: None,
             env,

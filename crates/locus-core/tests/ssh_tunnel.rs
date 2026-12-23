@@ -203,6 +203,7 @@ async fn query_cancel_and_reconnect_through_the_tunnel() {
         &rt,
         db_core::ConnectOptions {
             allow_legacy_certs: false,
+            program: None,
             host: "127.0.0.1".into(),
             port: t.local_port(),
             ..opts

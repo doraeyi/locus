@@ -62,6 +62,7 @@ fn env(name: &str) -> String {
 async fn mssql(database: Option<&str>) -> SidecarDriver {
     let opts = ConnectOptions {
         allow_legacy_certs: false,
+        program: None,
         host: env("MSSQL_TEST_HOST"),
         port: std::env::var("MSSQL_TEST_PORT")
             .ok()

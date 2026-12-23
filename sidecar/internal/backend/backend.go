@@ -21,6 +21,11 @@ type Config struct {
 	// SkipVerify: with RequireTLS, encrypt but do not check the server
 	// certificate (self-signed or private CA).
 	SkipVerify bool
+	// Program is the program name the connection reports to the server
+	// (Oracle v$session.program). Empty keeps the driver's default. It lets
+	// a connection pass an Oracle logon trigger that only admits named
+	// client programs (TOAD, SQL*Plus, ...).
+	Program string
 }
 
 // Failure is a classified error: Kind is one of proto.Kind*, Code the server

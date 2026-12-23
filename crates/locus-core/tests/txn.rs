@@ -39,6 +39,7 @@ async fn ok(d: &dyn Driver, sql: &str) {
 fn conn(kind: DbKind, host: &str, port: u16, user: &str, db: Option<String>) -> SavedConnection {
     SavedConnection {
         allow_legacy_certs: false,
+        program: None,
         env: Default::default(),
         kind,
         id: format!("t-{kind:?}"),

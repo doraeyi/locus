@@ -57,6 +57,7 @@ fn conn(kind: DbKind, host: &str, port: u16, user: &str, db: Option<String>) -> 
         database: db,
         tls: Tls::Disabled,
         allow_legacy_certs: false,
+        program: None,
         color: None,
         icon: None,
         read_only: false,

@@ -112,6 +112,11 @@ pub struct SavedConnection {
     /// SQL Server only: accept a certificate with a negative serial number.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub allow_legacy_certs: bool,
+    /// Oracle only: the program name reported to the server
+    /// (`v$session.program`), so a connection can pass a logon trigger that
+    /// admits only named client programs. Empty/unset keeps the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
     /// Accent colour `#rrggbb` used for the badge, tab marker and picker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -160,6 +165,7 @@ impl SavedConnection {
                 Tls::Disabled => TlsMode::Disabled,
             },
             allow_legacy_certs: self.allow_legacy_certs,
+            program: self.program.clone(),
         }
     }
 
@@ -371,6 +377,7 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         database: (!db.is_empty()).then(|| pct_decode(db)),
         tls: Tls::Disabled,
         allow_legacy_certs: false,
+        program: None,
         color: None,
         icon: None,
         read_only: false,
@@ -412,6 +419,7 @@ pub fn sqlite_connection(path: &str) -> SavedConnection {
         database: Some(path.to_string()),
         tls: Tls::Disabled,
         allow_legacy_certs: false,
+        program: None,
         color: None,
         icon: None,
         read_only: false,
@@ -526,6 +534,28 @@ mod kind_tests {
         let back: SavedConnection = serde_json::from_str(&s).unwrap();
         assert!(back.allow_legacy_certs);
         assert!(back.options(String::new()).allow_legacy_certs);
+    }
+
+    #[test]
+    fn program_name_default_none_round_trips_and_reaches_options() {
+        let old: SavedConnection =
+            serde_json::from_str(r#"{"id":"a","name":"n","host":"h","port":1521,"user":"u"}"#)
+                .unwrap();
+        assert!(old.program.is_none());
+        assert!(old.options(String::new()).program.is_none());
+        // Unset is not written, so existing files stay as they are.
+        assert!(!serde_json::to_string(&old).unwrap().contains("program"));
+
+        let mut c = old;
+        c.program = Some("sqlplus.exe".into());
+        let s = serde_json::to_string(&c).unwrap();
+        assert!(s.contains(r#""program":"sqlplus.exe""#));
+        let back: SavedConnection = serde_json::from_str(&s).unwrap();
+        assert_eq!(back.program.as_deref(), Some("sqlplus.exe"));
+        assert_eq!(
+            back.options(String::new()).program.as_deref(),
+            Some("sqlplus.exe")
+        );
     }
 
     #[test]

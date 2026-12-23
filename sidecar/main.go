@@ -8,6 +8,7 @@
 //	SIDECAR_USER      user
 //	SIDECAR_PASSWORD  password (removed from the environment after reading)
 //	SIDECAR_DATABASE  default database (optional); Oracle: the service name
+//	SIDECAR_PROGRAM   program name reported to the server (Oracle only, optional)
 //	SIDECAR_TLS       require (default) | require-unverified | disabled
 //
 // The first frame is always hello (protocol version + build), sent before the
@@ -55,6 +56,7 @@ func configFromEnv() (name string, cfg backend.Config, err error) {
 	cfg.User = os.Getenv("SIDECAR_USER")
 	cfg.Password = os.Getenv("SIDECAR_PASSWORD")
 	cfg.Database = os.Getenv("SIDECAR_DATABASE")
+	cfg.Program = os.Getenv("SIDECAR_PROGRAM")
 	os.Unsetenv("SIDECAR_PASSWORD")
 	if cfg.Host == "" {
 		return name, cfg, fmt.Errorf("SIDECAR_HOST is not set")

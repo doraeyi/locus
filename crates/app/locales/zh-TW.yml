@@ -249,6 +249,8 @@ conn:
   database: 預設資料庫（選填）
   kind: 資料庫類型
   service: 服務名稱（Service name，例如 ORCLPDB1）
+  program: 程式名稱（選填）
+  program_note: "作為此連線回報的程式名稱（v$session.program）送出。當伺服器只允許特定用戶端程式時，請填入 Oracle 登入觸發器允許的名稱，例如 sqlplus.exe。"
   tls: 加密（TLS）
   tls_required: 必須加密（驗證伺服器憑證）
   tls_unverified: 加密但不驗證憑證

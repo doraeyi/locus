@@ -122,6 +122,7 @@ pub struct ConnForm {
     user: Entity<InputState>,
     password: Entity<InputState>,
     database: Entity<InputState>,
+    program: Entity<InputState>,
     icon_search: Entity<InputState>,
     /// Connections of other Spaces that this one can reuse (new-connection dialog only).
     pub existing: Vec<SavedConnection>,
@@ -171,6 +172,7 @@ impl ConnForm {
         );
         let user = input(e.map(|c| c.user.clone()).unwrap_or_default());
         let database = input(e.and_then(|c| c.database.clone()).unwrap_or_default());
+        let program = input(e.and_then(|c| c.program.clone()).unwrap_or_default());
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
         let url = cx.new(|cx| {
             InputState::new(window, cx).placeholder(t!("conn.url_placeholder").to_string())
@@ -226,6 +228,7 @@ impl ConnForm {
             user,
             password,
             database,
+            program,
             icon_search,
             existing: Vec::new(),
             picker,
@@ -521,6 +524,7 @@ impl ConnForm {
         let host = v(&self.host, cx);
         let user = v(&self.user, cx);
         let db = v(&self.database, cx);
+        let program = v(&self.program, cx);
         let port: Option<u16> = v(&self.port, cx).parse().ok().filter(|p| *p > 0);
         let spec = engine::spec(self.kind);
         let file_path = spec.uses_file_path;
@@ -595,6 +599,7 @@ impl ConnForm {
             tls: self.tls,
             allow_legacy_certs: engine::spec(self.kind).supports_legacy_certificates
                 && self.allow_legacy_certs,
+            program: (spec.supports_program_name && !program.is_empty()).then_some(program),
             kind: self.kind,
             color: self.color.clone(),
             icon: self.icon.clone(),

@@ -56,6 +56,9 @@ type db struct {
 // URL builds the go-ora connection URL for a config. Exported for tests.
 func URL(cfg backend.Config) string {
 	opts := map[string]string{"CONNECT TIMEOUT": "10"}
+	if cfg.Program != "" {
+		opts["PROGRAM"] = cfg.Program
+	}
 	if cfg.RequireTLS {
 		opts["SSL"] = "true"
 		if cfg.SkipVerify {

@@ -1358,6 +1358,39 @@ mod tests {
     /// into rows that share their left edge inside the picker, and the engine logos are
     /// offered next to the component icons.
     #[gpui_kit::test]
+    fn oracle_connection_form_program_field_aligns_with_the_others(cx: &mut TestAppContext) {
+        // Oracle is the only engine with the "Program name" field; it must line
+        // up in the same column as the other inputs. SPECS order puts Oracle at 2.
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, cx| w.click("add-conn", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, cx| w.click(("engine", 2usize), cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "conn-form-oracle-general");
+            let host = bounds(w, "conn-host");
+            let user = bounds(w, "conn-user");
+            let database = bounds(w, "conn-database");
+            let program = bounds(w, "conn-program");
+            assert_left_aligned(
+                &[
+                    ("host", host),
+                    ("user", user),
+                    ("database", database),
+                    ("program", program),
+                ],
+                0.5,
+            );
+        });
+    }
+
+    #[gpui_kit::test]
     fn appearance_icon_picker_cells_are_40_px_in_aligned_rows(cx: &mut TestAppContext) {
         use crate::connections::form::{CONN_DB_ICONS, CONN_ICONS};
         let (h, _) = locus(
@@ -1940,6 +1973,7 @@ mod tests {
             database: Some("shop".into()),
             tls: Default::default(),
             allow_legacy_certs: false,
+            program: None,
             color: None,
             icon: None,
             env: Env::Dev,

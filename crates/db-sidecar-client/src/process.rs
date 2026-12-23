@@ -118,6 +118,10 @@ pub(crate) async fn spawn_proc(
         Some(d) => cmd.env("SIDECAR_DATABASE", d),
         None => cmd.env_remove("SIDECAR_DATABASE"),
     };
+    match opts.program.as_deref() {
+        Some(p) if !p.is_empty() => cmd.env("SIDECAR_PROGRAM", p),
+        _ => cmd.env_remove("SIDECAR_PROGRAM"),
+    };
     if let Some(v) = godebug_for(opts, driver, std::env::var("GODEBUG").ok().as_deref()) {
         cmd.env("GODEBUG", v);
     }
@@ -260,6 +264,7 @@ pub(crate) fn probe(exe: &Path) -> Result<proto::HelloInfo, DbError> {
         "SIDECAR_USER",
         "SIDECAR_PASSWORD",
         "SIDECAR_DATABASE",
+        "SIDECAR_PROGRAM",
         "SIDECAR_TLS",
     ] {
         cmd.env_remove(v);
@@ -523,6 +528,7 @@ mod tests {
     fn opts(allow: bool) -> ConnectOptions {
         ConnectOptions {
             allow_legacy_certs: allow,
+            program: None,
             ..Default::default()
         }
     }

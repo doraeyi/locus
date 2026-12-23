@@ -124,6 +124,28 @@ func TestURLTLSModes(t *testing.T) {
 	check(req, true, false)
 }
 
+func TestURLProgram(t *testing.T) {
+	base := backend.Config{Host: "db.example", Port: 1521, User: "u", Password: "p", Database: "SVC"}
+	// Empty: go-ora keeps its own default (the executable name).
+	c, err := configurations.ParseConfig(URL(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ProgramName == "sqlplus.exe" {
+		t.Error("default should not be the test value")
+	}
+	// Set: the program name the server sees (v$session.program).
+	withProg := base
+	withProg.Program = "sqlplus.exe"
+	c, err = configurations.ParseConfig(URL(withProg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ProgramName != "sqlplus.exe" {
+		t.Errorf("ProgramName = %q, want sqlplus.exe", c.ProgramName)
+	}
+}
+
 func TestClassify(t *testing.T) {
 	cases := []struct {
 		code int

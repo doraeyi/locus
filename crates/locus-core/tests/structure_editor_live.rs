@@ -155,6 +155,7 @@ async fn connect_pg() -> Option<(Arc<DriverHandle>, String)> {
         for tls in &modes {
             let opts = ConnectOptions {
                 allow_legacy_certs: false,
+                program: None,
                 host: host.clone(),
                 port,
                 user: user.clone(),

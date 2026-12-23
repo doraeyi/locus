@@ -51,6 +51,7 @@ pub fn connect_options(tls: TlsMode) -> ConnectOptions {
     );
     ConnectOptions {
         allow_legacy_certs: false,
+        program: None,
         host: host.into(),
         port: port.parse().unwrap(),
         user: user.into(),

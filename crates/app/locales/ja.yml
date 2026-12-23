@@ -241,6 +241,8 @@ conn:
   database: デフォルトのデータベース（任意）
   kind: データベースの種類
   service: サービス名（例：ORCLPDB1）
+  program: プログラム名（任意）
+  program_note: "この接続が報告するプログラム名（v$session.program）として送信します。サーバーが特定のクライアントプログラムのみ許可している場合に、Oracle のログオントリガーが許可する名前（sqlplus.exe など）を設定してください。"
   tls: 暗号化 (TLS)
   tls_required: 必須（サーバー証明書を検証する）
   tls_unverified: 証明書を検証せずに暗号化する
